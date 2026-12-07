@@ -21,10 +21,10 @@ reqwest = { version = "0.13.5", default-features = false, features = ["json", "s
 tokio = { version = "1.54.1", features = ["full"] }
 # JSON serialization
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 # Error handling
 thiserror = "2.0.21"
-anyhow = "1.0.104"
+anyhow = "1.0.105"
 # Environment variables
 dotenvy = "0.15.7"
 # Logging
@@ -37,7 +37,7 @@ base64 = "0.23.1"
 # UUID generation
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 # Date/time handling
-jiff = { version = "1.0.1", features = ["serde"] }
+jiff = { version = "1.1.0", features = ["serde"] }
 # Stream utilities
 futures = "0.3.34"
 tokio-stream = "0.1.19"
@@ -45,7 +45,7 @@ tokio-stream = "0.1.19"
 governor = "0.10.4"
 nonzero_ext = "0.3.0"
 # HTTP headers
-http = "1.5.0"
+http = "1.6.0"
 # Mime types
 mime = "0.3.18"
 # Mime guessing
@@ -57,7 +57,7 @@ mockito = "1.7.2"
 tempfile = "3.27.0"
 wiremock = "0.6.5"
 pretty_assertions = "1.4.1"
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 tokio = { version = "1.54.1", features = ["full", "test-util"] }
 futures-util = "0.3.34"
 

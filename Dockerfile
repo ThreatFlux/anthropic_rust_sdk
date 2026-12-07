@@ -13,16 +13,16 @@
 # The builder tag matches rust-toolchain.toml (scripts/check_docs.py).
 # Install requested components as root before any source is built.
 
-# Verified Rust 1.100.0 on Debian 13 (trixie); multi-arch index digest
-FROM rust:1.100.0-trixie@sha256:223cc32ddca8f3ee90c436dbc94b6b5f052ea7f9653c5201e9612f08ad7d21b8 AS builder
+# Verified Rust 1.100.1 on Debian 13 (trixie); multi-arch index digest
+FROM rust:1.100.1-trixie@sha256:81a87d0b3d296888fc77f27fa8cd09a17b211a77f029254cbd6e67d148ec4539 AS builder
 
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 
 # Install the source-requested components as root before unprivileged builds.
-ENV RUST_VERSION=1.100.0
-RUN rustup component add --toolchain 1.100.0 rustfmt clippy \
-    && rustup default 1.100.0 \
-    && test "$(rustc --version | cut -d ' ' -f 2)" = "1.100.0"
+ENV RUST_VERSION=1.100.1
+RUN rustup component add --toolchain 1.100.1 rustfmt clippy \
+    && rustup default 1.100.1 \
+    && test "$(rustc --version | cut -d ' ' -f 2)" = "1.100.1"
 
 # tini is installed here so the runtime stage can copy it out: distroless ships
 # no init, and PID 1 must reap zombies and forward signals. Package revisions
