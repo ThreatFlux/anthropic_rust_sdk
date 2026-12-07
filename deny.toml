@@ -57,6 +57,8 @@ allow-git = []
 
 # This section is considered when running `cargo deny check advisories`.
 [advisories]
+# Keep the full dependency graph in scope across cargo-deny versions.
+unmaintained = "all"
 # Version of the advisory database to use
 version = 2
 # The path where the advisory database is cloned/fetched into

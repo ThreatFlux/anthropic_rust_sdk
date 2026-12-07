@@ -13,16 +13,16 @@
 # The builder tag matches rust-toolchain.toml (scripts/check_docs.py).
 # Install requested components as root before any source is built.
 
-# Verified Rust 1.100.0 on Debian 13 (trixie); multi-arch index digest
-FROM rust:1.100.0-trixie@sha256:223cc32ddca8f3ee90c436dbc94b6b5f052ea7f9653c5201e9612f08ad7d21b8 AS builder
+# Verified Rust 1.100.1 on Debian 13 (trixie); multi-arch index digest
+FROM rust:1.100.1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2 AS builder
 
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 
 # Install the source-requested components as root before unprivileged builds.
-ENV RUST_VERSION=1.100.0
-RUN rustup component add --toolchain 1.100.0 rustfmt clippy \
-    && rustup default 1.100.0 \
-    && test "$(rustc --version | cut -d ' ' -f 2)" = "1.100.0"
+ENV RUST_VERSION=1.100.1
+RUN rustup component add --toolchain 1.100.1 rustfmt clippy \
+    && rustup default 1.100.1 \
+    && test "$(rustc --version | cut -d ' ' -f 2)" = "1.100.1"
 
 # tini is installed here so the runtime stage can copy it out: distroless ships
 # no init, and PID 1 must reap zombies and forward signals. Package revisions
@@ -54,7 +54,7 @@ RUN rustc --version --verbose && cargo --version \
 
 # Wolfi GNU runtime with glibc 2.44-r29; multi-arch index digest.
 # GNU ABI is retained; native TLS uses statically linked vendored OpenSSL.
-FROM cgr.dev/chainguard/glibc-dynamic:latest@sha256:a96ba3c8d5ffc646e1092c03d72000b5e2ccd9f6cda695d6342a0e31ce4d52ee AS runtime
+FROM cgr.dev/chainguard/glibc-dynamic:latest@sha256:4f076ea9e26eb05353ab8aa0af7c43f0f6086152a52dc30b212dbdd7147565c3 AS runtime
 
 ARG VERSION=dev
 ARG VCS_REF=unknown
