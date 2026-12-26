@@ -45,7 +45,10 @@ COPY --chown=builder:builder . .
 # Cargo.lock is not committed for this library crate. The release workflow
 # resolves it once and passes it in the build context, so the image is built
 # from the same dependency graph as the release assets; a local or CI build
-# without one resolves it here.
+# without one resolves it here. A stale ignored Cargo.lock left in a local
+# checkout is copied too and fails the --locked build after a dependency
+# bump; refresh it first with `cargo update` (or delete it) before
+# `docker build`.
 RUN rustc --version --verbose && cargo --version \
     && if [ ! -f Cargo.lock ]; then cargo generate-lockfile; fi \
     && cargo build --release --locked --bins --features vendored-native-tls \
