@@ -340,7 +340,8 @@ impl ContentBlock {
         Self::ToolResult {
             tool_use_id: tool_use_id.into(),
             content: Some(ToolResultContent::Text(content.into())),
-            is_error: (status == ToolResultStatus::Failed).then_some(true),
+            // The API rejects a block with both `is_error` and `status`.
+            is_error: None,
             extra: ExtraFields::from([("status".to_owned(), status.as_str().into())]),
         }
     }

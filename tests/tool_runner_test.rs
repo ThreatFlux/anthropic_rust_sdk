@@ -27,6 +27,8 @@ use wiremock::{
 struct Input {
     value: u64,
 }
+#[path = "tool_runner_test/background.rs"]
+mod background;
 #[path = "tool_runner_test/budgets.rs"]
 mod budgets;
 #[path = "tool_runner_test/controlled_delivery.rs"]

@@ -100,7 +100,8 @@ fn async_tool_results_carry_their_status() {
     let failed = ContentBlock::tool_result_with_status("t", "No", ToolResultStatus::Failed)
         .with_toolset_name("computer");
     let failed = serde_json::to_value(failed).unwrap();
-    assert_eq!(failed["is_error"], true);
+    assert_eq!(failed["status"], "failed");
+    assert!(failed.get("is_error").is_none());
     assert_eq!(failed["toolset_name"], "computer");
 }
 

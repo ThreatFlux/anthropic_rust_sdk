@@ -6,13 +6,17 @@
 //! [tool-runner workflow](https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-runner),
 //! verified 2026-10-03. This community runner has its own explicit safety budgets
 //! and does not claim every official SDK convenience.
+//!
+//! A slow tool can run in the background while the model carries on, which is how
+//! [async tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/async-tools)
+//! work. See [`ToolRegistry::run_in_background`].
 
 use crate::{
     builders::message_builder::validate_model_options,
     error::{AnthropicError, Result},
     models::{
         ContentBlock, ExtraFields, Message, MessageRequest, MessageResponse, ReplayUnknownPolicy,
-        Role, StopReason, Tool, ToolChoice, ToolResultContent, Usage,
+        Role, StopReason, Tool, ToolChoice, ToolResultContent, ToolResultStatus, Usage,
     },
     types::RequestOptions,
     Client,
@@ -28,6 +32,7 @@ use std::{
 };
 use tokio::sync::watch;
 
+mod background;
 mod cancellation;
 mod execution;
 mod options;
@@ -35,11 +40,13 @@ mod registry;
 mod result;
 mod turns;
 
+use background::BackgroundCalls;
 pub use cancellation::ToolRunnerCancellation;
 pub use options::{CallbackErrorPolicy, CompactionReplayPolicy, ToolCall, ToolRunnerOptions};
 use registry::RegisteredTool;
 pub use registry::ToolRegistry;
 pub use result::{ToolRunnerResult, ToolRunnerTermination};
+use turns::TurnState;
 
 type ExecutionHook = Arc<dyn Fn(ToolCall) -> BoxFuture<'static, Result<()>> + Send + Sync>;
 type StartedCalls = Arc<Mutex<Vec<String>>>;
@@ -140,6 +147,12 @@ impl ToolRunner {
         if request.tools.is_none() && !self.registry.is_empty() {
             request.tools = Some(self.registry.definitions());
         }
+        let background = self.offers_background_tool(&request);
+        if let Some(tools) = request.tools.as_mut().filter(|_| background) {
+            if !tools.iter().any(background::is_wait_tool) {
+                tools.push(Tool::wait());
+            }
+        }
         if request.tool_choice.is_none()
             && request
                 .tools
@@ -155,14 +168,26 @@ impl ToolRunner {
             result.error = Some(error);
             return result;
         }
+        let calls = BackgroundCalls::new(&request, background, self.options.max_parallel_calls);
+        let mut state = TurnState::new(&request, calls);
         result.termination = tokio::select! {
             biased;
             () = self.cancellation.cancelled() => ToolRunnerTermination::Cancelled,
             () = tokio::time::sleep_until(deadline) => ToolRunnerTermination::OverallTimeout,
-            termination = self.run_loop(request, options, streaming, &mut result, &started) => termination,
+            termination = self.run_loop(request, options, streaming, &mut result, &started, &mut state) => termination,
         };
+        state.background.close(&mut result).await;
         result.started_calls = started.lock().expect("tool-start ledger poisoned").clone();
         result
+    }
+    fn offers_background_tool(&self, request: &MessageRequest) -> bool {
+        request
+            .tools
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|tool| self.registry.tools.get(&tool.name))
+            .any(|tool| tool.background)
     }
     fn validate_definitions(&self, request: &MessageRequest) -> Result<()> {
         let mut seen = HashSet::new();

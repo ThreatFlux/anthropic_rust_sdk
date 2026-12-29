@@ -8,6 +8,7 @@ pub(super) struct RegisteredTool {
     pub(super) definition: Tool,
     pub(super) validator: Validator,
     pub(super) callback: Callback,
+    pub(super) background: bool,
 }
 
 /// Explicit callbacks and input validators for custom client tools.
@@ -52,6 +53,7 @@ impl ToolRegistry {
                 definition,
                 validator: Arc::new(validator),
                 callback: Arc::new(move |input| callback(input).boxed()),
+                background: false,
             },
         );
         Ok(())
@@ -88,6 +90,44 @@ impl ToolRegistry {
                 }
             },
         )
+    }
+    /// Answer calls to a registered tool at once and send its result in a later turn.
+    ///
+    /// Use this for a slow tool, so that the model can go on with other work. The
+    /// runner adds [`Tool::wait`] to the request if it is missing and answers the
+    /// model's `wait` calls itself. When the model ends its turn while a call still
+    /// runs, the runner waits for the result and sends it. A call made by code that
+    /// the model runs cannot be answered early, so the runner waits for that one.
+    ///
+    /// All limits of [`ToolRunnerOptions`] apply. Usually `call_timeout` and
+    /// `overall_timeout` have to be longer than the tool takes, and
+    /// `max_parallel_calls` has to be at least 2 for another tool to run meanwhile.
+    /// Not every model supports async tools.
+    ///
+    /// ```rust
+    /// use serde_json::json;
+    /// use std::time::Duration;
+    /// use threatflux_anthropic_sdk::{models::{Tool, ToolResultContent},
+    ///     tool_runner::{ToolRegistry, ToolRunnerOptions}};
+    /// # fn main() -> threatflux_anthropic_sdk::Result<()> {
+    /// let mut registry = ToolRegistry::new();
+    /// registry.register(Tool::new("run_tests", "Run the tests", json!({"type":"object"})),
+    ///     |_input| Ok(()),
+    ///     |_input| async { Ok(ToolResultContent::Text("227 tests passed".into())) })?;
+    /// registry.run_in_background("run_tests")?;
+    /// let mut options = ToolRunnerOptions::default();
+    /// options.call_timeout = Duration::from_secs(600);
+    /// options.overall_timeout = Duration::from_secs(1800);
+    /// options.max_parallel_calls = 4;
+    /// # Ok(()) }
+    /// ```
+    pub fn run_in_background(&mut self, name: &str) -> Result<()> {
+        let tool = self
+            .tools
+            .get_mut(name)
+            .ok_or_else(|| AnthropicError::invalid_input("background tool is not registered"))?;
+        tool.background = true;
+        Ok(())
     }
     /// Definitions offered by the registry, in deterministic name order.
     pub fn definitions(&self) -> Vec<Tool> {

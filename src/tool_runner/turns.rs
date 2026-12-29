@@ -1,11 +1,14 @@
-use super::*;
+use super::{background::has_unfinished_server_call, *};
 
-struct TurnState {
+pub(super) struct TurnState {
     seen_ids: HashSet<String>,
     offered: HashSet<String>,
+    /// Calls accepted so far; a background callback may start later.
+    accepted: usize,
+    pub(super) background: BackgroundCalls,
 }
 impl TurnState {
-    fn new(request: &MessageRequest) -> Self {
+    pub(super) fn new(request: &MessageRequest, background: BackgroundCalls) -> Self {
         let seen_ids = request
             .messages
             .iter()
@@ -15,7 +18,7 @@ impl TurnState {
                 _ => None,
             })
             .collect();
-        let offered = request
+        let mut offered: HashSet<String> = request
             .tools
             .as_deref()
             .unwrap_or_default()
@@ -23,7 +26,15 @@ impl TurnState {
             .filter(|tool| tool.is_client())
             .map(|tool| tool.name.clone())
             .collect();
-        Self { seen_ids, offered }
+        if background.enabled {
+            offered.insert(background::WAIT_TOOL.to_owned());
+        }
+        Self {
+            seen_ids,
+            offered,
+            accepted: 0,
+            background,
+        }
     }
 }
 
@@ -35,22 +46,15 @@ impl ToolRunner {
         streaming: bool,
         result: &mut ToolRunnerResult,
         started: &StartedCalls,
+        state: &mut TurnState,
     ) -> ToolRunnerTermination {
-        let mut state = TurnState::new(&request);
         for _ in 0..self.options.max_turns {
             if self.cancellation.is_cancelled() {
                 return ToolRunnerTermination::Cancelled;
             }
             request.messages = result.messages.clone();
             if let Err(failure) = self
-                .run_turn(
-                    &request,
-                    options.clone(),
-                    streaming,
-                    result,
-                    started,
-                    &mut state,
-                )
+                .run_turn(&request, options.clone(), streaming, result, started, state)
                 .await
             {
                 return result.stop(failure);
@@ -73,13 +77,34 @@ impl ToolRunner {
             .await
             .map_err(|error| (ToolRunnerTermination::TransportFailed, Some(error)))?;
         result.record_response(&response);
+        if state.background.enabled && response.content.is_empty() {
+            // An empty turn in the history can keep the model from reporting a late result.
+            result.messages.pop();
+        }
         if let Some(termination) = response_termination(response.stop_reason.as_ref()) {
+            if termination == ToolRunnerTermination::EndTurn && state.background.has_open_calls() {
+                self.check_replay(&response)?;
+                return state.background.deliver(result, None).await;
+            }
             return Err((termination, None));
         }
-        let prepared = self.prepare_turn(request, &response, state, started)?;
+        let prepared = self.prepare_turn(request, &response, state)?;
+        // Hold a `wait` call only if nothing else needs the next request.
+        let limit = if prepared.is_empty() && !has_unfinished_server_call(&response) {
+            state.background.wait_limit()
+        } else {
+            Some(Duration::ZERO)
+        };
         self.approve_calls(&prepared).await?;
-        self.execute_calls(prepared, request.tool_choice.as_ref(), result, started)
-            .await
+        self.execute_calls(
+            prepared,
+            request.tool_choice.as_ref(),
+            result,
+            started,
+            &mut state.background,
+        )
+        .await?;
+        state.background.deliver(result, limit).await
     }
 
     async fn receive_turn(
@@ -100,13 +125,7 @@ impl ToolRunner {
         }
     }
 
-    fn prepare_turn(
-        &self,
-        request: &MessageRequest,
-        response: &MessageResponse,
-        state: &mut TurnState,
-        started: &StartedCalls,
-    ) -> RunResult<PreparedCalls> {
+    fn check_replay(&self, response: &MessageResponse) -> RunResult<()> {
         if response
             .content
             .iter()
@@ -118,12 +137,25 @@ impl ToolRunner {
         response
             .to_conversation_message(self.options.unknown_content)
             .map_err(|error| (ToolRunnerTermination::UnsupportedReplay, Some(error)))?;
+        Ok(())
+    }
+
+    fn prepare_turn(
+        &self,
+        request: &MessageRequest,
+        response: &MessageResponse,
+        state: &mut TurnState,
+    ) -> RunResult<PreparedCalls> {
+        self.check_replay(response)?;
         let calls = client_calls(response);
         if calls.is_empty() {
             return Err((ToolRunnerTermination::NoClientToolCalls, None));
         }
-        let started_count = started.lock().expect("tool-start ledger poisoned").len();
-        if calls.len() > self.options.max_tool_calls.saturating_sub(started_count) {
+        state.accepted += calls
+            .iter()
+            .filter(|call| !state.background.is_wait(call))
+            .count();
+        if state.accepted > self.options.max_tool_calls {
             return Err((ToolRunnerTermination::CallLimit, None));
         }
         self.prepare_calls(calls, request.tool_choice.as_ref(), state)
@@ -139,6 +171,10 @@ impl ToolRunner {
         for call in calls {
             validate_call_allowed(&call, choice, state)
                 .map_err(|error| (ToolRunnerTermination::InvalidToolCall, Some(error)))?;
+            if state.background.is_wait(&call) {
+                state.background.add_wait(call);
+                continue;
+            }
             let tool = self
                 .registry
                 .tools
@@ -159,11 +195,17 @@ fn client_calls(response: &MessageResponse) -> Vec<ToolCall> {
         .iter()
         .filter_map(|block| match block {
             ContentBlock::ToolUse {
-                id, name, input, ..
+                id,
+                name,
+                input,
+                extra,
             } => Some(ToolCall {
                 id: id.clone(),
                 name: name.clone(),
                 input: input.clone(),
+                direct: extra
+                    .get("caller")
+                    .is_none_or(|caller| caller.is_null() || caller["type"] == "direct"),
             }),
             _ => None,
         })

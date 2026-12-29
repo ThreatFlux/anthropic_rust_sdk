@@ -10,6 +10,8 @@ pub struct ToolCall {
     pub name: String,
     /// Complete, already decoded object input.
     pub input: Value,
+    /// Whether the model made the call itself, not through code that it runs.
+    pub(super) direct: bool,
 }
 
 /// Callback error handling. Remote error content never includes callback details.
@@ -46,7 +48,8 @@ pub struct ToolRunnerOptions {
     pub overall_timeout: Duration,
     /// Maximum serialized tool-result content bytes per call.
     pub max_result_bytes: usize,
-    /// Maximum concurrently executing callbacks; defaults to one.
+    /// Maximum concurrently executing callbacks, including those of background
+    /// tools; defaults to one.
     pub max_parallel_calls: usize,
     /// Callback failure handling; defaults to returning a partial result.
     pub callback_errors: CallbackErrorPolicy,

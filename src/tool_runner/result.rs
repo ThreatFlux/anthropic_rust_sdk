@@ -56,7 +56,8 @@ pub enum ToolRunnerTermination {
 pub struct ToolRunnerResult {
     /// Recorded conversation, including the original request, complete assistant
     /// blocks, and every completed result. Interrupted runs may omit results for
-    /// started calls; reconcile those IDs before resuming the conversation.
+    /// started calls; reconcile those IDs before resuming the conversation. A
+    /// background call that was stopped has a failed result here.
     pub messages: Vec<Message>,
     /// Complete received response snapshots, with original metadata and usage.
     pub responses: Vec<MessageResponse>,

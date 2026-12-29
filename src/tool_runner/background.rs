@@ -1,0 +1,243 @@
+use super::{execution::ExecutedCall, *};
+use tokio::{
+    sync::Semaphore,
+    task::{JoinError, JoinSet},
+    time::Instant,
+};
+
+pub(super) const WAIT_TOOL: &str = "wait";
+
+/// The calls of one run that were answered before their callbacks ended.
+///
+/// Dropping this aborts the callbacks that still run.
+pub(super) struct BackgroundCalls {
+    /// Whether the request offers a tool that runs in the background.
+    pub(super) enabled: bool,
+    /// Shared by all callbacks of the run, so `max_parallel_calls` bounds both kinds.
+    pub(super) slots: Arc<Semaphore>,
+    tasks: JoinSet<ExecutedCall>,
+    /// ID and tool name of each call without a final result in the transcript.
+    open: Vec<(String, String)>,
+    /// The latest response's `wait` calls, until they are answered.
+    waits: Vec<ToolCall>,
+    max_wait: Option<Duration>,
+}
+impl BackgroundCalls {
+    pub(super) fn new(request: &MessageRequest, enabled: bool, max_parallel_calls: usize) -> Self {
+        let max_wait = request
+            .tools
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .find(|tool| is_wait_tool(tool))
+            .and_then(|tool| seconds(tool.extra.get("max_wait_seconds")));
+        Self {
+            enabled,
+            slots: Arc::new(Semaphore::new(
+                max_parallel_calls.min(Semaphore::MAX_PERMITS),
+            )),
+            tasks: JoinSet::new(),
+            open: Vec::new(),
+            waits: Vec::new(),
+            max_wait,
+        }
+    }
+
+    pub(super) fn is_wait(&self, call: &ToolCall) -> bool {
+        self.enabled && call.name == WAIT_TOOL
+    }
+
+    pub(super) fn add_wait(&mut self, call: ToolCall) {
+        self.waits.push(call);
+    }
+
+    pub(super) fn has_open_calls(&self) -> bool {
+        !self.open.is_empty()
+    }
+
+    /// Start a callback and return the block that answers its call for now.
+    pub(super) fn start(
+        &mut self,
+        runner: &ToolRunner,
+        call: ToolCall,
+        tool: RegisteredTool,
+        started: StartedCalls,
+    ) -> ContentBlock {
+        let running = ContentBlock::tool_result_with_status(
+            &call.id,
+            format!(
+                "{} is running in the background. Its result will follow.",
+                call.name
+            ),
+            ToolResultStatus::Running,
+        );
+        self.open.push((call.id.clone(), call.name.clone()));
+        let (runner, slots) = (runner.clone(), self.slots.clone());
+        self.tasks
+            .spawn(async move { runner.execute_one(0, call, tool, started, slots).await });
+        running
+    }
+
+    /// The longest that the unanswered `wait` calls may be held.
+    pub(super) fn wait_limit(&self) -> Option<Duration> {
+        self.waits
+            .iter()
+            .filter_map(|call| seconds(call.input.get("timeout_seconds")))
+            .chain(self.max_wait)
+            .min()
+    }
+
+    /// Wait up to `limit` for a call to end, then add every result that is
+    /// ready to the transcript and answer the `wait` calls.
+    pub(super) async fn deliver(
+        &mut self,
+        result: &mut ToolRunnerResult,
+        limit: Option<Duration>,
+    ) -> RunResult<()> {
+        if !self.enabled {
+            return Ok(());
+        }
+        let held = Instant::now();
+        let first = match limit {
+            Some(limit) => tokio::time::timeout(limit, self.tasks.join_next())
+                .await
+                .unwrap_or_default(),
+            None => self.tasks.join_next().await,
+        };
+        // No await from here on, so an interruption cannot lose a result.
+        let mut ended = Vec::from_iter(first);
+        while let Some(next) = self.tasks.try_join_next() {
+            ended.push(next);
+        }
+        let mut late = Vec::new();
+        let mut failure = None;
+        for (_, id, outcome) in ended.into_iter().filter_map(executed) {
+            match outcome {
+                Ok(block) => late.push(self.finish(result, id, block)),
+                Err(error) => failure = failure.or(Some(error)),
+            }
+        }
+        if let Some(failure) = failure {
+            add_results(&mut result.messages, late);
+            return Err(failure);
+        }
+        self.add_late_results(result, late, held.elapsed());
+        Ok(())
+    }
+
+    /// Stop the callbacks that still run and give each open call a final result,
+    /// so that the transcript can be continued later.
+    pub(super) async fn close(&mut self, result: &mut ToolRunnerResult) {
+        self.tasks.abort_all();
+        let mut late = Vec::new();
+        while let Some(ended) = self.tasks.join_next().await {
+            if let Some((_, id, Ok(block))) = executed(ended) {
+                late.push(self.finish(result, id, block));
+            }
+        }
+        late.extend(self.open.drain(..).map(|(id, name)| {
+            ContentBlock::tool_result_with_status(
+                id,
+                format!("{name} ended without a result. Its outcome is unknown."),
+                ToolResultStatus::Failed,
+            )
+        }));
+        self.add_late_results(result, late, Duration::ZERO);
+    }
+
+    fn finish(
+        &mut self,
+        result: &mut ToolRunnerResult,
+        id: String,
+        block: ContentBlock,
+    ) -> ContentBlock {
+        self.open.retain(|(open, _)| *open != id);
+        result.completed_calls.push(id.clone());
+        execution::attach_tool_id(block, id)
+    }
+
+    fn add_late_results(
+        &mut self,
+        result: &mut ToolRunnerResult,
+        late: Vec<ContentBlock>,
+        held: Duration,
+    ) {
+        let answer = if !late.is_empty() {
+            "A result arrived.".to_owned()
+        } else if self.has_open_calls() {
+            format!("No news. The wait ended after {} seconds.", held.as_secs())
+        } else {
+            "No call is running.".to_owned()
+        };
+        let answers = self
+            .waits
+            .drain(..)
+            .map(|call| ContentBlock::tool_result(call.id, Some(answer.clone())));
+        add_results(&mut result.messages, answers.chain(late).collect());
+    }
+}
+
+pub(super) fn is_wait_tool(tool: &Tool) -> bool {
+    tool.tool_type
+        .as_deref()
+        .is_some_and(|kind| kind.starts_with("wait_"))
+}
+
+/// Whether the API still has to run a server or MCP call of this response. It
+/// does so on the next request, which a held `wait` call would delay.
+pub(super) fn has_unfinished_server_call(response: &MessageResponse) -> bool {
+    let blocks: Vec<Value> = response
+        .content
+        .iter()
+        .filter_map(|block| serde_json::to_value(block).ok())
+        .collect();
+    blocks
+        .iter()
+        .filter(|block| block["type"] == "server_tool_use" || block["type"] == "mcp_tool_use")
+        .any(|call| {
+            !blocks
+                .iter()
+                .any(|block| block["tool_use_id"] == call["id"])
+        })
+}
+
+fn seconds(value: Option<&Value>) -> Option<Duration> {
+    Duration::try_from_secs_f64(value?.as_f64()?).ok()
+}
+
+/// A panic in a callback reaches the caller, as it does for any other tool.
+fn executed(ended: std::result::Result<ExecutedCall, JoinError>) -> Option<ExecutedCall> {
+    match ended.map_err(JoinError::try_into_panic) {
+        Ok(call) => Some(call),
+        Err(Ok(panic)) => std::panic::resume_unwind(panic),
+        Err(Err(_aborted)) => None,
+    }
+}
+
+/// Add results to the user message that follows the latest response. One message
+/// holds one result for each call, so a newer result replaces the older one.
+fn add_results(messages: &mut Vec<Message>, blocks: Vec<ContentBlock>) {
+    if blocks.is_empty() {
+        return;
+    }
+    if messages.last().is_none_or(|last| last.role != Role::User) {
+        messages.push(Message::new(Role::User, Vec::new()));
+    }
+    let sent = &mut messages.last_mut().expect("a user message").content;
+    for block in blocks {
+        match sent
+            .iter_mut()
+            .find(|older| result_id(older) == result_id(&block))
+        {
+            Some(older) => *older = block,
+            None => sent.push(block),
+        }
+    }
+}
+
+fn result_id(block: &ContentBlock) -> Option<&str> {
+    match block {
+        ContentBlock::ToolResult { tool_use_id, .. } => Some(tool_use_id),
+        _ => None,
+    }
+}

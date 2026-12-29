@@ -1,6 +1,8 @@
 use super::*;
+use tokio::sync::Semaphore;
 
 type CallOutcome = RunResult<ContentBlock>;
+pub(super) type ExecutedCall = (usize, String, CallOutcome);
 
 #[derive(Default)]
 struct CompletedTurn {
@@ -16,7 +18,11 @@ impl CompletedTurn {
         block: ContentBlock,
     ) {
         result.completed_calls.push(id.clone());
-        self.blocks.push((index, attach_tool_id(block, id)));
+        self.place(result, index, attach_tool_id(block, id));
+    }
+
+    fn place(&mut self, result: &mut ToolRunnerResult, index: usize, block: ContentBlock) {
+        self.blocks.push((index, block));
         self.blocks.sort_by_key(|(index, _)| *index);
         let message_index = *self.message_index.get_or_insert_with(|| {
             let index = result.messages.len();
@@ -58,6 +64,7 @@ impl ToolRunner {
         choice: Option<&ToolChoice>,
         result: &mut ToolRunnerResult,
         started: &StartedCalls,
+        background: &mut BackgroundCalls,
     ) -> RunResult<()> {
         self.check_cancelled()?;
         let parallel = if choice.and_then(ToolChoice::disable_parallel_tool_use) == Some(true) {
@@ -65,11 +72,22 @@ impl ToolRunner {
         } else {
             self.options.max_parallel_calls
         };
-        let execution = futures::stream::iter(prepared.into_iter().enumerate())
-            .map(|(index, (call, tool))| self.execute_one(index, call, tool, started.clone()))
+        let mut completed = CompletedTurn::default();
+        let mut foreground = Vec::with_capacity(prepared.len());
+        for (index, (call, tool)) in prepared.into_iter().enumerate() {
+            if tool.background && call.direct {
+                let running = background.start(self, call, tool, started.clone());
+                completed.place(result, index, running);
+            } else {
+                foreground.push((index, call, tool));
+            }
+        }
+        let execution = futures::stream::iter(foreground)
+            .map(|(index, call, tool)| {
+                self.execute_one(index, call, tool, started.clone(), background.slots.clone())
+            })
             .buffer_unordered(parallel);
         tokio::pin!(execution);
-        let mut completed = CompletedTurn::default();
         while let Some((index, id, outcome)) = execution.next().await {
             let block = outcome?;
             completed.record(result, index, id, block);
@@ -78,13 +96,15 @@ impl ToolRunner {
         Ok(())
     }
 
-    async fn execute_one(
+    pub(super) async fn execute_one(
         &self,
         index: usize,
         call: ToolCall,
         tool: RegisteredTool,
         started: StartedCalls,
-    ) -> (usize, String, CallOutcome) {
+        slots: Arc<Semaphore>,
+    ) -> ExecutedCall {
+        let _slot = slots.acquire().await.expect("slots are never closed");
         if let Err(cancellation) = self.check_cancelled() {
             return (index, call.id, Err(cancellation));
         }
@@ -142,7 +162,7 @@ impl ToolRunner {
     }
 }
 
-fn attach_tool_id(mut block: ContentBlock, id: String) -> ContentBlock {
+pub(super) fn attach_tool_id(mut block: ContentBlock, id: String) -> ContentBlock {
     if let ContentBlock::ToolResult { tool_use_id, .. } = &mut block {
         *tool_use_id = id;
     }
