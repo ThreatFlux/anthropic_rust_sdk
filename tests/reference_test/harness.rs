@@ -17,6 +17,7 @@ pub struct Exchange {
     #[serde(default)]
     beta: Vec<String>,
     request: Option<Value>,
+    #[serde(default)]
     response: Value,
 }
 
@@ -57,6 +58,22 @@ where
     let (result, request) = play(response, |client| call(client, body)).await;
     check_request(documented, &request);
     check_value(documented, &result, &documented.response);
+}
+
+/// Call a method that does not return a documented JSON value, and compare only
+/// the request. The response body is `content`.
+pub async fn check_sent<T, F>(
+    operation: &str,
+    content: &'static [u8],
+    call: impl FnOnce(Client) -> F,
+) -> T
+where
+    F: Future<Output = Result<T>>,
+{
+    let response = ResponseTemplate::new(200).set_body_bytes(content);
+    let (result, request) = play(response, call).await;
+    check_request(exchange(operation), &request);
+    result
 }
 
 /// Call a streaming method. The documented event arrives as the only one.

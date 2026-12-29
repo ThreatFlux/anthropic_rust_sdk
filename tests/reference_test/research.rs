@@ -1,6 +1,9 @@
-//! Dreams and MCP Tunnels.
+//! Dreams, MCP Tunnels and Skills.
 
-use crate::harness::{check, typed};
+use crate::harness::{check, check_sent, typed};
+use threatflux_anthropic_sdk::models::skill::{
+    CurrentSkillCreateRequest, CurrentSkillVersionCreateRequest, SkillFileUpload,
+};
 
 #[tokio::test]
 async fn dreams() {
@@ -82,4 +85,58 @@ async fn tunnels() {
             .await
     })
     .await;
+}
+
+#[tokio::test]
+async fn skills() {
+    let file = || SkillFileUpload::new("notes/SKILL.md", b"# Notes".to_vec(), "text/markdown");
+    check("skills.create", |c, _| async move {
+        let request = CurrentSkillCreateRequest::new().add_file(file());
+        c.skills_current().create(request, None).await
+    })
+    .await;
+    check("skills.retrieve", |c, _| async move {
+        c.skills_current().get("skill_id", None).await
+    })
+    .await;
+    check("skills.list", |c, _| async move {
+        c.skills_current().list(None, None).await
+    })
+    .await;
+    check("skills.delete", |c, _| async move {
+        c.skills_current().delete("skill_id", None).await
+    })
+    .await;
+    check("skills.versions.create", |c, _| async move {
+        let request = CurrentSkillVersionCreateRequest::new().add_file(file());
+        c.skills_current()
+            .create_version("skill_id", request, None)
+            .await
+    })
+    .await;
+    check("skills.versions.retrieve", |c, _| async move {
+        c.skills_current()
+            .get_version("skill_id", "version", None)
+            .await
+    })
+    .await;
+    check("skills.versions.list", |c, _| async move {
+        c.skills_current()
+            .list_versions("skill_id", None, None)
+            .await
+    })
+    .await;
+    check("skills.versions.delete", |c, _| async move {
+        c.skills_current()
+            .delete_version("skill_id", "version", None)
+            .await
+    })
+    .await;
+    let archive = check_sent("skills.versions.download", b"PK", |c| async move {
+        c.skills_current()
+            .download_version("skill_id", "version", None)
+            .await
+    })
+    .await;
+    assert_eq!(archive, b"PK");
 }

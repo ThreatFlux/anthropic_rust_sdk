@@ -27,6 +27,6 @@ pub use managed_agents::{
 pub use message_batches::MessageBatchesApi;
 pub use messages::MessagesApi;
 pub use models::ModelsApi;
-pub use skills::SkillsApi;
+pub use skills::{CurrentSkillsApi, SkillsApi};
 pub use tunnels::{TunnelCertificatesApi, TunnelsApi};
 pub use user_profiles::UserProfilesApi;

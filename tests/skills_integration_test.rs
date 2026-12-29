@@ -250,3 +250,21 @@ async fn test_create_and_delete_skill_version() {
         Some("skill_version_deleted")
     );
 }
+
+#[tokio::test]
+async fn test_download_legacy_version_sends_beta_header_and_reports_errors() {
+    let mock_server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/skills/skl_1/versions/1723500000/content"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(b"PK".to_vec()))
+        .mount(&mock_server)
+        .await;
+
+    let api = setup_client(&mock_server).skills_legacy();
+    let archive = api.download_version("skl_1", "1723500000", None).await;
+    assert_eq!(archive.unwrap(), b"PK");
+    assert!(api.download_version("skl_1", "0", None).await.is_err());
+
+    let requests = mock_server.received_requests().await.unwrap();
+    assert_eq!(requests[0].headers["anthropic-beta"], "skills-2025-10-02");
+}

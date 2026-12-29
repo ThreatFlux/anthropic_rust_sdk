@@ -2,7 +2,10 @@
 
 use crate::utils::http::error_for_status;
 use crate::{
-    api::utils::{build_path_with_query, encode_query_value, paginate, TraversalPage},
+    api::{
+        resource::route,
+        utils::{build_path_with_query, encode_query_value, paginate, TraversalPage},
+    },
     client::{beta_headers, Client},
     error::{AnthropicError, Result},
     models::skill::{
@@ -53,7 +56,7 @@ impl SkillsApi {
                 .map_err(|e| {
                     AnthropicError::file_error(format!("Invalid MIME type for skill file: {}", e))
                 })?;
-            form = form.part("files", part);
+            form = form.part("files[]", part);
         }
 
         Ok(form)
@@ -305,6 +308,7 @@ impl SkillsApi {
             return Ok(SkillDeleteResponse {
                 id: skill_id.to_string(),
                 object_type: Some("skill_deleted".to_string()),
+                skill_id: Some(skill_id.to_string()),
                 extra: HashMap::new(),
             });
         }
@@ -449,6 +453,7 @@ impl SkillsApi {
             return Ok(SkillVersionDeleteResponse {
                 id: version_id.to_string(),
                 object_type: Some("skill_version_deleted".to_string()),
+                skill_version_id: Some(version_id.to_string()),
                 extra: HashMap::new(),
             });
         }
@@ -460,6 +465,21 @@ impl SkillsApi {
             ))
         })
     }
+
+    /// Download a version's files as a zip archive.
+    ///
+    /// Under the legacy beta header the version is its epoch timestamp
+    /// ([`SkillVersion::version`]), not its ID.
+    pub async fn download_version(
+        &self,
+        skill_id: &str,
+        version: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<Vec<u8>> {
+        let options = Self::with_skills_beta(options);
+        download_version(&self.client, skill_id, version, options).await
+    }
+
     /// Lazily traverse legacy Skills pages while preserving filters and options.
     pub fn pages(
         &self,
@@ -547,6 +567,19 @@ impl SkillsApi {
             .collect_items()
             .await
     }
+}
+
+async fn download_version(
+    client: &Client,
+    skill_id: &str,
+    version: &str,
+    options: Option<RequestOptions>,
+) -> Result<Vec<u8>> {
+    let path = route("/skills/{}/versions/{}/content", &[skill_id, version])?;
+    let response = client
+        .request_stream(HttpMethod::Get, &path, None, options)
+        .await?;
+    Ok(error_for_status(response).await?.bytes().await?.to_vec())
 }
 
 fn validate_skill_pagination(limit: Option<u32>, page: Option<&str>) -> Result<()> {
@@ -838,6 +871,17 @@ impl CurrentSkillsApi {
                 current_skill_options(options)?,
             )
             .await
+    }
+
+    /// Download a version's files as a zip archive.
+    pub async fn download_version(
+        &self,
+        skill_id: &str,
+        version_id: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<Vec<u8>> {
+        let options = current_skill_options(options)?;
+        download_version(&self.client, skill_id, version_id, options).await
     }
 
     /// Traverse current skill pages lazily, preserving source and request options.
