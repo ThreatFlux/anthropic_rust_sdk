@@ -7,9 +7,10 @@ use threatflux_anthropic_sdk::{
         MessageBatchCreateRequest,
     },
     streaming::message_stream::MessageStream,
-    ApiVersion, BillTo, BillingPolicy, ClearAt, Client, CompactionConfig, Config, Message,
-    MessageRequest, OutputConfig, OutputEffort, RequestOptions, Resumption, ResumptionState,
-    StopReason, TaskBudget, ThreadConfig, TokenCountRequest, Tool, ToolResultStatus,
+    AnthropicError, ApiVersion, BillTo, BillingPolicy, ClearAt, Client, CompactionConfig, Config,
+    Message, MessageRequest, OutputConfig, OutputEffort, RequestOptions, Resumption,
+    ResumptionState, StopReason, TaskBudget, ThinkingConfig, ThreadConfig, TokenCountRequest, Tool,
+    ToolResultStatus,
 };
 use wiremock::{matchers::any, Mock, MockServer, ResponseTemplate};
 
@@ -353,4 +354,122 @@ async fn a_new_parameter_reaches_messages_and_batches() {
         bodies[1]["requests"][0]["params"]["future_parameter"],
         json!({"level": 2})
     );
+}
+
+/// How a request with nested extras goes out through each endpoint: its body,
+/// or the error that kept it from being sent.
+async fn send_everywhere(request: MessageRequest) -> [Result<Value, String>; 3] {
+    let server = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(ResponseTemplate::new(400))
+        .mount(&server)
+        .await;
+    let client = client(&server, ApiVersion::default());
+    let batch = MessageBatchCreateRequest::new()
+        .add_request_item(BatchRequestItem::new("one", request.clone()));
+    let mut count = TokenCountRequest::new();
+    count.messages.clone_from(&request.messages);
+    count.output_config.clone_from(&request.output_config);
+    count.thinking.clone_from(&request.thinking);
+    let errors = [
+        client.messages().create(request, None).await.unwrap_err(),
+        client
+            .message_batches()
+            .create(batch, None)
+            .await
+            .unwrap_err(),
+        client
+            .messages()
+            .count_tokens(count, None)
+            .await
+            .unwrap_err(),
+    ];
+    let sent = server.received_requests().await.unwrap();
+    let mut bodies = sent
+        .iter()
+        .map(|request| request.body_json::<Value>().unwrap());
+    errors.map(|error| match error {
+        AnthropicError::Api { .. } => {
+            let mut body = bodies.next().unwrap();
+            if let Some(params) = body.pointer_mut("/requests/0/params") {
+                body = params.take();
+            }
+            Ok(body)
+        }
+        error => Err(error.to_string()),
+    })
+}
+
+#[tokio::test]
+async fn nested_extras_cannot_replace_a_field() {
+    let mut requests = Vec::new();
+    for name in ["content", "clear_at"] {
+        let mut colliding = request();
+        colliding.messages[0].extra.insert(name.into(), json!([]));
+        requests.push((name, colliding));
+    }
+    let mut thinking = request();
+    let mut config = ThinkingConfig::adaptive();
+    config.extra.insert("budget_tokens".into(), json!(1));
+    thinking.thinking = Some(config);
+    requests.push(("budget_tokens", thinking));
+    let mut effort = request();
+    let mut config = OutputConfig::new();
+    config.extra.insert("effort".into(), json!("max"));
+    effort.output_config = Some(config);
+    requests.push(("effort", effort));
+    for (name, request) in requests {
+        for result in send_everywhere(request).await {
+            let error = result.expect_err(name);
+            assert!(error.contains(&format!("`{name}` has a field")), "{error}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_format_extra_cannot_replace_the_output_format() {
+    let mut request = request().output_format(OutputFormat::json_schema(json!({"type": "object"})));
+    let mut config = OutputConfig::new();
+    config
+        .extra
+        .insert("format".into(), json!({"type": "text"}));
+    request.output_config = Some(config);
+    let server = MockServer::start().await;
+    let client = client(&server, ApiVersion::default());
+    let batch = MessageBatchCreateRequest::new()
+        .add_request_item(BatchRequestItem::new("one", request.clone()));
+    for error in [
+        client.messages().create(request, None).await.unwrap_err(),
+        client
+            .message_batches()
+            .create(batch, None)
+            .await
+            .unwrap_err(),
+    ] {
+        assert!(
+            error.to_string().contains("`format` has a field"),
+            "{error}"
+        );
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn new_nested_fields_go_out_as_they_are() {
+    let mut request = request();
+    let future = json!({"level": 2});
+    request.messages[0]
+        .extra
+        .insert("future".into(), future.clone());
+    let mut config = OutputConfig::new();
+    config.extra.insert("future".into(), future.clone());
+    request.output_config = Some(config);
+    for result in send_everywhere(request).await {
+        let body = result.unwrap();
+        assert_eq!(body["messages"][0]["future"], future);
+        assert_eq!(body["messages"][0]["content"][0]["type"], "text");
+        assert_eq!(body["output_config"]["future"], future);
+        let message: Message = serde_json::from_value(body["messages"][0].clone()).unwrap();
+        assert_eq!(message.extra["future"], future);
+    }
 }

@@ -27,8 +27,20 @@ pub struct Metadata {
     /// User ID associated with the message
     pub user_id: Option<String>,
     /// Custom metadata fields
-    #[serde(flatten)]
+    #[serde(flatten, serialize_with = "serialize_custom")]
     pub custom: HashMap<String, serde_json::Value>,
+}
+
+fn serialize_custom<S: serde::Serializer>(
+    custom: &HashMap<String, serde_json::Value>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    if custom.contains_key("user_id") {
+        return Err(serde::ser::Error::custom(
+            "`user_id` has a field of its own; set that instead of a custom one",
+        ));
+    }
+    custom.serialize(serializer)
 }
 
 impl Metadata {

@@ -9,6 +9,47 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
+type Extra = HashMap<String, serde_json::Value>;
+
+const MESSAGE_FIELDS: [&str; 5] = ["role", "content", "metadata", "output_config", "clear_at"];
+const OUTPUT_CONFIG_FIELDS: [&str; 3] = ["effort", "format", "task_budget"];
+const THINKING_FIELDS: [&str; 5] = [
+    "type",
+    "budget_tokens",
+    "display",
+    "allow_tool_use",
+    "block_binding",
+];
+
+/// Serialize extra fields, unless one would replace a field that was checked.
+fn serialize_extra<S: serde::Serializer>(
+    extra: &Extra,
+    fields: &[&str],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    if let Some(name) = extra.keys().find(|name| fields.contains(&name.as_str())) {
+        return Err(serde::ser::Error::custom(format!(
+            "`{name}` has a field of its own; set that instead of an extra field"
+        )));
+    }
+    extra.serialize(serializer)
+}
+
+fn message_extra<S: serde::Serializer>(extra: &Extra, serializer: S) -> Result<S::Ok, S::Error> {
+    serialize_extra(extra, &MESSAGE_FIELDS, serializer)
+}
+
+fn output_config_extra<S: serde::Serializer>(
+    extra: &Extra,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    serialize_extra(extra, &OUTPUT_CONFIG_FIELDS, serializer)
+}
+
+fn thinking_extra<S: serde::Serializer>(extra: &Extra, serializer: S) -> Result<S::Ok, S::Error> {
+    serialize_extra(extra, &THINKING_FIELDS, serializer)
+}
+
 /// A message in a conversation
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Message {
@@ -30,8 +71,9 @@ pub struct Message {
     /// Needs [`beta_headers::MID_CONVERSATION_SYSTEM_CLEAR_AT`](crate::client::beta_headers::MID_CONVERSATION_SYSTEM_CLEAR_AT).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear_at: Option<ClearAt>,
-    /// Message fields this SDK does not model, sent and kept as they are
-    #[serde(flatten, default)]
+    /// Message fields this SDK does not model, sent and kept as they are.
+    /// Sending fails for a name that has a field here.
+    #[serde(flatten, default, serialize_with = "message_extra")]
     pub extra: HashMap<String, serde_json::Value>,
 }
 
@@ -132,8 +174,9 @@ pub struct ThinkingConfig {
     /// Thinking block binding controls (beta; caller selects the beta header).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub block_binding: Option<serde_json::Value>,
-    /// Future thinking controls retained during prompt projection.
-    #[serde(default, flatten)]
+    /// Future thinking controls retained during prompt projection. Sending
+    /// fails for a name that has a field here.
+    #[serde(default, flatten, serialize_with = "thinking_extra")]
     pub extra: HashMap<String, serde_json::Value>,
 }
 
@@ -312,8 +355,9 @@ pub struct OutputConfig {
     /// Agentic task budget (beta).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub task_budget: Option<TaskBudget>,
-    /// Output settings this SDK does not model, sent and kept as they are
-    #[serde(flatten, default)]
+    /// Output settings this SDK does not model, sent and kept as they are.
+    /// Sending fails for a name that has a field here.
+    #[serde(flatten, default, serialize_with = "output_config_extra")]
     pub extra: HashMap<String, serde_json::Value>,
 }
 
@@ -1919,6 +1963,53 @@ mod tests {
         assert_eq!(
             response.stop_details.unwrap().category.as_deref(),
             Some("cyber")
+        );
+    }
+}
+
+#[cfg(test)]
+mod extra_field_tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Every field is set, so a new one breaks this until it is listed.
+    #[test]
+    fn the_reserved_names_are_the_fields() {
+        let output_config = OutputConfig {
+            effort: Some(OutputEffort::High),
+            format: Some(OutputFormat::json_schema(json!({}))),
+            task_budget: Some(TaskBudget::tokens(20_000)),
+            extra: Extra::new(),
+        };
+        let thinking = ThinkingConfig {
+            thinking_type: "enabled".into(),
+            budget_tokens: Some(1024),
+            display: Some("omitted".into()),
+            allow_tool_use: Some(true),
+            block_binding: Some(json!({})),
+            extra: Extra::new(),
+        };
+        let message = Message {
+            role: Role::System,
+            content: Vec::new(),
+            metadata: Some(Metadata::new()),
+            output_config: Some(output_config.clone()),
+            clear_at: Some(ClearAt::Never),
+            extra: Extra::new(),
+        };
+        let names = |value: serde_json::Value| -> std::collections::BTreeSet<String> {
+            value.as_object().unwrap().keys().cloned().collect()
+        };
+        let listed = |fields: &[&str]| fields.iter().map(ToString::to_string).collect();
+        let wire = |value: serde_json::Result<serde_json::Value>| names(value.unwrap());
+        assert_eq!(wire(serde_json::to_value(message)), listed(&MESSAGE_FIELDS));
+        assert_eq!(
+            wire(serde_json::to_value(output_config)),
+            listed(&OUTPUT_CONFIG_FIELDS)
+        );
+        assert_eq!(
+            wire(serde_json::to_value(thinking)),
+            listed(&THINKING_FIELDS)
         );
     }
 }

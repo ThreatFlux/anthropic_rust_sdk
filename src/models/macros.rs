@@ -192,6 +192,9 @@ macro_rules! request_struct {
             )*
 
             /// Set a field that this SDK does not model.
+            ///
+            /// A name that has a setter replaces that field's value in the
+            /// request, so use the setter for those.
             pub fn with_extra(
                 mut self,
                 name: impl Into<String>,
