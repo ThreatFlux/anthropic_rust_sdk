@@ -759,6 +759,11 @@ println!("{} until {}", link.url.expose_secret(), link.expires_at);
 - `UserProfile`, its requests and `EnrollmentUrl` no longer implement `Eq`. They
   still implement `PartialEq`.
 
+## Webhooks
+
+`WebhookEventData::workspace_id` is an `Option<String>`, because events about the
+whole organization have no workspace. Before, parsing them failed.
+
 ## What was checked
 
 `tests/reference_test.rs` sends the example requests from the API reference to a

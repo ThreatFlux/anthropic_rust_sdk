@@ -58,6 +58,10 @@ async fn tunnels() {
             .await
     })
     .await;
+}
+
+#[tokio::test]
+async fn tunnels_certificates() {
     check("tunnels.certificates.create", |c, body| async move {
         c.tunnels()
             .certificates("tunnel_id")
@@ -88,11 +92,14 @@ async fn tunnels() {
     .await;
 }
 
+fn skill_file() -> SkillFileUpload {
+    SkillFileUpload::new("notes/SKILL.md", b"# Notes".to_vec(), "text/markdown")
+}
+
 #[tokio::test]
 async fn skills() {
-    let file = || SkillFileUpload::new("notes/SKILL.md", b"# Notes".to_vec(), "text/markdown");
     check("skills.create", |c, _| async move {
-        let request = CurrentSkillCreateRequest::new().add_file(file());
+        let request = CurrentSkillCreateRequest::new().add_file(skill_file());
         c.skills_current().create(request, None).await
     })
     .await;
@@ -108,8 +115,12 @@ async fn skills() {
         c.skills_current().delete("skill_id", None).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn skill_versions() {
     check("skills.versions.create", |c, _| async move {
-        let request = CurrentSkillVersionCreateRequest::new().add_file(file());
+        let request = CurrentSkillVersionCreateRequest::new().add_file(skill_file());
         c.skills_current()
             .create_version("skill_id", request, None)
             .await

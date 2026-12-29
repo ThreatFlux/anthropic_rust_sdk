@@ -227,8 +227,8 @@ fn token_counting_refuses_parameters_that_change_the_prompt() {
     assert!(error.to_string().contains("thread"));
 }
 
-#[tokio::test]
-async fn a_block_cut_off_at_a_limit_is_kept_apart_from_the_content() {
+/// A stream that ends at the token limit, in the middle of a tool call.
+fn cut_off_stream() -> String {
     let events = [
         json!({"type": "message_start", "message": {
             "id": "msg_1", "type": "message", "role": "assistant", "model": "claude-opus-5-6",
@@ -249,7 +249,7 @@ async fn a_block_cut_off_at_a_limit_is_kept_apart_from_the_content() {
                    {"type": "max_tokens", "resumption": {"type": "available", "token": "resume_1"}}}}),
         json!({"type": "message_stop"}),
     ];
-    let body: String = events
+    events
         .iter()
         .map(|event| {
             format!(
@@ -257,10 +257,16 @@ async fn a_block_cut_off_at_a_limit_is_kept_apart_from_the_content() {
                 event["type"].as_str().unwrap()
             )
         })
-        .collect();
+        .collect()
+}
+
+#[tokio::test]
+async fn a_block_cut_off_at_a_limit_is_kept_apart_from_the_content() {
     let server = MockServer::start().await;
     Mock::given(any())
-        .respond_with(ResponseTemplate::new(200).set_body_raw(body, "text/event-stream"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_raw(cut_off_stream(), "text/event-stream"),
+        )
         .mount(&server)
         .await;
     let stream: MessageStream = client(&server, ApiVersion::default())

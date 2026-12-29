@@ -144,23 +144,7 @@ impl ToolRunner {
         let started = Arc::new(Mutex::new(Vec::new()));
         let deadline = tokio::time::Instant::now() + self.options.overall_timeout;
         request.stream = Some(streaming);
-        if request.tools.is_none() && !self.registry.is_empty() {
-            request.tools = Some(self.registry.definitions());
-        }
-        let background = self.offers_background_tool(&request);
-        if let Some(tools) = request.tools.as_mut().filter(|_| background) {
-            if !tools.iter().any(background::is_wait_tool) {
-                tools.push(Tool::wait());
-            }
-        }
-        if request.tool_choice.is_none()
-            && request
-                .tools
-                .as_ref()
-                .is_some_and(|tools| !tools.is_empty())
-        {
-            request.tool_choice = Some(ToolChoice::Auto);
-        }
+        let background = self.add_tools(&mut request);
         let validation = self
             .validate_definitions(&request)
             .and_then(|()| validate_model_options(&request));
@@ -179,6 +163,28 @@ impl ToolRunner {
         state.background.close(&mut result).await;
         result.started_calls = started.lock().expect("tool-start ledger poisoned").clone();
         result
+    }
+    /// Offer the registered tools unless the caller chose their own. Returns
+    /// whether one of the offered tools runs in the background.
+    fn add_tools(&self, request: &mut MessageRequest) -> bool {
+        if request.tools.is_none() && !self.registry.is_empty() {
+            request.tools = Some(self.registry.definitions());
+        }
+        let background = self.offers_background_tool(request);
+        if let Some(tools) = request.tools.as_mut().filter(|_| background) {
+            if !tools.iter().any(background::is_wait_tool) {
+                tools.push(Tool::wait());
+            }
+        }
+        if request.tool_choice.is_none()
+            && request
+                .tools
+                .as_ref()
+                .is_some_and(|tools| !tools.is_empty())
+        {
+            request.tool_choice = Some(ToolChoice::Auto);
+        }
+        background
     }
     fn offers_background_tool(&self, request: &MessageRequest) -> bool {
         request

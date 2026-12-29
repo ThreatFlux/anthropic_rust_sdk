@@ -44,9 +44,7 @@ fn wire(value: impl serde::Serialize) -> Value {
 #[test]
 fn an_agent_request_has_the_documented_shape() {
     let schema: CustomToolInputSchema = serde_json::from_value(json!({
-        "type": "object",
-        "properties": {"order": {"type": "string"}},
-        "required": ["order"]
+        "type": "object", "properties": {"order": {"type": "string"}}, "required": ["order"]
     }))
     .unwrap();
     let toolset = AgentTool::AgentToolset {
@@ -86,8 +84,7 @@ fn an_agent_request_has_the_documented_shape() {
                     "description": "Look up an order",
                     "input_schema": {
                         "type": "object",
-                        "properties": {"order": {"type": "string"}},
-                        "required": ["order"]
+                        "properties": {"order": {"type": "string"}}, "required": ["order"]
                     }
                 }
             ],

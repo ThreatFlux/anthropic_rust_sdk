@@ -59,6 +59,10 @@ async fn environments() {
         c.environments().archive("environment_id", None).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn read_environments_work() {
     check("environments.work.retrieve", |c, _| async move {
         c.environments()
             .work("environment_id")
@@ -66,17 +70,21 @@ async fn environments() {
             .await
     })
     .await;
-    check("environments.work.update", |c, body| async move {
-        c.environments()
-            .work("environment_id")
-            .update("work_id", typed(body), None)
-            .await
-    })
-    .await;
     check("environments.work.list", |c, _| async move {
         c.environments()
             .work("environment_id")
             .list(None, None)
+            .await
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn change_environments_work() {
+    check("environments.work.update", |c, body| async move {
+        c.environments()
+            .work("environment_id")
+            .update("work_id", typed(body), None)
             .await
     })
     .await;
@@ -115,11 +123,15 @@ async fn environments() {
 }
 
 #[tokio::test]
-async fn sessions() {
+async fn sessions_events() {
     check("sessions.events.list", |c, _| async move {
         c.sessions().events("session_id").list(None, None).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn sessions_resources() {
     check("sessions.resources.retrieve", |c, _| async move {
         c.sessions()
             .resources("session_id")
@@ -156,6 +168,10 @@ async fn sessions() {
             .await
     })
     .await;
+}
+
+#[tokio::test]
+async fn sessions() {
     check("sessions.create", |c, body| async move {
         c.sessions().create(typed(body), None).await
     })
@@ -180,6 +196,10 @@ async fn sessions() {
         c.sessions().archive("session_id", None).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn sessions_threads_events() {
     check("sessions.threads.events.list", |c, _| async move {
         c.sessions()
             .threads("session_id")
@@ -187,6 +207,10 @@ async fn sessions() {
             .await
     })
     .await;
+}
+
+#[tokio::test]
+async fn sessions_threads() {
     check("sessions.threads.retrieve", |c, _| async move {
         c.sessions()
             .threads("session_id")
@@ -258,7 +282,7 @@ async fn deployments() {
 }
 
 #[tokio::test]
-async fn vaults() {
+async fn vaults_credentials() {
     check("vaults.credentials.create", |c, body| async move {
         c.vaults()
             .credentials("vault_id")
@@ -305,6 +329,10 @@ async fn vaults() {
             .await
     })
     .await;
+}
+
+#[tokio::test]
+async fn vaults() {
     check("vaults.create", |c, body| async move {
         c.vaults().create(typed(body), None).await
     })
@@ -332,7 +360,7 @@ async fn vaults() {
 }
 
 #[tokio::test]
-async fn memory_stores() {
+async fn memory_stores_memories() {
     check("memory_stores.memories.create", |c, body| async move {
         c.memory_stores()
             .memories("memory_store_id")
@@ -368,6 +396,10 @@ async fn memory_stores() {
             .await
     })
     .await;
+}
+
+#[tokio::test]
+async fn memory_stores() {
     check("memory_stores.create", |c, body| async move {
         c.memory_stores().create(typed(body), None).await
     })
@@ -394,6 +426,10 @@ async fn memory_stores() {
         c.memory_stores().archive("memory_store_id", None).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn memory_stores_memory_versions() {
     check(
         "memory_stores.memory_versions.retrieve",
         |c, _| async move {

@@ -12,50 +12,90 @@ async fn academy() {
 }
 
 #[tokio::test]
-async fn analytics() {
+async fn analytics_artifacts() {
     check_with_query("organization.analytics.artifacts.list", |c, q| async move {
         c.admin()?.analytics().artifacts(typed(&q), None).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn analytics_connectors() {
     check(
         "organization.analytics.connectors.list",
         |c, _| async move { c.admin()?.analytics().connectors(None, None).await },
     )
     .await;
+}
+
+#[tokio::test]
+async fn analytics_cost() {
     check_with_query("organization.analytics.cost.list", |c, q| async move {
         c.admin()?.analytics().cost(typed(&q), None).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn analytics_cost_report() {
     check_with_query(
         "organization.analytics.cost_report.list",
         |c, q| async move { c.admin()?.analytics().cost_report(typed(&q), None).await },
     )
     .await;
+}
+
+#[tokio::test]
+async fn analytics_plugins() {
     check("organization.analytics.plugins.list", |c, _| async move {
         c.admin()?.analytics().plugins(None, None).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn analytics_projects() {
     check("organization.analytics.projects.list", |c, _| async move {
         c.admin()?.analytics().projects(None, None).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn analytics_skills() {
     check("organization.analytics.skills.list", |c, _| async move {
         c.admin()?.analytics().skills(None, None).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn analytics_summaries() {
     check_with_query("organization.analytics.summaries.list", |c, q| async move {
         c.admin()?.analytics().summaries(typed(&q), None).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn analytics_usage() {
     check_with_query("organization.analytics.usage.list", |c, q| async move {
         c.admin()?.analytics().usage(typed(&q), None).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn analytics_usage_report() {
     check_with_query(
         "organization.analytics.usage_report.list",
         |c, q| async move { c.admin()?.analytics().usage_report(typed(&q), None).await },
     )
     .await;
+}
+
+#[tokio::test]
+async fn analytics_user_cost_report() {
     check_with_query(
         "organization.analytics.user_cost_report.list",
         |c, q| async move {
@@ -66,6 +106,10 @@ async fn analytics() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn analytics_user_usage_report() {
     check_with_query(
         "organization.analytics.user_usage_report.list",
         |c, q| async move {
@@ -76,10 +120,18 @@ async fn analytics() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn analytics_users() {
     check("organization.analytics.users.list", |c, _| async move {
         c.admin()?.analytics().users(None, None).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn analytics_apps_chat_projects() {
     check(
         "organization.analytics.apps.chat.projects.list",
         |c, _| async move { c.admin()?.analytics().chat_projects(None, None).await },
@@ -88,7 +140,7 @@ async fn analytics() {
 }
 
 #[tokio::test]
-async fn project_tags() {
+async fn apps_project_tag_keys() {
     check(
         "organization.apps.project_tag_keys.retrieve",
         |c, _| async move {
@@ -104,6 +156,10 @@ async fn project_tags() {
         |c, _| async move { c.admin()?.project_tags().list_keys(None, None).await },
     )
     .await;
+}
+
+#[tokio::test]
+async fn apps_project_tag_keys_values() {
     check(
         "organization.apps.project_tag_keys.values.create",
         |c, body| async move {
@@ -124,6 +180,10 @@ async fn project_tags() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn apps_projects_tags() {
     check(
         "organization.apps.projects.tags.retrieve",
         |c, _| async move {
@@ -147,7 +207,7 @@ async fn project_tags() {
 }
 
 #[tokio::test]
-async fn claude_code() {
+async fn claude_code_managed_settings_configuration() {
     check(
         "organization.claude_code.managed_settings.configuration.retrieve",
         |c, _| async move {
@@ -168,6 +228,10 @@ async fn claude_code() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn claude_code_managed_settings_rbac_group_default() {
     check(
         "organization.claude_code.managed_settings.rbac_group_default.retrieve",
         |c, _| async move { c.admin()?.claude_code_settings().get_default(None).await },
@@ -183,6 +247,10 @@ async fn claude_code() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn claude_code_managed_settings_rbac_groups() {
     check(
         "organization.claude_code.managed_settings.rbac_groups.retrieve",
         |c, _| async move {
@@ -226,33 +294,13 @@ async fn claude_code() {
 }
 
 #[tokio::test]
-async fn claude_tag() {
-    check(
-        "organization.claude_tag.slack_channels.create",
-        |c, body| async move {
-            c.admin()?
-                .claude_tag_slack_channels()
-                .create(typed(body), None)
-                .await
-        },
-    )
-    .await;
+async fn read_claude_tag_slack_channels() {
     check(
         "organization.claude_tag.slack_channels.retrieve",
         |c, _| async move {
             c.admin()?
                 .claude_tag_slack_channels()
                 .get("id", None, None)
-                .await
-        },
-    )
-    .await;
-    check(
-        "organization.claude_tag.slack_channels.update",
-        |c, body| async move {
-            c.admin()?
-                .claude_tag_slack_channels()
-                .update("id", typed(body), None)
                 .await
         },
     )
@@ -267,6 +315,30 @@ async fn claude_tag() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn change_claude_tag_slack_channels() {
+    check(
+        "organization.claude_tag.slack_channels.create",
+        |c, body| async move {
+            c.admin()?
+                .claude_tag_slack_channels()
+                .create(typed(body), None)
+                .await
+        },
+    )
+    .await;
+    check(
+        "organization.claude_tag.slack_channels.update",
+        |c, body| async move {
+            c.admin()?
+                .claude_tag_slack_channels()
+                .update("id", typed(body), None)
+                .await
+        },
+    )
+    .await;
     check(
         "organization.claude_tag.slack_channels.delete",
         |c, _| async move {
@@ -277,6 +349,10 @@ async fn claude_tag() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn claude_tag_slack_workspaces() {
     check(
         "organization.claude_tag.slack_workspaces.retrieve",
         |c, _| async move {
@@ -307,6 +383,10 @@ async fn claude_tag() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn claude_tag_bundles() {
     check(
         "organization.claude_tag.bundles.create",
         |c, body| async move {
@@ -336,17 +416,10 @@ async fn claude_tag() {
         c.admin()?.claude_tag_bundles().list(None, None).await
     })
     .await;
-    check(
-        "organization.claude_tag.bundles.credentials.create",
-        |c, body| async move {
-            c.admin()?
-                .claude_tag_bundles()
-                .credentials("bundle_id")
-                .create(typed(body), None)
-                .await
-        },
-    )
-    .await;
+}
+
+#[tokio::test]
+async fn read_claude_tag_bundles_credentials() {
     check(
         "organization.claude_tag.bundles.credentials.retrieve",
         |c, _| async move {
@@ -354,6 +427,32 @@ async fn claude_tag() {
                 .claude_tag_bundles()
                 .credentials("bundle_id")
                 .get("credential_id", None)
+                .await
+        },
+    )
+    .await;
+    check(
+        "organization.claude_tag.bundles.credentials.list",
+        |c, _| async move {
+            c.admin()?
+                .claude_tag_bundles()
+                .credentials("bundle_id")
+                .list(None, None)
+                .await
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn change_claude_tag_bundles_credentials() {
+    check(
+        "organization.claude_tag.bundles.credentials.create",
+        |c, body| async move {
+            c.admin()?
+                .claude_tag_bundles()
+                .credentials("bundle_id")
+                .create(typed(body), None)
                 .await
         },
     )
@@ -370,17 +469,6 @@ async fn claude_tag() {
     )
     .await;
     check(
-        "organization.claude_tag.bundles.credentials.list",
-        |c, _| async move {
-            c.admin()?
-                .claude_tag_bundles()
-                .credentials("bundle_id")
-                .list(None, None)
-                .await
-        },
-    )
-    .await;
-    check(
         "organization.claude_tag.bundles.credentials.delete",
         |c, _| async move {
             c.admin()?
@@ -391,17 +479,10 @@ async fn claude_tag() {
         },
     )
     .await;
-    check(
-        "organization.claude_tag.bundles.domains.create",
-        |c, body| async move {
-            c.admin()?
-                .claude_tag_bundles()
-                .domains("bundle_id")
-                .create(typed(body), None)
-                .await
-        },
-    )
-    .await;
+}
+
+#[tokio::test]
+async fn read_claude_tag_bundles_domains() {
     check(
         "organization.claude_tag.bundles.domains.retrieve",
         |c, _| async move {
@@ -409,6 +490,32 @@ async fn claude_tag() {
                 .claude_tag_bundles()
                 .domains("bundle_id")
                 .get("domain_id", None)
+                .await
+        },
+    )
+    .await;
+    check(
+        "organization.claude_tag.bundles.domains.list",
+        |c, _| async move {
+            c.admin()?
+                .claude_tag_bundles()
+                .domains("bundle_id")
+                .list(None, None)
+                .await
+        },
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn change_claude_tag_bundles_domains() {
+    check(
+        "organization.claude_tag.bundles.domains.create",
+        |c, body| async move {
+            c.admin()?
+                .claude_tag_bundles()
+                .domains("bundle_id")
+                .create(typed(body), None)
                 .await
         },
     )
@@ -425,17 +532,6 @@ async fn claude_tag() {
     )
     .await;
     check(
-        "organization.claude_tag.bundles.domains.list",
-        |c, _| async move {
-            c.admin()?
-                .claude_tag_bundles()
-                .domains("bundle_id")
-                .list(None, None)
-                .await
-        },
-    )
-    .await;
-    check(
         "organization.claude_tag.bundles.domains.delete",
         |c, _| async move {
             c.admin()?
@@ -446,6 +542,10 @@ async fn claude_tag() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn claude_tag_bundles_plugins() {
     check(
         "organization.claude_tag.bundles.plugins.retrieve",
         |c, _| async move {
@@ -466,6 +566,10 @@ async fn claude_tag() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn claude_tag_bundles_repositories() {
     check(
         "organization.claude_tag.bundles.repositories.retrieve",
         |c, _| async move {
@@ -486,6 +590,10 @@ async fn claude_tag() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn claude_tag_bundles_targets() {
     check(
         "organization.claude_tag.bundles.targets.create",
         |c, body| async move {
@@ -552,7 +660,7 @@ async fn compliance_settings() {
 }
 
 #[tokio::test]
-async fn connectors() {
+async fn connector_request_blocks() {
     check(
         "organization.connector_request_blocks.retrieve",
         |c, _| async move {
@@ -588,6 +696,10 @@ async fn connectors() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn connector_requests() {
     check(
         "organization.connector_requests.retrieve",
         |c, _| async move {
@@ -622,6 +734,10 @@ async fn connectors() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn connector_requests_requesters() {
     check(
         "organization.connector_requests.requesters.list",
         |c, _| async move {
@@ -632,6 +748,10 @@ async fn connectors() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn connectors() {
     check("organization.connectors.retrieve", |c, _| async move {
         c.admin()?
             .connectors()
@@ -643,6 +763,10 @@ async fn connectors() {
         c.admin()?.connectors().list(None, None).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn connectors_rbac_roles() {
     check(
         "organization.connectors.rbac_roles.list",
         |c, _| async move {
@@ -696,23 +820,31 @@ async fn external_keys() {
 }
 
 #[tokio::test]
-async fn external_storage() {
-    check(
-        "organization.external_storage.create",
-        |c, body| async move {
-            c.admin()?
-                .external_storage()
-                .create(typed(body), None)
-                .await
-        },
-    )
-    .await;
+async fn read_external_storage() {
     check(
         "organization.external_storage.retrieve",
         |c, _| async move {
             c.admin()?
                 .external_storage()
                 .get("external_storage_id", None)
+                .await
+        },
+    )
+    .await;
+    check("organization.external_storage.list", |c, _| async move {
+        c.admin()?.external_storage().list(None, None).await
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn change_external_storage() {
+    check(
+        "organization.external_storage.create",
+        |c, body| async move {
+            c.admin()?
+                .external_storage()
+                .create(typed(body), None)
                 .await
         },
     )
@@ -726,10 +858,6 @@ async fn external_storage() {
                 .await
         },
     )
-    .await;
-    check("organization.external_storage.list", |c, _| async move {
-        c.admin()?.external_storage().list(None, None).await
-    })
     .await;
     check("organization.external_storage.delete", |c, _| async move {
         c.admin()?
@@ -763,7 +891,7 @@ async fn ip_allowlist() {
 }
 
 #[tokio::test]
-async fn plugins() {
+async fn plugin_marketplaces() {
     check(
         "organization.plugin_marketplaces.retrieve",
         |c, _| async move {
@@ -798,6 +926,10 @@ async fn plugins() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn plugins_installation_settings() {
     check(
         "organization.plugins.installation_settings.update",
         |c, body| async move {
@@ -831,6 +963,10 @@ async fn plugins() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn plugins() {
     check("organization.plugins.retrieve", |c, _| async move {
         c.admin()?.plugins().get("plugin_id", None, None).await
     })
@@ -850,10 +986,18 @@ async fn plugins() {
         c.admin()?.plugins().delete("plugin_id", None).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn plugins_shares() {
     check("organization.plugins.shares.list", |c, _| async move {
         c.admin()?.plugins().shares("plugin_id", None, None).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn plugins_versions() {
     check(
         "organization.plugins.versions.retrieve",
         |c, _| async move {
@@ -928,7 +1072,7 @@ async fn rate_limits() {
 }
 
 #[tokio::test]
-async fn rbac() {
+async fn rbac_groups_members() {
     check("organization.rbac_groups.members.list", |c, _| async move {
         c.admin()?
             .rbac_groups()
@@ -959,6 +1103,10 @@ async fn rbac() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn rbac_groups() {
     check("organization.rbac_groups.create", |c, body| async move {
         c.admin()?.rbac_groups().create(typed(body), None).await
     })
@@ -982,6 +1130,10 @@ async fn rbac() {
         c.admin()?.rbac_groups().delete("rbac_group_id", None).await
     })
     .await;
+}
+
+#[tokio::test]
+async fn rbac_roles_permissions() {
     check(
         "organization.rbac_roles.permissions.list",
         |c, _| async move {
@@ -992,6 +1144,10 @@ async fn rbac() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn rbac_roles() {
     check("organization.rbac_roles.retrieve", |c, _| async move {
         c.admin()?.rbac_roles().get("rbac_role_id", None).await
     })
@@ -1003,12 +1159,16 @@ async fn rbac() {
 }
 
 #[tokio::test]
-async fn spend_limits() {
+async fn spend_limits_effective() {
     check(
         "organization.spend_limits.effective.list",
         |c, _| async move { c.admin()?.spend_limits().effective(None, None).await },
     )
     .await;
+}
+
+#[tokio::test]
+async fn spend_limits_increase_requests() {
     check(
         "organization.spend_limits.increase_requests.retrieve",
         |c, _| async move {
@@ -1053,6 +1213,10 @@ async fn spend_limits() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn spend_limits() {
     check("organization.spend_limits.retrieve", |c, _| async move {
         c.admin()?.spend_limits().get("spend_limit_id", None).await
     })
@@ -1075,23 +1239,32 @@ async fn spend_limits() {
 }
 
 #[tokio::test]
-async fn telemetry_destinations() {
-    check(
-        "organization.telemetry_destinations.create",
-        |c, body| async move {
-            c.admin()?
-                .telemetry_destinations()
-                .create(typed(body), None)
-                .await
-        },
-    )
-    .await;
+async fn read_telemetry_destinations() {
     check(
         "organization.telemetry_destinations.retrieve",
         |c, _| async move {
             c.admin()?
                 .telemetry_destinations()
                 .get("destination_id", None)
+                .await
+        },
+    )
+    .await;
+    check(
+        "organization.telemetry_destinations.list",
+        |c, _| async move { c.admin()?.telemetry_destinations().list(None, None).await },
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn change_telemetry_destinations() {
+    check(
+        "organization.telemetry_destinations.create",
+        |c, body| async move {
+            c.admin()?
+                .telemetry_destinations()
+                .create(typed(body), None)
                 .await
         },
     )
@@ -1104,11 +1277,6 @@ async fn telemetry_destinations() {
                 .update("destination_id", typed(body), None)
                 .await
         },
-    )
-    .await;
-    check(
-        "organization.telemetry_destinations.list",
-        |c, _| async move { c.admin()?.telemetry_destinations().list(None, None).await },
     )
     .await;
     check(
@@ -1131,6 +1299,10 @@ async fn telemetry_destinations() {
         },
     )
     .await;
+}
+
+#[tokio::test]
+async fn telemetry_destinations_workspaces() {
     check(
         "organization.telemetry_destinations.workspaces.list",
         |c, _| async move {
