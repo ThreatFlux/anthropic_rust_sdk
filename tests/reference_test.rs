@@ -8,3 +8,5 @@
 mod harness;
 #[path = "reference_test/managed_agents.rs"]
 mod managed_agents;
+#[path = "reference_test/research.rs"]
+mod research;

@@ -23,11 +23,14 @@ pub struct Exchange {
 fn exchange(operation: &str) -> &'static Exchange {
     static ALL: OnceLock<HashMap<String, Exchange>> = OnceLock::new();
     let all = ALL.get_or_init(|| {
-        [include_str!("../fixtures/reference/managed_agents.json")]
-            .into_iter()
-            .flat_map(|text| serde_json::from_str::<Vec<Exchange>>(text).unwrap())
-            .map(|exchange| (exchange.operation.clone(), exchange))
-            .collect()
+        [
+            include_str!("../fixtures/reference/managed_agents.json"),
+            include_str!("../fixtures/reference/research.json"),
+        ]
+        .into_iter()
+        .flat_map(|text| serde_json::from_str::<Vec<Exchange>>(text).unwrap())
+        .map(|exchange| (exchange.operation.clone(), exchange))
+        .collect()
     });
     all.get(operation)
         .unwrap_or_else(|| panic!("no exchange named {operation}"))

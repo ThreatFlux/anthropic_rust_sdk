@@ -43,7 +43,7 @@ pub use completion::DEFAULT_COMPLETION_MODEL;
 pub use completion::{CompletionRequest, CompletionResponse, CompletionStopReason};
 pub use dream::{
     Dream, DreamCreateRequest, DreamError, DreamInput, DreamListParams, DreamListResponse,
-    DreamModel, DreamModelConfig, DreamOutput, DreamStatus, DreamUsage,
+    DreamModel, DreamModelConfig, DreamOutput, DreamOutputBehavior, DreamStatus, DreamUsage,
 };
 pub use file::{
     File, FileDownload, FileListParams, FileListResponse, FilePurpose, FileStatus,

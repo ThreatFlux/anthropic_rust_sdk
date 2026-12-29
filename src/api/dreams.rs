@@ -1,49 +1,42 @@
-//! Dreams API implementation (research preview).
+//! Dreams (research preview).
 
 use crate::{
-    api::utils::{build_query_path, build_token_page_query, token_pages},
+    api::{
+        resource::{route, Resource},
+        utils::{build_query_path, build_token_page_query, token_pages},
+    },
     client::{beta_headers, Client},
     error::Result,
     models::dream::{Dream, DreamCreateRequest, DreamListParams, DreamListResponse},
     types::{HttpMethod, PageStream, PaginationLimits, RequestOptions},
 };
 
-fn with_dreaming_beta(options: Option<RequestOptions>) -> Option<RequestOptions> {
-    Some(
-        options
-            .unwrap_or_default()
-            .with_beta_feature(beta_headers::DREAMING),
-    )
-}
-
-/// API client for the Dreams research-preview endpoints.
+/// API client for dreams (`/v1/dreams`).
 #[derive(Clone)]
 pub struct DreamsApi {
-    client: Client,
+    resource: Resource,
 }
 
 impl DreamsApi {
+    /// Create a client.
     pub fn new(client: Client) -> Self {
-        Self { client }
+        Self {
+            resource: Resource::workspace(client, &[beta_headers::DREAMING]),
+        }
     }
 
-    /// Create a memory-consolidation Dream.
+    /// Start a dream. Poll it with [`get`](Self::get) until it ends.
     pub async fn create(
         &self,
         request: DreamCreateRequest,
         options: Option<RequestOptions>,
     ) -> Result<Dream> {
-        self.client
-            .request(
-                HttpMethod::Post,
-                "/dreams?beta=true",
-                Some(serde_json::to_value(request)?),
-                with_dreaming_beta(options),
-            )
+        self.resource
+            .send(HttpMethod::Post, "/dreams", &request, options)
             .await
     }
 
-    /// List Dreams with optional cursor and lifecycle filters.
+    /// List dreams, one page at a time.
     pub async fn list(
         &self,
         params: Option<DreamListParams>,
@@ -52,28 +45,19 @@ impl DreamsApi {
         let params = params.unwrap_or_default();
         let mut query = build_token_page_query(params.pagination.as_ref())?;
         if let Some(value) = params.created_at_gt {
-            query.push(("created_at[gt]".to_string(), value));
+            query.push(("created_at[gt]".to_owned(), value));
         }
         if let Some(value) = params.created_at_lt {
-            query.push(("created_at[lt]".to_string(), value));
+            query.push(("created_at[lt]".to_owned(), value));
         }
         if let Some(value) = params.include_archived {
-            query.push(("include_archived".to_string(), value.to_string()));
+            query.push(("include_archived".to_owned(), value.to_string()));
         }
         for status in params.statuses {
-            query.push((
-                "statuses".to_string(),
-                serde_json::to_value(status)?
-                    .as_str()
-                    .unwrap_or("unknown")
-                    .to_string(),
-            ));
+            query.push(("statuses[]".to_owned(), status.to_string()));
         }
-
-        let path = build_query_path("/dreams?beta=true", query);
-        self.client
-            .request(HttpMethod::Get, &path, None, with_dreaming_beta(options))
-            .await
+        let path = build_query_path("/dreams", query);
+        self.resource.request(HttpMethod::Get, &path, options).await
     }
 
     /// List Dreams with the SDK's standard pagination only.
@@ -92,11 +76,10 @@ impl DreamsApi {
         .await
     }
 
+    /// Get a dream.
     pub async fn get(&self, dream_id: &str, options: Option<RequestOptions>) -> Result<Dream> {
-        let path = format!("/dreams/{}?beta=true", dream_id);
-        self.client
-            .request(HttpMethod::Get, &path, None, with_dreaming_beta(options))
-            .await
+        let path = route("/dreams/{}", &[dream_id])?;
+        self.resource.request(HttpMethod::Get, &path, options).await
     }
 
     /// Traverse Dreams lazily, page by page, with finite limits.
@@ -117,17 +100,19 @@ impl DreamsApi {
         })
     }
 
+    /// Archive a dream that has ended. This cannot be undone.
     pub async fn archive(&self, dream_id: &str, options: Option<RequestOptions>) -> Result<Dream> {
-        let path = format!("/dreams/{}/archive?beta=true", dream_id);
-        self.client
-            .request(HttpMethod::Post, &path, None, with_dreaming_beta(options))
+        let path = route("/dreams/{}/archive", &[dream_id])?;
+        self.resource
+            .request(HttpMethod::Post, &path, options)
             .await
     }
 
+    /// Cancel a dream that is pending or running.
     pub async fn cancel(&self, dream_id: &str, options: Option<RequestOptions>) -> Result<Dream> {
-        let path = format!("/dreams/{}/cancel?beta=true", dream_id);
-        self.client
-            .request(HttpMethod::Post, &path, None, with_dreaming_beta(options))
+        let path = route("/dreams/{}/cancel", &[dream_id])?;
+        self.resource
+            .request(HttpMethod::Post, &path, options)
             .await
     }
 }

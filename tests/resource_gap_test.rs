@@ -31,6 +31,8 @@ mod files;
 mod jsonl;
 #[path = "resource_gap_test/pagination.rs"]
 mod pagination;
+#[path = "resource_gap_test/previews.rs"]
+mod previews;
 #[path = "resource_gap_test/skills.rs"]
 mod skills;
 #[path = "resource_gap_test/support.rs"]

@@ -127,6 +127,7 @@ pub use models::{
     DreamModel,
     DreamModelConfig,
     DreamOutput,
+    DreamOutputBehavior,
     DreamStatus,
     DreamUsage,
     EnrollmentUrl,
