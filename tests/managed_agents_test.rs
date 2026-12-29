@@ -367,3 +367,89 @@ async fn a_stream_ends_at_the_first_malformed_event() {
     assert!(events[0].is_ok());
     assert!(events[1].is_err());
 }
+
+/// Send the same initial events with each request that takes them.
+async fn send_initial_events(
+    client: &Client,
+    events: &Value,
+    through_extra: bool,
+) -> [threatflux_anthropic_sdk::Result<()>; 3] {
+    let typed = |events: &Value| -> Vec<SendEvent> {
+        let events = events.as_array().unwrap();
+        events.iter().cloned().map(SendEvent::Unknown).collect()
+    };
+    let hello = vec![SendEvent::user_text("Hello")];
+    let mut session = SessionCreateRequest::new("agent_1", "env_1");
+    let mut create = DeploymentCreateRequest::new("Weekly", "agent_1", "env_1", hello.clone());
+    let mut update = DeploymentUpdateRequest::new();
+    if through_extra {
+        session = session.initial_events(hello.clone());
+        session = session.with_extra("initial_events", events.clone());
+        create = create.with_extra("initial_events", events.clone());
+        update = update.with_extra("initial_events", events.clone());
+    } else {
+        session = session.initial_events(typed(events));
+        create.initial_events = typed(events);
+        update = update.initial_events(typed(events));
+    }
+    let deployments = client.deployments();
+    [
+        client.sessions().create(session, None).await.map(drop),
+        deployments.create(create, None).await.map(drop),
+        deployments.update("depl_1", update, None).await.map(drop),
+    ]
+}
+
+#[tokio::test]
+async fn malformed_initial_events_are_never_sent() {
+    let (server, client) = server(json!({})).await;
+    let malformed = [
+        json!([{"type": "user.message"}]),
+        json!([{"content": []}]),
+        json!([null]),
+        json!([{"type": "user.message", "content": [
+            {"type": "tool_result", "tool_use_id": "toolu_1", "content": "no"}
+        ]}]),
+    ];
+    for events in &malformed {
+        for through_extra in [false, true] {
+            for result in send_initial_events(&client, events, through_extra).await {
+                assert!(result.is_err(), "{events} {through_extra}");
+            }
+        }
+    }
+    for not_a_list in [json!("Hello"), json!(null)] {
+        for result in send_initial_events(&client, &not_a_list, true).await {
+            let error = result.unwrap_err().to_string();
+            assert!(error.contains("must be an array"), "{error}");
+        }
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn valid_and_future_initial_events_go_out_as_they_are() {
+    let events = json!([
+        {"type": "user.message", "content": [{"type": "text", "text": "Hi"}], "future": 1},
+        {"type": "future.event", "payload": {"kept": true}}
+    ]);
+    for through_extra in [false, true] {
+        let (server, client) = server(json!({})).await;
+        let _ = send_initial_events(&client, &events, through_extra).await;
+        let requests = server.received_requests().await.unwrap();
+        assert_eq!(requests.len(), 3);
+        for request in requests {
+            let body: Value = request.body_json().unwrap();
+            assert_eq!(body["initial_events"], events);
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_update_without_initial_events_leaves_them_out() {
+    let (server, client) = server(json!({})).await;
+    let update = DeploymentUpdateRequest::new().name("Daily");
+    let _ = client.deployments().update("depl_1", update, None).await;
+    let body: Value = only_request(&server).await.body_json().unwrap();
+    assert_eq!(body, json!({"name": "Daily"}));
+}

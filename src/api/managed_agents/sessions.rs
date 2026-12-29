@@ -1,6 +1,6 @@
 //! Sessions.
 
-use super::session_events::validate_send_event;
+use super::session_events::body_with_initial_events;
 use super::session_events::SessionEventsApi;
 use super::session_resources::SessionResourcesApi;
 use super::session_threads::SessionThreadsApi;
@@ -49,11 +49,9 @@ impl SessionsApi {
         request: SessionCreateRequest,
         options: Option<RequestOptions>,
     ) -> Result<Session> {
-        for event in request.initial_events.iter().flatten() {
-            validate_send_event(event)?;
-        }
+        let body = body_with_initial_events(&request)?;
         self.resource
-            .send(HttpMethod::Post, "/sessions", &request, options)
+            .send(HttpMethod::Post, "/sessions", &body, options)
             .await
     }
 

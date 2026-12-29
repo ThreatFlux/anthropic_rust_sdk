@@ -13,6 +13,7 @@ use crate::{
     types::{HttpMethod, PageStream, PaginationLimits, RequestOptions, TokenPage},
 };
 use crate::{error::AnthropicError, models::common::DocumentSource};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// API client for a session's events: sending, listing and streaming them.
@@ -205,7 +206,19 @@ pub(super) async fn open_stream(
 /// Refuse events that the SDK knows and the API would not accept.
 ///
 /// Raw events ([`SendEvent::Unknown`]) are checked too, but sent as they are.
-pub(super) fn validate_send_event(event: &SendEvent) -> Result<()> {
+/// Serialize a request that can hold `initial_events`, and check those in the
+/// body, however they got there. A body without them passes.
+pub(super) fn body_with_initial_events(request: &impl Serialize) -> Result<Value> {
+    let body = serde_json::to_value(request)?;
+    if let Some(events) = body.get("initial_events") {
+        let events = Vec::<SendEvent>::deserialize(events)
+            .map_err(|_| AnthropicError::invalid_input("initial_events must be an array"))?;
+        events.iter().try_for_each(validate_send_event)?;
+    }
+    Ok(body)
+}
+
+fn validate_send_event(event: &SendEvent) -> Result<()> {
     match event {
         SendEvent::UserMessage { content } => validate_user_content(content),
         SendEvent::Unknown(raw) => match serde_json::from_value(raw.clone())? {

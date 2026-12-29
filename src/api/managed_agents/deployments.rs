@@ -1,6 +1,6 @@
 //! Deployments and their runs.
 
-use super::session_events::validate_send_event;
+use super::session_events::body_with_initial_events;
 use crate::{
     api::resource::{route, Resource},
     client::{beta_headers, Client},
@@ -84,11 +84,9 @@ impl DeploymentsApi {
         request: DeploymentCreateRequest,
         options: Option<RequestOptions>,
     ) -> Result<Deployment> {
-        for event in &request.initial_events {
-            validate_send_event(event)?;
-        }
+        let body = body_with_initial_events(&request)?;
         self.resource
-            .send(HttpMethod::Post, "/deployments", &request, options)
+            .send(HttpMethod::Post, "/deployments", &body, options)
             .await
     }
 
@@ -110,8 +108,9 @@ impl DeploymentsApi {
         options: Option<RequestOptions>,
     ) -> Result<Deployment> {
         let path = route("/deployments/{}", &[deployment_id])?;
+        let body = body_with_initial_events(&request)?;
         self.resource
-            .send(HttpMethod::Post, &path, &request, options)
+            .send(HttpMethod::Post, &path, &body, options)
             .await
     }
 
