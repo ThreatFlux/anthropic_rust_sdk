@@ -208,6 +208,8 @@ fn current_model_ids_are_exact() {
 fn current_models_document_limits_and_capabilities() {
     for id in [
         models::HAIKU_5_5,
+        models::OPUS_5_6,
+        models::SONNET_5_6,
         models::SONNET_5_5,
         models::OPUS_5_5,
         models::FABLE_5_1,
@@ -230,7 +232,6 @@ fn current_models_document_limits_and_capabilities() {
     }
     assert_eq!(models::context_window(models::HAIKU_4_5), Some(200_000));
     assert_eq!(models::max_output_tokens(models::HAIKU_4_5), Some(64_000));
-    assert_eq!(models::context_window(models::SONNET_4_5), Some(200_000));
     assert_eq!(models::context_window("claude-future-9"), None);
     assert_eq!(models::max_output_tokens("claude-future-9"), None);
     assert!(models::supports_sampling_parameters(models::SONNET_4_6));
@@ -373,4 +374,67 @@ fn batch_presets_are_model_aware() {
         .build();
     assert_eq!(batch.requests[0].params.temperature, None);
     assert_eq!(batch.requests[1].params.temperature, Some(0.9));
+}
+
+#[test]
+#[allow(deprecated)]
+fn retired_and_retiring_models_are_marked() {
+    use jiff::civil::date;
+    for (id, day) in [
+        (models::OPUS_4_5, date(2027, 1, 22)),
+        ("claude-opus-4-5-20251101", date(2027, 1, 22)),
+        (models::SONNET_4_5, date(2026, 11, 30)),
+        (models::OPUS_4_1, date(2026, 8, 5)),
+        (models::OPUS_4, date(2026, 6, 15)),
+    ] {
+        assert_eq!(models::retirement_date(id), Some(day), "{id}");
+    }
+    assert_eq!(models::retirement_date(models::OPUS_5_6), None);
+    assert!(models::is_valid_model(models::OPUS_4_5));
+    assert!(!models::is_valid_model(models::SONNET_4_5));
+    assert!(!models::is_valid_model(models::OPUS_4_1));
+}
+
+#[test]
+fn presets_send_sampling_only_to_models_known_to_accept_it() {
+    use threatflux_anthropic_sdk::builders::{message_builder::MessageBuilder, ParameterBuilder};
+    let preset = |model: &str| {
+        let request = MessageBuilder::new()
+            .creative()
+            .model(model)
+            .user("Hi")
+            .build();
+        (request.temperature, request.top_p)
+    };
+    for id in [
+        models::OPUS_5_6,
+        models::SONNET_5_6,
+        "claude-opus-5-6-20261221",
+        "claude-future-9",
+    ] {
+        assert_eq!(preset(id), (None, None), "{id}");
+    }
+    for id in [models::SONNET_4_6, "claude-haiku-4-5-20251001"] {
+        assert!(preset(id).0.is_some(), "{id}");
+    }
+}
+
+#[test]
+fn newest_models_reject_forced_tools_and_disabled_thinking_locally() {
+    use threatflux_anthropic_sdk::builders::message_builder::validate_model_options;
+    use threatflux_anthropic_sdk::models::{
+        common::ToolChoice, message::ThinkingConfig, MessageRequest,
+    };
+    for id in [models::OPUS_5_6, models::SONNET_5_6] {
+        let request = MessageRequest::new().model(id).add_user_message("Hi");
+        assert!(validate_model_options(&request).is_ok());
+        assert!(validate_model_options(&request.clone().tool_choice(ToolChoice::Any)).is_err());
+        for thinking in [ThinkingConfig::disabled(), ThinkingConfig::between_tools()] {
+            assert!(validate_model_options(&request.clone().thinking_config(thinking)).is_err());
+        }
+        assert_eq!(
+            models::support(id, Feature::ForcedToolChoice),
+            Support::Unsupported
+        );
+    }
 }

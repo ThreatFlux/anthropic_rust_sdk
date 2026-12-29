@@ -345,6 +345,10 @@ mod legacy_model_tests {
             capabilities: Some(vec!["vision".to_string(), "tool_use".to_string()].into()),
             created_at: Timestamp::now(),
             updated_at: Timestamp::now(),
+            lifecycle: None,
+            deprecated_at: None,
+            retires_at: None,
+            line: None,
             deprecated: Some(false),
             deprecation_date: None,
         };

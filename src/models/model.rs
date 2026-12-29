@@ -1,8 +1,21 @@
 //! Model-related data models
 
+use super::macros::open_string_enum;
 use crate::types::PaginatedResponse;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
+
+open_string_enum! {
+    /// Lifecycle stage of a model.
+    pub enum ModelLifecycle {
+        /// Available and not scheduled for retirement
+        Active = "active",
+        /// Still served, with a retirement scheduled
+        Deprecated = "deprecated",
+        /// No longer served
+        Retired = "retired",
+    }
+}
 
 /// Information about an available model.
 ///
@@ -47,10 +60,22 @@ pub struct Model {
     /// When the model was last updated (synthesized if absent)
     #[serde(default = "Timestamp::now")]
     pub updated_at: Timestamp,
-    /// Whether the model is deprecated
+    /// Lifecycle stage
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<ModelLifecycle>,
+    /// When the model was last deprecated, for deprecated and retired models
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deprecated_at: Option<Timestamp>,
+    /// Scheduled retirement. The date can move until the model is retired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retires_at: Option<Timestamp>,
+    /// Model line, such as `opus`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    /// Whether the model is deprecated (not sent by the API; see `lifecycle`)
     #[serde(default)]
     pub deprecated: Option<bool>,
-    /// Deprecation date if applicable
+    /// Deprecation date if applicable (not sent by the API; see `deprecated_at`)
     #[serde(default)]
     pub deprecation_date: Option<Timestamp>,
 }
@@ -147,9 +172,15 @@ impl Model {
         self.max_input_tokens
     }
 
-    /// Check if the model is deprecated
+    /// Check if the model is deprecated or already retired
     pub fn is_deprecated(&self) -> bool {
-        self.deprecated.unwrap_or(false)
+        match &self.lifecycle {
+            Some(lifecycle) => matches!(
+                lifecycle,
+                ModelLifecycle::Deprecated | ModelLifecycle::Retired
+            ),
+            None => self.deprecated.unwrap_or(false),
+        }
     }
 
     /// Get the cost per 1000 tokens for input
@@ -325,6 +356,34 @@ mod tests {
         assert_eq!(model.max_tokens, Some(128_000));
         assert!(model.supports_vision());
         assert_eq!(model.family(), ModelFamily::Claude4);
+    }
+
+    #[test]
+    fn test_lifecycle_fields() {
+        // Shape from https://platform.claude.com/docs/en/api/models/list
+        let model: Model = serde_json::from_value(json!({
+            "id": "claude-opus-4-5-20251101",
+            "type": "model",
+            "display_name": "Claude Opus 4.5",
+            "created_at": "2025-11-24T00:00:00Z",
+            "lifecycle": "deprecated",
+            "deprecated_at": "2026-11-23T00:00:00Z",
+            "retires_at": "2027-01-22T00:00:00Z",
+            "line": "opus"
+        }))
+        .unwrap();
+        assert!(model.is_deprecated());
+        assert_eq!(model.line.as_deref(), Some("opus"));
+        assert_eq!(
+            model.retires_at.unwrap().to_string(),
+            "2027-01-22T00:00:00Z"
+        );
+
+        let active: Model =
+            serde_json::from_value(json!({"id": "claude-opus-5-6", "lifecycle": "active"}))
+                .unwrap();
+        assert!(!active.is_deprecated());
+        assert_eq!(active.family(), ModelFamily::Claude5);
     }
 
     #[test]

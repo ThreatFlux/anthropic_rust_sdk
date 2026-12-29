@@ -44,7 +44,9 @@ impl TokenUsageTracker {
     fn new() -> Self {
         let mut pricing = HashMap::new();
 
-        // Current models (list prices, prompts up to 100K tokens for Haiku 5.5)
+        // Current models (list prices checked 2026-12-29 at
+        // https://platform.claude.com/docs/en/about-claude/pricing; Haiku 5.5
+        // costs more for prompts over 100K tokens)
         pricing.insert(
             models::HAIKU_5_5.to_string(),
             ModelPricing {
@@ -53,14 +55,14 @@ impl TokenUsageTracker {
             },
         );
         pricing.insert(
-            models::SONNET_5_5.to_string(),
+            models::SONNET_5_6.to_string(),
             ModelPricing {
                 input_per_million: 2.0,
                 output_per_million: 10.0,
             },
         );
         pricing.insert(
-            models::OPUS_5_5.to_string(),
+            models::OPUS_5_6.to_string(),
             ModelPricing {
                 input_per_million: 4.0,
                 output_per_million: 20.0,
@@ -85,31 +87,8 @@ impl TokenUsageTracker {
         pricing.insert(
             models::OPUS_4_8.to_string(),
             ModelPricing {
-                input_per_million: 15.0,
-                output_per_million: 75.0,
-            },
-        );
-
-        // Claude 4 models
-        pricing.insert(
-            models::OPUS_4_1.to_string(),
-            ModelPricing {
-                input_per_million: 15.0,
-                output_per_million: 75.0,
-            },
-        );
-        pricing.insert(
-            models::OPUS_4_8.to_string(),
-            ModelPricing {
-                input_per_million: 15.0,
-                output_per_million: 75.0,
-            },
-        );
-        pricing.insert(
-            models::SONNET_4_6.to_string(),
-            ModelPricing {
-                input_per_million: 3.0,
-                output_per_million: 15.0,
+                input_per_million: 5.0,
+                output_per_million: 25.0,
             },
         );
 
@@ -358,12 +337,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let input_tokens = 50;
     let output_tokens = 200;
 
-    println!("Simulated Opus 4.1 usage:");
+    println!("Simulated Opus 5.6 usage:");
     println!("  Input tokens: {}", input_tokens);
     println!("  Thinking tokens: {}", thinking_tokens);
     println!("  Output tokens: {}", output_tokens);
 
-    tracker.track_usage(models::OPUS_4_1, input_tokens, output_tokens);
+    tracker.track_usage(models::OPUS_5_6, input_tokens, output_tokens);
     tracker.track_thinking(thinking_tokens);
 
     // Print final summary

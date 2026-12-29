@@ -91,46 +91,31 @@ async fn main() -> Result<(), Box<dyn Error>> {
         completed_batch.completion_percentage()
     );
 
-    if let Some(results_file_id) = &completed_batch.results_file_id {
-        println!("📄 Results file ID: {}", results_file_id);
-
-        // Download and display results
-        println!("\n📥 Downloading results...");
-        let results_data = client.files().download(results_file_id, None).await?;
-        let results_text = String::from_utf8_lossy(&results_data);
-
+    if completed_batch.results_url.is_some() {
         println!("\n📋 Batch Results:");
         println!("{}", "=".repeat(60));
 
-        // Parse and display each result
-        for line in results_text.lines() {
-            if line.trim().is_empty() {
-                continue;
-            }
-
-            match serde_json::from_str::<threatflux_anthropic_sdk::models::batch::BatchResult>(line)
-            {
-                Ok(result) => {
-                    println!("\n🔹 Request ID: {}", result.custom_id);
-                    if let Some(message) = result.message {
-                        println!(
-                            "   Response: {}",
-                            message.text().chars().take(100).collect::<String>()
-                        );
-                        if message.text().len() > 100 {
-                            println!("   ... (truncated)");
-                        }
-                        println!(
-                            "   Usage: {} in + {} out tokens",
-                            message.usage.input_tokens, message.usage.output_tokens
-                        );
-                    } else if let Some(error) = result.error {
-                        println!("   ❌ Error: {}", error.message);
-                    }
-                }
-                Err(e) => {
-                    println!("⚠️ Failed to parse result: {}", e);
-                }
+        // One failed request does not stop the others from being read.
+        for entry in client
+            .message_batches()
+            .results(&completed_batch.id, None)
+            .await?
+        {
+            println!("\n🔹 Request ID: {}", entry.custom_id);
+            if let Some(message) = entry.result.message() {
+                let text = message.text();
+                println!(
+                    "   Response: {}",
+                    text.chars().take(100).collect::<String>()
+                );
+                println!(
+                    "   Usage: {} in + {} out tokens",
+                    message.usage.input_tokens, message.usage.output_tokens
+                );
+            } else if let Some(error) = entry.result.error() {
+                println!("   ❌ {}: {}", error.error_type, error.message);
+            } else {
+                println!("   Canceled or expired before it ran");
             }
         }
     }

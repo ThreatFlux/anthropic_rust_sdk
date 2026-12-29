@@ -30,9 +30,8 @@ async fn test_all_models_basic_messages() -> Result<(), Box<dyn Error>> {
         ("claude-sonnet-4-6", "Claude 3.5 Sonnet"),
         // Claude 4 models - commented out initially for cost reasons
         // Uncomment to test with real Claude 4 models
-        // ("claude-opus-4-1-20250805", "Claude Opus 4.1"),
-        // ("claude-opus-4-20250514", "Claude Opus 4"),
-        // ("claude-sonnet-4-20250514", "Claude Sonnet 4"),
+        // ("claude-opus-5-6", "Claude Opus 5.6"),
+        // ("claude-sonnet-5-6", "Claude Sonnet 5.6"),
     ];
 
     for (model_id, model_name) in models_to_test {
@@ -74,7 +73,7 @@ async fn test_claude_4_extended_thinking() -> Result<(), Box<dyn Error>> {
 
     // Test with a problem that benefits from thinking
     let request = MessageBuilder::new()
-        .model(models::OPUS_4_1)
+        .model(models::HAIKU_4_5)
         .max_tokens(500)
         .thinking(10000) // Use modest thinking budget for testing
         .user("What is 17 * 23? Show your step-by-step calculation.")

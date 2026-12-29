@@ -268,7 +268,7 @@ mod model_tests {
 
     #[test]
     fn test_supports_thinking() {
-        assert!(models::supports_thinking(models::OPUS_4_1));
+        assert!(models::supports_thinking(models::OPUS_5_6));
         assert!(models::supports_thinking(models::OPUS_4_8));
         assert!(models::supports_thinking(models::SONNET_4_6));
         assert!(models::supports_thinking(models::HAIKU_4_5));
@@ -280,7 +280,7 @@ mod model_tests {
     #[test]
     fn test_supports_1m_context() {
         assert!(models::supports_1m_context(models::SONNET_4_6));
-        assert!(!models::supports_1m_context(models::OPUS_4_1));
+        assert!(models::supports_1m_context(models::OPUS_5_6));
         assert!(!models::supports_1m_context(models::HAIKU_4_5));
         assert!(!models::supports_1m_context("unknown-model"));
         assert!(!models::supports_1m_context(""));
@@ -290,7 +290,7 @@ mod model_tests {
     fn test_max_thinking_tokens() {
         // budget_tokens is removed for adaptive-thinking models; the helper now
         // returns None across the board (effort param supersedes token budgets).
-        assert_eq!(models::max_thinking_tokens(models::OPUS_4_1), None);
+        assert_eq!(models::max_thinking_tokens(models::OPUS_5_6), None);
         assert_eq!(models::max_thinking_tokens(models::OPUS_4_8), None);
         assert_eq!(models::max_thinking_tokens(models::SONNET_4_6), None);
         assert_eq!(models::max_thinking_tokens(models::HAIKU_4_5), None);
@@ -299,6 +299,7 @@ mod model_tests {
     }
 
     #[test]
+    #[allow(deprecated)]
     fn test_all_models() {
         let all_models = models::all_models();
         assert!(all_models.contains(&models::HAIKU_5_5));
@@ -317,15 +318,17 @@ mod model_tests {
         assert!(all_models.contains(&models::OPUS_4_6));
         assert!(all_models.contains(&models::SONNET_4_6));
         assert!(all_models.contains(&models::HAIKU_4_5));
+        assert!(all_models.contains(&models::OPUS_5_6));
+        assert!(all_models.contains(&models::SONNET_5_6));
         assert!(all_models.contains(&models::OPUS_4_5));
-        assert!(all_models.contains(&models::SONNET_4_5));
-        assert!(all_models.contains(&models::OPUS_4_1));
+        assert!(!all_models.contains(&models::SONNET_4_5));
+        assert!(!all_models.contains(&models::OPUS_4_1));
         assert_eq!(all_models.len(), 19);
     }
 
     #[test]
     fn test_is_valid_model() {
-        assert!(models::is_valid_model(models::OPUS_4_1));
+        assert!(models::is_valid_model(models::OPUS_5_6));
         assert!(models::is_valid_model(models::SONNET_4_6));
         assert!(models::is_valid_model(models::HAIKU_4_5));
         assert!(!models::is_valid_model("unknown-model"));
@@ -336,7 +339,7 @@ mod model_tests {
     #[test]
     fn test_model_constants() {
         // Verify current model constants are properly formatted
-        assert!(models::OPUS_4_1.starts_with("claude-opus-4-1"));
+        assert!(models::OPUS_5_6.starts_with("claude-opus-5-6"));
         assert!(models::OPUS_4_8.starts_with("claude-opus-4-8"));
         assert!(models::OPUS_4_7.starts_with("claude-opus-4-7"));
         assert!(models::OPUS_4_6.starts_with("claude-opus-4-6"));

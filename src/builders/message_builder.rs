@@ -513,12 +513,15 @@ impl MessageBuilder {
 
     /// Build the message request
     ///
-    /// Pending preset sampling values are applied only when the model accepts
-    /// sampling parameters.
+    /// Pending preset sampling values are applied only when the model is known to
+    /// accept sampling parameters.
     pub fn build(self) -> MessageRequest {
+        use crate::config::models::{support, Feature, Support};
         let mut request = self.request;
         if let Some(preset) = self.preset_sampling {
-            if crate::config::models::supports_sampling_parameters(&request.model) {
+            // An ID the catalog does not know is most likely a newer model, and
+            // those reject sampling values.
+            if support(&request.model, Feature::SamplingParameters) == Support::Supported {
                 if request.temperature.is_none() {
                     request.temperature = preset.temperature;
                 }
@@ -581,7 +584,7 @@ pub fn validate_model_options(
 ) -> Result<(), crate::error::AnthropicError> {
     use crate::config::models::{
         supports_sampling_parameters, FABLE_5_1, FABLE_5_2, HAIKU_5_5, MYTHOS_5_1, MYTHOS_5_2,
-        OPUS_5_5, SONNET_5_5,
+        OPUS_5_5, OPUS_5_6, SONNET_5_5, SONNET_5_6,
     };
     use crate::error::AnthropicError;
     // Current guides say to omit sampling parameters on these models: any
@@ -598,7 +601,14 @@ pub fn validate_model_options(
     let model = request.model.as_str();
     let rejects_forced_tools = matches!(
         model,
-        OPUS_5_5 | SONNET_5_5 | FABLE_5_2 | MYTHOS_5_2 | FABLE_5_1 | MYTHOS_5_1
+        OPUS_5_6
+            | SONNET_5_6
+            | OPUS_5_5
+            | SONNET_5_5
+            | FABLE_5_2
+            | MYTHOS_5_2
+            | FABLE_5_1
+            | MYTHOS_5_1
     );
     if !rejects_forced_tools && model != HAIKU_5_5 {
         return Ok(());

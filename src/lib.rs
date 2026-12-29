@@ -79,6 +79,8 @@ pub use error::{AnthropicError, Result};
 pub use oauth::{OAuthAdminClient, OAuthConfig, OAuthPrincipal, OAuthToken, TokenProvider};
 
 // Re-export commonly used model types
+#[allow(deprecated)]
+pub use models::DEFAULT_COMPLETION_MODEL;
 pub use models::{
     // Managed Agents types
     Agent,
@@ -177,6 +179,7 @@ pub use models::{
     // Model types
     Model,
     ModelFamily,
+    ModelLifecycle,
     ModelListResponse,
     ModelSize,
     // Admin types
@@ -261,7 +264,6 @@ pub use models::{
     WorkspaceMemberRole,
     WorkspaceMemberUpdateRequest,
     WorkspaceStatus,
-    DEFAULT_COMPLETION_MODEL,
 };
 
 pub use api::message_batches::{BatchResultsStream, BatchResultsStreamOptions};

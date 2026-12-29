@@ -8,18 +8,17 @@ use threatflux_anthropic_sdk::{
 #[test]
 fn test_claude_4_models() {
     // Test model support checks
-    assert!(models::supports_thinking(models::OPUS_4_1));
+    assert!(models::supports_thinking(models::OPUS_5_6));
     assert!(models::supports_thinking(models::OPUS_4_8));
     assert!(models::supports_thinking(models::SONNET_4_6));
     assert!(models::supports_thinking(models::HAIKU_4_5));
 
     // Test 1M context support
     assert!(models::supports_1m_context(models::SONNET_4_6));
-    assert!(!models::supports_1m_context(models::OPUS_4_1));
+    assert!(!models::supports_1m_context(models::HAIKU_4_5));
 
     // Test max thinking tokens — adaptive-thinking models no longer expose a
     // fixed `budget_tokens` cap, so `max_thinking_tokens` returns `None`.
-    assert_eq!(models::max_thinking_tokens(models::OPUS_4_1), None);
     assert_eq!(models::max_thinking_tokens(models::OPUS_4_8), None);
     assert_eq!(models::max_thinking_tokens(models::SONNET_4_6), None);
     assert_eq!(models::max_thinking_tokens(models::HAIKU_4_5), None);
@@ -45,13 +44,13 @@ fn test_thinking_config() {
 #[test]
 fn test_message_builder_with_thinking() {
     let request = MessageBuilder::new()
-        .model(models::OPUS_4_1)
+        .model(models::HAIKU_4_5)
         .max_tokens(1000)
         .thinking(50000)
         .user("Test message")
         .build();
 
-    assert_eq!(request.model, models::OPUS_4_1);
+    assert_eq!(request.model, models::HAIKU_4_5);
     assert!(request.thinking.is_some());
     if let Some(thinking) = request.thinking {
         assert_eq!(thinking.thinking_type, "enabled");
@@ -95,7 +94,7 @@ fn test_message_builder_claude_4_presets() {
 fn test_opus_4_1_constraints() {
     // Test that validation would reject both temperature and top_p
     let _request = MessageBuilder::new()
-        .model(models::OPUS_4_1)
+        .model("claude-opus-4-1")
         .max_tokens(1000)
         .temperature(0.7)
         .top_p(0.9) // This combination should be invalid for Opus 4.1
@@ -104,7 +103,7 @@ fn test_opus_4_1_constraints() {
 
     // The build_validated() method should catch this
     let result = MessageBuilder::new()
-        .model(models::OPUS_4_1)
+        .model("claude-opus-4-1")
         .max_tokens(1000)
         .temperature(0.7)
         .top_p(0.9)
@@ -123,7 +122,7 @@ fn test_opus_4_1_constraints() {
 fn test_thinking_budget_validation() {
     // A legacy fixed-budget thinking request validates successfully.
     let result = MessageBuilder::new()
-        .model(models::OPUS_4_1)
+        .model(models::HAIKU_4_5)
         .max_tokens(1000)
         .thinking(50000)
         .user("Test")
@@ -135,7 +134,7 @@ fn test_thinking_budget_validation() {
     // (`max_thinking_tokens` returns `None`), so a large explicit budget is no
     // longer rejected — but it must be preserved verbatim on the request.
     let result = MessageBuilder::new()
-        .model(models::OPUS_4_1)
+        .model(models::HAIKU_4_5)
         .max_tokens(1000)
         .thinking(100000)
         .user("Test")
@@ -174,7 +173,7 @@ fn test_beta_features() {
 #[test]
 fn test_message_request_serialization_with_thinking() {
     let request = MessageBuilder::new()
-        .model(models::OPUS_4_1)
+        .model(models::HAIKU_4_5)
         .max_tokens(1000)
         .thinking(50000)
         .user("Test")

@@ -10,7 +10,7 @@ use url::Url;
 /// thinking on by default, default effort `medium`). Pipelines that need more
 /// capability should raise the model explicitly per request with
 /// [`crate::models::message::MessageRequest::model`] — e.g.
-/// [`models::SONNET_5_5`], [`models::OPUS_5_5`] or [`models::FABLE_5_2`].
+/// [`models::SONNET_5_6`], [`models::OPUS_5_6`] or [`models::FABLE_5_2`].
 ///
 /// Claude Haiku 5.5 rejects non-default `temperature`, `top_p` and `top_k`
 /// values; see [`models::supports_sampling_parameters`].
@@ -31,6 +31,14 @@ pub mod models {
     /// Claude Haiku 5.5 — the crate default. 1M context, 128K output; adaptive
     /// thinking on by default; rejects non-default sampling parameters.
     pub const HAIKU_5_5: &str = "claude-haiku-5-5";
+    /// Claude Opus 5.6 (released 2026-12-21). Adaptive thinking is always on,
+    /// default effort `medium`; rejects sampling parameters, forced tool choice
+    /// and assistant prefill. Needs 30-day data retention unless your
+    /// organization is eligible to use it without.
+    pub const OPUS_5_6: &str = "claude-opus-5-6";
+    /// Claude Sonnet 5.6 (released 2026-12-21). Same request rules as
+    /// [`OPUS_5_6`]; `between_tools` thinking is no longer accepted.
+    pub const SONNET_5_6: &str = "claude-sonnet-5-6";
     /// Claude Fable 5.2. Adaptive thinking is always enabled; requires 30-day
     /// data retention.
     pub const FABLE_5_2: &str = "claude-fable-5-2";
@@ -79,20 +87,23 @@ pub mod models {
 
     /// Query documented capabilities without treating unknown models as unsupported.
     ///
-    /// Verified 2026-11-12 against the official model overview and thinking
-    /// guides (Claude Haiku 5.5, Claude Fable 5.2 and Claude Mythos 5.2 added;
-    /// earlier entries verified 2026-10-03). The Models
+    /// Verified 2026-12-29 against the official model overview, the model
+    /// deprecations page and the Claude Opus 5.6 and Claude Sonnet 5.6 migration
+    /// guides (older entries verified 2026-10-03 and 2026-11-12). The Models
     /// API does not report forced-tool-choice support. This catalog never restricts
     /// the string IDs accepted by the HTTP APIs.
+    ///
+    /// A dated snapshot ID such as `claude-haiku-4-5-20251001` is looked up
+    /// under its undated name.
     pub fn support(model: &str, feature: Feature) -> Support {
+        let model = undated(model);
         if !all_models().contains(&model) {
             return Support::Unknown;
         }
         if feature == Feature::ForcedToolChoice {
             return match model {
-                OPUS_5_5 | SONNET_5_5 | FABLE_5_2 | MYTHOS_5_2 | FABLE_5_1 | MYTHOS_5_1 => {
-                    Support::Unsupported
-                }
+                OPUS_5_6 | SONNET_5_6 | OPUS_5_5 | SONNET_5_5 | FABLE_5_2 | MYTHOS_5_2
+                | FABLE_5_1 | MYTHOS_5_1 => Support::Unsupported,
                 HAIKU_5_5 | OPUS_5 => Support::Supported,
                 _ => Support::Unknown,
             };
@@ -133,17 +144,21 @@ pub mod models {
     /// Claude Haiku 4.5 — fastest, most cost-effective.
     pub const HAIKU_4_5: &str = "claude-haiku-4-5";
 
-    // --- Legacy (still active) -------------------------------------------
+    // --- Deprecated (still served) ---------------------------------------
 
-    /// Claude Opus 4.5.
+    /// Claude Opus 4.5. Deprecated 2026-11-23; **retires 2027-01-22**, after
+    /// which requests return `404`.
+    #[deprecated(note = "retires on 2027-01-22; use OPUS_5_6 or OPUS_5_5")]
     pub const OPUS_4_5: &str = "claude-opus-4-5";
-    /// Claude Sonnet 4.5.
-    pub const SONNET_4_5: &str = "claude-sonnet-4-5";
-    /// Claude Opus 4.1 — deprecated (retires 2026-08-05); prefer [`OPUS_4_8`].
-    pub const OPUS_4_1: &str = "claude-opus-4-1";
 
     // --- Retired (return 404; kept for source compatibility) -------------
 
+    /// Retired on 2026-11-30 — use [`SONNET_5_6`].
+    #[deprecated(note = "retired by Anthropic on 2026-11-30; use SONNET_5_6")]
+    pub const SONNET_4_5: &str = "claude-sonnet-4-5";
+    /// Retired on 2026-08-05 — use [`OPUS_4_8`].
+    #[deprecated(note = "retired by Anthropic on 2026-08-05; use OPUS_4_8")]
+    pub const OPUS_4_1: &str = "claude-opus-4-1";
     /// Retired — use [`OPUS_4_8`].
     #[deprecated(note = "retired by Anthropic; use OPUS_4_8")]
     pub const OPUS_4: &str = "claude-opus-4-20250514";
@@ -164,9 +179,9 @@ pub mod models {
     pub const OPUS_3: &str = "claude-3-opus-20240229";
 
     /// Models that support thinking (adaptive and/or extended).
+    #[allow(deprecated)]
     pub fn supports_thinking(model: &str) -> bool {
-        supports_adaptive_thinking(model)
-            || matches!(model, OPUS_4_5 | SONNET_4_5 | OPUS_4_1 | HAIKU_4_5)
+        supports_adaptive_thinking(model) || matches!(model, OPUS_4_5 | HAIKU_4_5)
     }
 
     /// Models that support adaptive thinking (`thinking: {type: "adaptive"}`).
@@ -174,6 +189,8 @@ pub mod models {
         matches!(
             model,
             HAIKU_5_5
+                | OPUS_5_6
+                | SONNET_5_6
                 | FABLE_5_2
                 | MYTHOS_5_2
                 | OPUS_5_5
@@ -192,10 +209,13 @@ pub mod models {
     }
 
     /// Models that support the `effort` output parameter.
+    #[allow(deprecated)]
     pub fn supports_effort(model: &str) -> bool {
         matches!(
             model,
             HAIKU_5_5
+                | OPUS_5_6
+                | SONNET_5_6
                 | FABLE_5_2
                 | MYTHOS_5_2
                 | OPUS_5_5
@@ -219,6 +239,8 @@ pub mod models {
         matches!(
             model,
             HAIKU_5_5
+                | OPUS_5_6
+                | SONNET_5_6
                 | FABLE_5_2
                 | MYTHOS_5_2
                 | OPUS_5_5
@@ -238,6 +260,8 @@ pub mod models {
         matches!(
             model,
             HAIKU_5_5
+                | OPUS_5_6
+                | SONNET_5_6
                 | FABLE_5_2
                 | MYTHOS_5_2
                 | OPUS_5_5
@@ -252,7 +276,6 @@ pub mod models {
                 | OPUS_4_7
                 | OPUS_4_6
                 | SONNET_4_6
-                | SONNET_4_5
         )
     }
 
@@ -271,15 +294,21 @@ pub mod models {
     /// Models that accept non-default `temperature`, `top_p` and `top_k` values.
     ///
     /// Returns `false` for catalog models that reject non-default sampling values
-    /// with a 400 on every request (Claude Haiku 5.5, Sonnet 5.5/5, Opus
-    /// 5.5/5/4.8/4.7 and every Fable/Mythos model), and `true` for older catalog
-    /// models and for IDs this catalog does not know, so new or custom IDs are
-    /// never restricted locally. Builder presets omit their sampling values when
-    /// this returns `false`.
+    /// with a 400 on every request (Claude Haiku 5.5, Sonnet 5.6/5.5/5, Opus
+    /// 5.6/5.5/5/4.8/4.7 and every Fable/Mythos model), and `true` for older
+    /// catalog models and for IDs this catalog does not know, so new or custom IDs
+    /// are never restricted locally.
+    ///
+    /// Builder presets are stricter: they send sampling values only when
+    /// [`support`] reports [`Support::Supported`], because every model released
+    /// since Claude Opus 4.7 rejects them. API version `2026-10-21` rejects them
+    /// for all models.
     pub fn supports_sampling_parameters(model: &str) -> bool {
         !matches!(
             model,
             HAIKU_5_5
+                | OPUS_5_6
+                | SONNET_5_6
                 | FABLE_5_2
                 | MYTHOS_5_2
                 | OPUS_5_5
@@ -300,8 +329,7 @@ pub mod models {
     /// `None` for IDs this catalog does not know; query the Models API
     /// (`max_input_tokens`) for authoritative live values.
     pub fn context_window(model: &str) -> Option<u32> {
-        // Sonnet 4.5's 1M window was a beta opt-in; its documented default is 200K.
-        if model != SONNET_4_5 && supports_1m_context(model) {
+        if supports_1m_context(model) {
             Some(1_000_000)
         } else if is_valid_model(model) {
             Some(200_000)
@@ -315,22 +343,61 @@ pub mod models {
     ///
     /// `None` for IDs this catalog does not know; query the Models API
     /// (`max_tokens`) for authoritative live values.
+    #[allow(deprecated)]
     pub fn max_output_tokens(model: &str) -> Option<u32> {
         match model {
-            OPUS_4_1 => Some(32_000),
-            HAIKU_4_5 | OPUS_4_5 | SONNET_4_5 => Some(64_000),
+            HAIKU_4_5 | OPUS_4_5 => Some(64_000),
             _ if is_valid_model(model) => Some(128_000),
             _ => None,
         }
     }
 
-    /// Get all current (non-retired) models.
+    /// Get all models that Anthropic still serves, as of 2026-12-29.
+    ///
+    /// Includes [`OPUS_4_5`], which is deprecated and retires on 2027-01-22. Use
+    /// the Models API for the live list: each model there has a
+    /// [`lifecycle`](crate::models::Model::lifecycle).
+    #[allow(deprecated)]
     pub fn all_models() -> &'static [&'static str] {
         &[
-            HAIKU_5_5, FABLE_5_2, MYTHOS_5_2, OPUS_5_5, SONNET_5_5, FABLE_5_1, MYTHOS_5_1, FABLE_5,
-            MYTHOS_5, OPUS_5, SONNET_5, OPUS_4_8, OPUS_4_7, OPUS_4_6, SONNET_4_6, HAIKU_4_5,
-            OPUS_4_5, SONNET_4_5, OPUS_4_1,
+            HAIKU_5_5, OPUS_5_6, SONNET_5_6, FABLE_5_2, MYTHOS_5_2, OPUS_5_5, SONNET_5_5,
+            FABLE_5_1, MYTHOS_5_1, FABLE_5, MYTHOS_5, OPUS_5, SONNET_5, OPUS_4_8, OPUS_4_7,
+            OPUS_4_6, SONNET_4_6, HAIKU_4_5, OPUS_4_5,
         ]
+    }
+
+    /// The date Anthropic retired a catalog model, or has announced it will.
+    ///
+    /// `None` for active models, whose published dates are only "not sooner
+    /// than", and for IDs this catalog does not know. Verified 2026-12-29
+    /// against the [model deprecations page](https://platform.claude.com/docs/en/about-claude/model-deprecations).
+    /// The dates cover the Claude API; cloud platforms can differ.
+    #[allow(deprecated)]
+    pub fn retirement_date(model: &str) -> Option<jiff::civil::Date> {
+        use jiff::civil::date;
+        match model {
+            HAIKU_3_5 | SONNET_3_7 => return Some(date(2026, 2, 19)),
+            SONNET_3_5 => return Some(date(2025, 10, 28)),
+            OPUS_3 => return Some(date(2026, 1, 5)),
+            OPUS_4 | SONNET_4 => return Some(date(2026, 6, 15)),
+            _ => {}
+        }
+        match undated(model) {
+            OPUS_4_5 => Some(date(2027, 1, 22)),
+            SONNET_4_5 => Some(date(2026, 11, 30)),
+            OPUS_4_1 => Some(date(2026, 8, 5)),
+            _ => None,
+        }
+    }
+
+    /// Drop a trailing `-YYYYMMDD` snapshot date.
+    fn undated(model: &str) -> &str {
+        match model.rsplit_once('-') {
+            Some((name, date)) if date.len() == 8 && date.bytes().all(|b| b.is_ascii_digit()) => {
+                name
+            }
+            _ => model,
+        }
     }
 
     /// Check if a model is a current (non-retired) catalog model.

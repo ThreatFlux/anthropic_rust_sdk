@@ -1,10 +1,10 @@
 //! Models API implementation
 
 use crate::{
-    api::utils::{build_paginated_path, id_cursor, paginate, TraversalPage},
+    api::utils::{build_paginated_path, build_query_path, id_cursor, paginate, TraversalPage},
     client::Client,
     error::Result,
-    models::model::{Model, ModelListResponse},
+    models::model::{Model, ModelLifecycle, ModelListResponse},
     types::{HttpMethod, PageStream, Pagination, PaginationLimits, RequestOptions},
 };
 
@@ -47,6 +47,31 @@ impl ModelsApi {
         }
         let path = build_paginated_path("/models", pagination.as_ref());
 
+        self.client
+            .request(HttpMethod::Get, &path, None, options)
+            .await
+    }
+
+    /// List models in the given lifecycle stages.
+    ///
+    /// Without this filter the API leaves out retired models. Repeats the
+    /// `lifecycle[]` query parameter once per stage.
+    pub async fn list_by_lifecycle(
+        &self,
+        stages: &[ModelLifecycle],
+        pagination: Option<Pagination>,
+        options: Option<RequestOptions>,
+    ) -> Result<ModelListResponse> {
+        if let Some(pagination) = &pagination {
+            pagination.validate()?;
+        }
+        let path = build_query_path(
+            &build_paginated_path("/models", pagination.as_ref()),
+            stages
+                .iter()
+                .map(|stage| ("lifecycle[]".to_string(), stage.to_string()))
+                .collect(),
+        );
         self.client
             .request(HttpMethod::Get, &path, None, options)
             .await

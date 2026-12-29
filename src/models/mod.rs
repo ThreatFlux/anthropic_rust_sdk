@@ -37,9 +37,9 @@ pub use batch::{
     MessageBatchRequest, MessageBatchResult, MessageBatchResultEntry, MessageBatchStatus,
 };
 pub use common::*;
-pub use completion::{
-    CompletionRequest, CompletionResponse, CompletionStopReason, DEFAULT_COMPLETION_MODEL,
-};
+#[allow(deprecated)]
+pub use completion::DEFAULT_COMPLETION_MODEL;
+pub use completion::{CompletionRequest, CompletionResponse, CompletionStopReason};
 pub use dream::{
     Dream, DreamCreateRequest, DreamError, DreamInput, DreamListParams, DreamListResponse,
     DreamModel, DreamModelConfig, DreamOutput, DreamStatus, DreamUsage,
@@ -69,7 +69,9 @@ pub use message::{
     PromptOptions, StreamEvent, SystemBlock, SystemPrompt, TaskBudget, ThinkingConfig,
     TokenCountRequest, TokenCountResponse, UsageDelta,
 };
-pub use model::{Model, ModelCapabilities, ModelFamily, ModelListResponse, ModelSize};
+pub use model::{
+    Model, ModelCapabilities, ModelFamily, ModelLifecycle, ModelListResponse, ModelSize,
+};
 pub use skill::{
     Skill, SkillCreateRequest, SkillDeleteResponse, SkillFileUpload, SkillLatestVersion,
     SkillListParams, SkillListResponse, SkillVersion, SkillVersionCreateRequest,
