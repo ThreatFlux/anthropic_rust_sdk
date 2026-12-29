@@ -1,26 +1,36 @@
 //! Message batch-related data models
 
+use super::macros::open_string_enum;
 use super::message::{MessageRequest, MessageResponse};
 use crate::types::PaginatedResponse;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// Status of a message batch
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum MessageBatchStatus {
-    /// Batch is being processed
-    InProgress,
-    /// Batch completed successfully (legacy name; Anthropic now reports "ended")
-    #[serde(alias = "ended")]
-    Completed,
-    /// Batch failed
-    Failed,
-    /// Batch was cancelled
-    Cancelled,
-    /// Batch is waiting to be processed
-    Pending,
+open_string_enum! {
+    /// Processing status of a message batch.
+    ///
+    /// The API reports `in_progress`, `canceling` and `ended`. The other
+    /// variants are kept for source compatibility and are not returned today.
+    pub enum MessageBatchStatus {
+        /// Batch is being processed
+        InProgress = "in_progress",
+        /// Cancellation was requested and in-flight requests are finishing. The
+        /// batch still moves on to [`MessageBatchStatus::Completed`].
+        Canceling = "canceling",
+        /// Processing ended (`"ended"` on the wire). Individual requests may
+        /// still have errored, expired or been canceled: see
+        /// [`MessageBatch::request_counts`].
+        Completed = "ended" | "completed",
+        /// Batch failed (not returned by the current API)
+        Failed = "failed",
+        /// Batch was cancelled (not returned by the current API, which reports
+        /// a canceled batch as ended with
+        /// [`MessageBatch::cancel_initiated_at`] set)
+        Cancelled = "cancelled" | "canceled",
+        /// Batch is waiting to be processed (not returned by the current API)
+        Pending = "pending",
+    }
 }
 
 /// A batch of message requests
@@ -46,6 +56,12 @@ pub struct MessageBatch {
     /// When the batch was cancelled
     #[serde(default)]
     pub cancelled_at: Option<Timestamp>,
+    /// When cancellation was requested, if it was
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cancel_initiated_at: Option<Timestamp>,
+    /// When the batch was archived and its results became unavailable
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived_at: Option<Timestamp>,
     /// When the batch failed
     #[serde(default)]
     pub failed_at: Option<Timestamp>,
@@ -62,27 +78,62 @@ pub struct MessageBatch {
     pub results_url: Option<String>,
 }
 
-/// Request counts for a batch
+/// Request counts for a batch.
+///
+/// Every count except `processing` stays zero until the whole batch has ended.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "RequestCountsWire")]
 pub struct RequestCounts {
-    /// Total number of requests (computed when not provided by API)
-    #[serde(default)]
+    /// Total number of requests. The API does not send it, so it is the sum of
+    /// the other counts.
     pub total: u32,
     /// Number of completed/succeeded requests
-    #[serde(alias = "succeeded", default)]
     pub completed: u32,
     /// Number of failed/errored requests
-    #[serde(alias = "errored", default)]
     pub failed: u32,
     /// Number of cancelled requests
-    #[serde(alias = "canceled", default)]
     pub cancelled: u32,
     /// Number of requests still processing
-    #[serde(default)]
     pub processing: u32,
     /// Number of requests that expired
-    #[serde(default)]
     pub expired: u32,
+}
+
+#[derive(Deserialize)]
+struct RequestCountsWire {
+    total: Option<u32>,
+    #[serde(alias = "succeeded", default)]
+    completed: u32,
+    #[serde(alias = "errored", default)]
+    failed: u32,
+    #[serde(alias = "canceled", default)]
+    cancelled: u32,
+    #[serde(default)]
+    processing: u32,
+    #[serde(default)]
+    expired: u32,
+}
+
+impl From<RequestCountsWire> for RequestCounts {
+    fn from(wire: RequestCountsWire) -> Self {
+        let sum = [
+            wire.completed,
+            wire.failed,
+            wire.cancelled,
+            wire.processing,
+            wire.expired,
+        ]
+        .into_iter()
+        .fold(0u32, u32::saturating_add);
+        Self {
+            total: wire.total.unwrap_or(sum),
+            completed: wire.completed,
+            failed: wire.failed,
+            cancelled: wire.cancelled,
+            processing: wire.processing,
+            expired: wire.expired,
+        }
+    }
 }
 
 /// Batch error information
@@ -238,14 +289,75 @@ impl MessageBatchResult {
     }
 }
 
-/// Error information for a failed batch request
+/// Error information for a failed batch request.
+///
+/// The API nests it as `{"type": "error", "error": {"type", "message"},
+/// "request_id"}`; this type holds the inner error plus the request ID. The
+/// flat `{"type", "message"}` form is accepted when reading too.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(from = "BatchResultErrorWire", into = "BatchResultErrorWire")]
 pub struct BatchResultError {
-    /// Error type
-    #[serde(rename = "type")]
+    /// Error type, such as `invalid_request_error`
     pub error_type: String,
     /// Error message
     pub message: String,
+    /// Structured details, when the API sends them
+    pub details: Option<serde_json::Value>,
+    /// ID of the failed request, for support
+    pub request_id: Option<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct BatchErrorObject {
+    #[serde(rename = "type")]
+    error_type: String,
+    message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    details: Option<serde_json::Value>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+enum BatchResultErrorWire {
+    Nested {
+        #[serde(rename = "type")]
+        kind: String,
+        error: BatchErrorObject,
+        #[serde(default)]
+        request_id: Option<String>,
+    },
+    Flat(BatchErrorObject),
+}
+
+impl From<BatchResultErrorWire> for BatchResultError {
+    fn from(wire: BatchResultErrorWire) -> Self {
+        let (error, request_id) = match wire {
+            BatchResultErrorWire::Nested {
+                error, request_id, ..
+            } => (error, request_id),
+            BatchResultErrorWire::Flat(error) => (error, None),
+        };
+        Self {
+            error_type: error.error_type,
+            message: error.message,
+            details: error.details,
+            request_id,
+        }
+    }
+}
+
+impl From<BatchResultError> for BatchResultErrorWire {
+    fn from(error: BatchResultError) -> Self {
+        Self::Nested {
+            kind: "error".to_owned(),
+            error: BatchErrorObject {
+                error_type: error.error_type,
+                message: error.message,
+                details: error.details,
+            },
+            request_id: error.request_id,
+        }
+    }
 }
 
 impl MessageBatch {
@@ -269,9 +381,21 @@ impl MessageBatch {
         matches!(self.processing_status, MessageBatchStatus::Failed)
     }
 
-    /// Check if the batch was cancelled
+    /// Check if the batch ended after a cancellation request.
+    ///
+    /// Requests that finished before the cancellation took effect still have
+    /// results. See [`MessageBatch::is_canceling`] for one that is winding down.
     pub fn is_cancelled(&self) -> bool {
-        matches!(self.processing_status, MessageBatchStatus::Cancelled)
+        match self.processing_status {
+            MessageBatchStatus::Cancelled => true,
+            MessageBatchStatus::Completed => self.cancel_initiated_at.is_some(),
+            _ => false,
+        }
+    }
+
+    /// Check if cancellation was requested and the batch has not ended yet
+    pub fn is_canceling(&self) -> bool {
+        matches!(self.processing_status, MessageBatchStatus::Canceling)
     }
 
     /// Get completion percentage
@@ -282,7 +406,8 @@ impl MessageBatch {
 
         let completed = self.request_counts.completed
             + self.request_counts.failed
-            + self.request_counts.cancelled;
+            + self.request_counts.cancelled
+            + self.request_counts.expired;
         (completed as f64 / self.request_counts.total as f64) * 100.0
     }
 
@@ -310,5 +435,91 @@ impl MessageBatch {
             (Some(start), Some(end)) => Some(end - start),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    // Shape from https://platform.claude.com/docs/en/api/messages/batches/cancel
+    fn batch(status: &str) -> serde_json::Value {
+        json!({
+            "id": "msgbatch_013Zva2CMHLNnXjNJJKqJ2EF",
+            "type": "message_batch",
+            "archived_at": null,
+            "cancel_initiated_at": "2024-08-20T18:37:24.100435Z",
+            "created_at": "2024-08-20T18:37:24.100435Z",
+            "ended_at": null,
+            "expires_at": "2024-08-21T18:37:24.100435Z",
+            "processing_status": status,
+            "request_counts": {
+                "canceled": 10, "errored": 30, "expired": 10,
+                "processing": 100, "succeeded": 50
+            },
+            "results_url": null
+        })
+    }
+
+    #[test]
+    fn canceling_and_future_statuses_parse_and_round_trip() {
+        let canceling: MessageBatch = serde_json::from_value(batch("canceling")).unwrap();
+        assert!(canceling.is_canceling());
+        assert!(!canceling.is_complete());
+        assert!(!canceling.is_cancelled());
+        assert!(canceling.cancel_initiated_at.is_some());
+
+        let future: MessageBatch = serde_json::from_value(batch("paused")).unwrap();
+        assert_eq!(
+            future.processing_status,
+            MessageBatchStatus::Unknown("paused".into())
+        );
+        assert_eq!(
+            serde_json::to_value(&future).unwrap()["processing_status"],
+            "paused"
+        );
+
+        let ended: MessageBatch = serde_json::from_value(batch("ended")).unwrap();
+        assert!(ended.is_complete() && ended.is_cancelled());
+    }
+
+    #[test]
+    fn request_total_is_the_sum_of_the_documented_counts() {
+        let batch: MessageBatch = serde_json::from_value(batch("in_progress")).unwrap();
+        assert_eq!(batch.request_counts.total, 200);
+        assert_eq!(batch.completion_percentage(), 50.0);
+    }
+
+    #[test]
+    fn errored_row_uses_the_nested_error_response() {
+        let wire = json!({
+            "custom_id": "second",
+            "result": {
+                "type": "errored",
+                "error": {
+                    "type": "error",
+                    "error": {
+                        "type": "invalid_request_error",
+                        "message": "max_tokens: Field required"
+                    },
+                    "request_id": "req_011CSHoEeqs5C35K2UUqR7Fy"
+                }
+            }
+        });
+        let entry: MessageBatchResultEntry = serde_json::from_value(wire.clone()).unwrap();
+        let error = entry.result.error().unwrap();
+        assert_eq!(error.error_type, "invalid_request_error");
+        assert_eq!(error.message, "max_tokens: Field required");
+        assert_eq!(
+            error.request_id.as_deref(),
+            Some("req_011CSHoEeqs5C35K2UUqR7Fy")
+        );
+        assert_eq!(serde_json::to_value(&entry).unwrap(), wire);
+
+        let flat: BatchResultError =
+            serde_json::from_value(json!({"type": "api_error", "message": "x"})).unwrap();
+        assert_eq!(flat.error_type, "api_error");
+        assert_eq!(flat.request_id, None);
     }
 }

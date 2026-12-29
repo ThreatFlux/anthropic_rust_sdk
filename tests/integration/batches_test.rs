@@ -149,29 +149,64 @@ mod batches_api_tests {
     async fn test_cancel_batch() {
         let mock_server = MockServer::start().await;
 
-        let mut canceled_batch = fixtures::test_batch();
-        canceled_batch.processing_status =
-            threatflux_anthropic_sdk::models::batch::MessageBatchStatus::Cancelled;
-        canceled_batch.cancelled_at = Some(jiff::Timestamp::now());
+        // Documented reply: the batch is still winding down after the call.
+        let canceling = json!({
+            "id": "batch_test123",
+            "type": "message_batch",
+            "archived_at": null,
+            "cancel_initiated_at": "2024-08-20T18:37:24.100435Z",
+            "created_at": "2024-08-20T18:37:24.100435Z",
+            "ended_at": null,
+            "expires_at": "2024-08-21T18:37:24.100435Z",
+            "processing_status": "canceling",
+            "request_counts": {
+                "canceled": 0, "errored": 0, "expired": 0, "processing": 2, "succeeded": 0
+            },
+            "results_url": null
+        });
+        let mut ended = canceling.clone();
+        ended["processing_status"] = json!("ended");
+        ended["ended_at"] = json!("2024-08-20T18:40:00Z");
 
         Mock::given(method("POST"))
             .and(path("/v1/messages/batches/batch_test123/cancel"))
             .and(header("x-api-key", "sk-ant-test-key"))
-            .respond_with(ResponseTemplate::new(200).set_body_json(&canceled_batch))
+            .respond_with(ResponseTemplate::new(200).set_body_json(&canceling))
+            .mount(&mock_server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/v1/messages/batches/batch_test123"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(&canceling))
+            .up_to_n_times(1)
+            .mount(&mock_server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/v1/messages/batches/batch_test123"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(&ended))
             .mount(&mock_server)
             .await;
 
         let client = setup_test_client(&mock_server).await;
 
-        let response = client.message_batches().cancel("batch_test123", None).await;
+        let batch = client
+            .message_batches()
+            .cancel("batch_test123", None)
+            .await
+            .unwrap();
+        assert!(batch.is_canceling());
+        assert!(batch.cancel_initiated_at.is_some());
 
-        assert!(response.is_ok());
-        let batch = response.unwrap();
-        assert_eq!(
-            batch.processing_status,
-            threatflux_anthropic_sdk::models::batch::MessageBatchStatus::Cancelled
-        );
-        assert!(batch.cancelled_at.is_some());
+        // Polling carries on through the canceling status to the end.
+        let batch = client
+            .message_batches()
+            .wait_for_completion(
+                "batch_test123",
+                std::time::Duration::from_millis(1),
+                std::time::Duration::from_secs(5),
+            )
+            .await
+            .unwrap();
+        assert!(batch.is_complete() && batch.is_cancelled());
     }
 
     #[tokio::test]
@@ -402,8 +437,12 @@ mod batches_api_tests {
                 "result": {
                     "type": "errored",
                     "error": {
-                        "type": "invalid_request_error",
-                        "message": "Invalid request parameters"
+                        "type": "error",
+                        "error": {
+                            "type": "invalid_request_error",
+                            "message": "Invalid request parameters"
+                        },
+                        "request_id": "req_123"
                     }
                 }
             }),
@@ -437,6 +476,9 @@ mod batches_api_tests {
         assert_eq!(results[0].custom_id, "req1");
         assert_eq!(results[1].custom_id, "req2");
         assert_eq!(results[2].custom_id, "req3");
+        let error = results[1].result.error().unwrap();
+        assert_eq!(error.error_type, "invalid_request_error");
+        assert_eq!(error.request_id.as_deref(), Some("req_123"));
     }
 
     #[tokio::test]

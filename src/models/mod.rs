@@ -1,5 +1,7 @@
 //! Data models for the Anthropic API
 
+pub(crate) mod macros;
+
 pub mod admin;
 pub mod batch;
 pub mod common;

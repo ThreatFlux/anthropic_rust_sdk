@@ -120,6 +120,8 @@ pub mod fixtures {
             in_progress_at: None,
             completed_at: None,
             cancelled_at: None,
+            cancel_initiated_at: None,
+            archived_at: None,
             failed_at: None,
             expires_at: Timestamp::now() + jiff::SignedDuration::from_hours(24),
             error: None,
