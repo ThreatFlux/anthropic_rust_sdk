@@ -64,6 +64,13 @@ impl RequestOptions {
         self
     }
 
+    /// Select the workspace that the request acts on, by ID.
+    ///
+    /// Only a credential that can act on several workspaces needs this.
+    pub fn with_workspace(self, workspace_id: impl Into<String>) -> Self {
+        self.with_header("anthropic-workspace-id", workspace_id)
+    }
+
     /// Set a custom timeout
     pub fn with_timeout(mut self, timeout: std::time::Duration) -> Self {
         self.timeout = Some(timeout);

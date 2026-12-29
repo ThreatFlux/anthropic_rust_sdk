@@ -144,6 +144,7 @@ pub use models::{
     FileDownload,
     FileListResponse,
     FilePurpose,
+    FileScope,
     FileStatus,
     FileUploadRequest,
     FileUploadResponse,

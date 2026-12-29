@@ -37,6 +37,7 @@ async fn current_files_parse_upload_get_list_and_download_contract() {
         .contains("boundary="));
     let omitted: File = serde_json::from_value(json!({"id":"f","type":"file","created_at":"2026-10-03T00:00:00Z","filename":"x","mime_type":"text/plain","size_bytes":0})).unwrap();
     assert_eq!(omitted.downloadable, None);
+    assert_eq!(FileStatus::from("quarantined").as_str(), "quarantined");
 }
 
 #[tokio::test]

@@ -1,8 +1,22 @@
 //! File-related data models
 
+use super::macros::{open_string_enum, response_struct};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+
+response_struct! {
+    /// What a file belongs to.
+    pub struct FileScope {
+        required {
+            /// ID of the owner, such as a session
+            id: String,
+            /// Kind of owner, such as `session`
+            #[serde(rename = "type")]
+            scope_type: String,
+        }
+    }
+}
 
 /// A file uploaded to the Anthropic API
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -27,6 +41,9 @@ pub struct File {
     /// Expiration timestamp, absent for a file that does not expire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<Timestamp>,
+    /// What the file belongs to, for one that a session created.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<FileScope>,
     /// When the file was uploaded
     pub created_at: Timestamp,
     /// When the file was last modified
@@ -40,16 +57,16 @@ pub struct File {
     pub extra: HashMap<String, serde_json::Value>,
 }
 
-/// File processing status
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FileStatus {
-    /// File is being processed
-    Processing,
-    /// File is ready for use
-    Ready,
-    /// File processing failed
-    Error,
+open_string_enum! {
+    /// File processing status
+    pub enum FileStatus {
+        /// File is being processed
+        Processing = "processing",
+        /// File is ready for use
+        Ready = "ready",
+        /// File processing failed
+        Error = "error",
+    }
 }
 
 /// File error information
@@ -137,7 +154,7 @@ pub struct FileListResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_page: Option<String>,
     /// Historical continuation marker.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_more: bool,
     /// Historical first ID.
     #[serde(default, skip_serializing_if = "Option::is_none")]

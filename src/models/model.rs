@@ -57,9 +57,9 @@ pub struct Model {
     /// When the model was created (synthesized if absent)
     #[serde(default = "Timestamp::now")]
     pub created_at: Timestamp,
-    /// When the model was last updated (synthesized if absent)
-    #[serde(default = "Timestamp::now")]
-    pub updated_at: Timestamp,
+    /// When the model was last updated (not sent by the API)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<Timestamp>,
     /// Lifecycle stage
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lifecycle: Option<ModelLifecycle>,
@@ -72,6 +72,9 @@ pub struct Model {
     /// Model line, such as `opus`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
+    /// Models that this one accepts in `fallbacks`. Empty when it takes none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed_fallback_models: Option<Vec<String>>,
     /// Whether the model is deprecated (not sent by the API; see `lifecycle`)
     #[serde(default)]
     pub deprecated: Option<bool>,
@@ -373,6 +376,7 @@ mod tests {
         }))
         .unwrap();
         assert!(model.is_deprecated());
+        assert_eq!(model.updated_at, None);
         assert_eq!(model.line.as_deref(), Some("opus"));
         assert_eq!(
             model.retires_at.unwrap().to_string(),

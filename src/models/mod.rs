@@ -46,7 +46,7 @@ pub use dream::{
     DreamModel, DreamModelConfig, DreamOutput, DreamOutputBehavior, DreamStatus, DreamUsage,
 };
 pub use file::{
-    File, FileDownload, FileListParams, FileListResponse, FilePurpose, FileStatus,
+    File, FileDownload, FileListParams, FileListResponse, FilePurpose, FileScope, FileStatus,
     FileUploadRequest, FileUploadResponse,
 };
 pub use managed_agents::{

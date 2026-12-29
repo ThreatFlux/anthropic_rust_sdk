@@ -7,7 +7,7 @@ use std::time::Duration;
 use threatflux_anthropic_sdk::{
     api::message_batches::BatchResultsStreamOptions,
     models::{
-        file::{File, FileListParams, FileUploadRequest},
+        file::{File, FileListParams, FileStatus, FileUploadRequest},
         skill::{
             CurrentSkillCreateRequest, CurrentSkillVersionCreateRequest, SkillFileUpload,
             SkillListParams, SkillVersionListParams,

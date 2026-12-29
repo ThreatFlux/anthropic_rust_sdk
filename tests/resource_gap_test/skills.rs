@@ -16,7 +16,7 @@ async fn current_skill_lifecycle_uses_name_object_source_and_version_ids() {
             Some(
                 RequestOptions::new()
                     .with_beta_feature("unrelated-2026-01-01")
-                    .with_header("anthropic-workspace-id", "workspace_test"),
+                    .with_workspace("workspace_test"),
             ),
         )
         .await

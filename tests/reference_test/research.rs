@@ -1,8 +1,9 @@
-//! Dreams, MCP Tunnels and Skills.
+//! Dreams, MCP Tunnels, Skills, Files and Models.
 
 use crate::harness::{check, check_sent, typed};
-use threatflux_anthropic_sdk::models::skill::{
-    CurrentSkillCreateRequest, CurrentSkillVersionCreateRequest, SkillFileUpload,
+use threatflux_anthropic_sdk::models::{
+    file::FileUploadRequest,
+    skill::{CurrentSkillCreateRequest, CurrentSkillVersionCreateRequest, SkillFileUpload},
 };
 
 #[tokio::test]
@@ -139,4 +140,42 @@ async fn skills() {
     })
     .await;
     assert_eq!(archive, b"PK");
+}
+
+#[tokio::test]
+async fn files() {
+    check("files.upload", |c, _| async move {
+        let request = FileUploadRequest::new(b"%PDF".to_vec(), "document.pdf", "application/pdf");
+        c.files().upload(request, None).await
+    })
+    .await;
+    check("files.retrieve_metadata", |c, _| async move {
+        c.files().get("file_id", None).await
+    })
+    .await;
+    check("files.list", |c, _| async move {
+        c.files().list(None, None).await
+    })
+    .await;
+    check_sent("files.delete", b"{}", |c| async move {
+        c.files().delete("file_id", None).await
+    })
+    .await;
+    let content = check_sent("files.download", b"%PDF", |c| async move {
+        c.files().download("file_id", None).await
+    })
+    .await;
+    assert_eq!(content, b"%PDF");
+}
+
+#[tokio::test]
+async fn models() {
+    check("models.retrieve", |c, _| async move {
+        c.models().get("model_id", None).await
+    })
+    .await;
+    check("models.list", |c, _| async move {
+        c.models().list(None, None).await
+    })
+    .await;
 }
