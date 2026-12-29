@@ -81,8 +81,17 @@ pub mod beta_headers {
     pub const MCP_CLIENT_2026_11: &str = "mcp-client-2026-11-21";
     /// Billing a request to a user profile, through `billing_policy`
     pub const USER_PROFILES_BILLING: &str = "user-profiles-billing-2026-10-01";
-    /// User Profiles attribution and enrollment API
+    /// First version of the User Profiles API
+    #[deprecated(
+        note = "User Profiles needs no header since 2026-10-20, and this one hides fields"
+    )]
     pub const USER_PROFILES: &str = "user-profiles-2026-03-24";
+    /// User Profiles version that the Google data controls are read with
+    pub const USER_PROFILES_2026_09: &str = "user-profiles-2026-09-04";
+    /// A user profile's keys and buckets on Google Cloud
+    pub const GOOGLE_DATA_CONTROLS: &str = "google-managed-data-controls-2026-09-01";
+    /// Policy attestations on user profiles, and the lists behind them
+    pub const EFS_ATTESTATION: &str = "platform-efs-attestation-2026-11-05";
     /// Dreams research-preview API
     pub const DREAMING: &str = "dreaming-2026-04-21";
     /// MCP Tunnels research-preview API
@@ -107,12 +116,8 @@ pub mod beta_headers {
     pub const CONNECTORS: &str = "ce-connectors-2026-09-16";
     /// Tags of claude.ai projects
     pub const PROJECT_TAGS: &str = "ce-project-tags-2026-10-09";
-    /// Storage in your own buckets
-    pub const EXTERNAL_STORAGE: &str = "efs-2026-10-01";
     /// Claude in Slack
     pub const CLAUDE_TAG: &str = "experimental-claude-tag-2026-10-21";
-    /// Encryption keys and storage of Google Cloud projects
-    pub const GOOGLE_DATA_CONTROLS: &str = "google-managed-data-controls-2026-09-01";
     /// Listing spend limits
     pub const SPEND_LIMIT_READS: &str = "spend-limit-reads-2026-09-26";
     /// Webhook endpoints
@@ -123,6 +128,7 @@ use crate::{
     api::{
         admin::AdminApi,
         completions::CompletionsApi,
+        compliance::ComplianceReviewApi,
         dreams::DreamsApi,
         files::FilesApi,
         managed_agents::{
@@ -263,7 +269,12 @@ impl Client {
         TunnelsApi::new(self.clone())
     }
 
-    /// Access the User Profiles beta API.
+    /// Access compliance review, which uses the Admin API key.
+    pub fn compliance_review(&self) -> ComplianceReviewApi {
+        ComplianceReviewApi::new(self.clone())
+    }
+
+    /// Access the User Profiles API.
     pub fn user_profiles(&self) -> UserProfilesApi {
         UserProfilesApi::new(self.clone())
     }

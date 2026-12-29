@@ -21,7 +21,7 @@ impl ExternalStorageApi {
     /// Create a client.
     pub fn new(client: Client) -> Self {
         Self {
-            resource: Resource::admin(client, &[beta_headers::EXTERNAL_STORAGE]),
+            resource: Resource::admin(client, &[beta_headers::ENTERPRISE_FRONTIER_SAFEGUARDS]),
         }
     }
 

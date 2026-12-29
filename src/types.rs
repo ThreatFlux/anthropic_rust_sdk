@@ -123,7 +123,11 @@ impl RequestOptions {
         self
     }
 
-    /// Enable User Profiles beta API.
+    /// Select the first version of the User Profiles API.
+    #[deprecated(
+        note = "User Profiles needs no header since 2026-10-20, and this one hides fields"
+    )]
+    #[allow(deprecated)]
     pub fn with_user_profiles(self) -> Self {
         self.with_beta_feature(crate::client::beta_headers::USER_PROFILES)
     }

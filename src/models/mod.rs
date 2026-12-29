@@ -6,6 +6,7 @@ pub mod admin;
 pub mod batch;
 pub mod common;
 pub mod completion;
+pub mod compliance;
 pub mod dream;
 pub mod file;
 pub mod managed_agents;
@@ -46,6 +47,7 @@ pub use common::*;
 #[allow(deprecated)]
 pub use completion::DEFAULT_COMPLETION_MODEL;
 pub use completion::{CompletionRequest, CompletionResponse, CompletionStopReason};
+pub use compliance::*;
 pub use dream::{
     Dream, DreamCreateRequest, DreamError, DreamInput, DreamListParams, DreamListResponse,
     DreamModel, DreamModelConfig, DreamOutput, DreamOutputBehavior, DreamStatus, DreamUsage,
@@ -89,9 +91,5 @@ pub use tunnel::{
     TunnelCreateRequest, TunnelListParams, TunnelListResponse, TunnelRotateTokenRequest,
     TunnelToken,
 };
-pub use user_profile::{
-    EnrollmentUrl, TrustGrant, TrustGrantStatus, UserProfile, UserProfileCreateRequest,
-    UserProfileListParams, UserProfileListResponse, UserProfileRelationship,
-    UserProfileUpdateRequest,
-};
+pub use user_profile::*;
 pub use webhook::{WebhookEvent, WebhookEventData};

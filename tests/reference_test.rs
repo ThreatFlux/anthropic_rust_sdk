@@ -6,6 +6,8 @@
 
 #[path = "reference_test/admin_core.rs"]
 mod admin_core;
+#[path = "reference_test/compliance.rs"]
+mod compliance;
 #[path = "reference_test/harness.rs"]
 mod harness;
 #[path = "reference_test/managed_agents.rs"]
@@ -14,3 +16,5 @@ mod managed_agents;
 mod organization;
 #[path = "reference_test/research.rs"]
 mod research;
+#[path = "reference_test/user_profiles.rs"]
+mod user_profiles;
