@@ -516,12 +516,9 @@ impl MessageBuilder {
     /// Pending preset sampling values are applied only when the model is known to
     /// accept sampling parameters.
     pub fn build(self) -> MessageRequest {
-        use crate::config::models::{support, Feature, Support};
         let mut request = self.request;
         if let Some(preset) = self.preset_sampling {
-            // An ID the catalog does not know is most likely a newer model, and
-            // those reject sampling values.
-            if support(&request.model, Feature::SamplingParameters) == Support::Supported {
+            if crate::config::models::is_known_to_accept_sampling(&request.model) {
                 if request.temperature.is_none() {
                     request.temperature = preset.temperature;
                 }

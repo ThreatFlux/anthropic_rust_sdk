@@ -124,6 +124,23 @@ pub mod models {
         }
     }
 
+    /// Whether a model is known to accept sampling parameters.
+    ///
+    /// Retired models count, since other platforms and gateways may still serve
+    /// them. An ID that is not known at all is most likely a newer model, and
+    /// those reject sampling values.
+    pub(crate) fn is_known_to_accept_sampling(model: &str) -> bool {
+        const RETIRED: [&str; 5] = [
+            "claude-3-",
+            "claude-opus-4-1",
+            "claude-opus-4-20250514",
+            "claude-sonnet-4-5",
+            "claude-sonnet-4-20250514",
+        ];
+        support(model, Feature::SamplingParameters) == Support::Supported
+            || RETIRED.iter().any(|prefix| model.starts_with(prefix))
+    }
+
     /// Claude Fable 5 — most capable widely released model. Always-on thinking;
     /// requires 30-day data retention.
     pub const FABLE_5: &str = "claude-fable-5";
