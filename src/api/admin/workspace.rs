@@ -1,28 +1,44 @@
 //! Workspace Admin API implementation
 
 use crate::{
-    api::utils::{build_path_with_query, create_default_pagination},
-    client::Client,
+    api::{
+        resource::{add_betas, route, Resource},
+        utils::{create_default_pagination, id_cursor},
+    },
+    client::{beta_headers, Client},
     error::Result,
     models::admin::{
-        Workspace, WorkspaceCreateRequest, WorkspaceListParams, WorkspaceListResponse,
-        WorkspaceMember, WorkspaceMemberCreateRequest, WorkspaceMemberDeleteResponse,
-        WorkspaceMemberListParams, WorkspaceMemberListResponse, WorkspaceMemberUpdateRequest,
-        WorkspaceUpdateRequest,
+        InferenceDataPrivacy, Workspace, WorkspaceCreateRequest, WorkspaceListParams,
+        WorkspaceListResponse, WorkspaceMember, WorkspaceMemberCreateRequest,
+        WorkspaceMemberDeleteResponse, WorkspaceMemberListParams, WorkspaceMemberListResponse,
+        WorkspaceMemberUpdateRequest, WorkspaceUpdateRequest,
     },
     types::{HttpMethod, Pagination, RequestOptions},
 };
 
+/// Add the header that a request with `inference_data_privacy` needs.
+fn privacy_options(
+    privacy: Option<&InferenceDataPrivacy>,
+    options: Option<RequestOptions>,
+) -> Option<RequestOptions> {
+    match privacy {
+        Some(_) => add_betas(options, &[beta_headers::ENTERPRISE_FRONTIER_SAFEGUARDS]),
+        None => options,
+    }
+}
+
 /// API client for Workspace admin endpoints
 #[derive(Clone)]
 pub struct WorkspaceApi {
-    client: Client,
+    resource: Resource,
 }
 
 impl WorkspaceApi {
     /// Create a new Workspace API client
     pub fn new(client: Client) -> Self {
-        Self { client }
+        Self {
+            resource: Resource::admin(client, &[]),
+        }
     }
 
     /// List workspaces
@@ -31,18 +47,9 @@ impl WorkspaceApi {
         pagination: Option<Pagination>,
         options: Option<RequestOptions>,
     ) -> Result<WorkspaceListResponse> {
-        let mut params = WorkspaceListParams::new();
-        if let Some(pagination) = pagination {
-            if let Some(limit) = pagination.limit {
-                params = params.with_limit(limit);
-            }
-            if let Some(after) = pagination.after {
-                params = params.with_after_id(after);
-            }
-            if let Some(before) = pagination.before {
-                params = params.with_before_id(before);
-            }
-        }
+        let params = pagination
+            .map(WorkspaceListParams::from)
+            .unwrap_or_default();
         self.list_with_params(params, options).await
     }
 
@@ -52,23 +59,8 @@ impl WorkspaceApi {
         params: WorkspaceListParams,
         options: Option<RequestOptions>,
     ) -> Result<WorkspaceListResponse> {
-        let mut query = Vec::new();
-        if let Some(limit) = params.limit {
-            query.push(format!("limit={}", limit));
-        }
-        if let Some(after_id) = params.after_id {
-            query.push(format!("after_id={}", after_id));
-        }
-        if let Some(before_id) = params.before_id {
-            query.push(format!("before_id={}", before_id));
-        }
-        if let Some(include_archived) = params.include_archived {
-            query.push(format!("include_archived={}", include_archived));
-        }
-
-        let path = build_path_with_query("/organizations/workspaces", query);
-        self.client
-            .request_admin(HttpMethod::Get, &path, None, options)
+        self.resource
+            .list("/organizations/workspaces", Some(&params), options)
             .await
     }
 
@@ -78,10 +70,8 @@ impl WorkspaceApi {
         workspace_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<Workspace> {
-        let path = format!("/organizations/workspaces/{}", workspace_id);
-        self.client
-            .request_admin(HttpMethod::Get, &path, None, options)
-            .await
+        let path = route("/organizations/workspaces/{}", &[workspace_id])?;
+        self.resource.request(HttpMethod::Get, &path, options).await
     }
 
     /// Create a new workspace
@@ -90,12 +80,12 @@ impl WorkspaceApi {
         request: WorkspaceCreateRequest,
         options: Option<RequestOptions>,
     ) -> Result<Workspace> {
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request_admin(
+        let options = privacy_options(request.inference_data_privacy.as_ref(), options);
+        self.resource
+            .send(
                 HttpMethod::Post,
                 "/organizations/workspaces",
-                Some(body),
+                &request,
                 options,
             )
             .await
@@ -108,19 +98,20 @@ impl WorkspaceApi {
         request: WorkspaceUpdateRequest,
         options: Option<RequestOptions>,
     ) -> Result<Workspace> {
-        let path = format!("/organizations/workspaces/{}", workspace_id);
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request_admin(HttpMethod::Post, &path, Some(body), options)
+        let path = route("/organizations/workspaces/{}", &[workspace_id])?;
+        let options = privacy_options(request.inference_data_privacy.as_ref(), options);
+        self.resource
+            .send(HttpMethod::Post, &path, &request, options)
             .await
     }
 
     /// Delete a workspace
+    #[deprecated(note = "not in the API reference; use `archive`")]
     pub async fn delete(&self, workspace_id: &str, options: Option<RequestOptions>) -> Result<()> {
-        let path = format!("/organizations/workspaces/{}", workspace_id);
+        let path = route("/organizations/workspaces/{}", &[workspace_id])?;
         let _: serde_json::Value = self
-            .client
-            .request_admin(HttpMethod::Delete, &path, None, options)
+            .resource
+            .request(HttpMethod::Delete, &path, options)
             .await?;
         Ok(())
     }
@@ -131,21 +122,22 @@ impl WorkspaceApi {
         workspace_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<Workspace> {
-        let path = format!("/organizations/workspaces/{}/archive", workspace_id);
-        self.client
-            .request_admin(HttpMethod::Post, &path, None, options)
+        let path = route("/organizations/workspaces/{}/archive", &[workspace_id])?;
+        self.resource
+            .request(HttpMethod::Post, &path, options)
             .await
     }
 
     /// Restore an archived workspace
+    #[deprecated(note = "not in the API reference, which has no way to undo an archive")]
     pub async fn restore(
         &self,
         workspace_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<Workspace> {
-        let path = format!("/organizations/workspaces/{}/restore", workspace_id);
-        self.client
-            .request_admin(HttpMethod::Post, &path, None, options)
+        let path = route("/organizations/workspaces/{}/restore", &[workspace_id])?;
+        self.resource
+            .request(HttpMethod::Post, &path, options)
             .await
     }
 
@@ -156,18 +148,9 @@ impl WorkspaceApi {
         pagination: Option<Pagination>,
         options: Option<RequestOptions>,
     ) -> Result<WorkspaceMemberListResponse> {
-        let mut params = WorkspaceMemberListParams::new();
-        if let Some(pagination) = pagination {
-            if let Some(limit) = pagination.limit {
-                params = params.with_limit(limit);
-            }
-            if let Some(after) = pagination.after {
-                params = params.with_after_id(after);
-            }
-            if let Some(before) = pagination.before {
-                params = params.with_before_id(before);
-            }
-        }
+        let params = pagination
+            .map(WorkspaceMemberListParams::from)
+            .unwrap_or_default();
 
         self.list_members_with_params(workspace_id, params, options)
             .await
@@ -180,22 +163,8 @@ impl WorkspaceApi {
         params: WorkspaceMemberListParams,
         options: Option<RequestOptions>,
     ) -> Result<WorkspaceMemberListResponse> {
-        let mut query = Vec::new();
-        if let Some(limit) = params.limit {
-            query.push(format!("limit={}", limit));
-        }
-        if let Some(after_id) = params.after_id {
-            query.push(format!("after_id={}", after_id));
-        }
-        if let Some(before_id) = params.before_id {
-            query.push(format!("before_id={}", before_id));
-        }
-
-        let base_path = format!("/organizations/workspaces/{}/members", workspace_id);
-        let path = build_path_with_query(&base_path, query);
-        self.client
-            .request_admin(HttpMethod::Get, &path, None, options)
-            .await
+        let path = route("/organizations/workspaces/{}/members", &[workspace_id])?;
+        self.resource.list(&path, Some(&params), options).await
     }
 
     /// Get a specific workspace member.
@@ -205,13 +174,11 @@ impl WorkspaceApi {
         user_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<WorkspaceMember> {
-        let path = format!(
+        let path = route(
             "/organizations/workspaces/{}/members/{}",
-            workspace_id, user_id
-        );
-        self.client
-            .request_admin(HttpMethod::Get, &path, None, options)
-            .await
+            &[workspace_id, user_id],
+        )?;
+        self.resource.request(HttpMethod::Get, &path, options).await
     }
 
     /// Add a user to a workspace.
@@ -221,10 +188,9 @@ impl WorkspaceApi {
         request: WorkspaceMemberCreateRequest,
         options: Option<RequestOptions>,
     ) -> Result<WorkspaceMember> {
-        let path = format!("/organizations/workspaces/{}/members", workspace_id);
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request_admin(HttpMethod::Post, &path, Some(body), options)
+        let path = route("/organizations/workspaces/{}/members", &[workspace_id])?;
+        self.resource
+            .send(HttpMethod::Post, &path, &request, options)
             .await
     }
 
@@ -236,13 +202,12 @@ impl WorkspaceApi {
         request: WorkspaceMemberUpdateRequest,
         options: Option<RequestOptions>,
     ) -> Result<WorkspaceMember> {
-        let path = format!(
+        let path = route(
             "/organizations/workspaces/{}/members/{}",
-            workspace_id, user_id
-        );
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request_admin(HttpMethod::Post, &path, Some(body), options)
+            &[workspace_id, user_id],
+        )?;
+        self.resource
+            .send(HttpMethod::Post, &path, &request, options)
             .await
     }
 
@@ -253,12 +218,12 @@ impl WorkspaceApi {
         user_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<WorkspaceMemberDeleteResponse> {
-        let path = format!(
+        let path = route(
             "/organizations/workspaces/{}/members/{}",
-            workspace_id, user_id
-        );
-        self.client
-            .request_admin(HttpMethod::Delete, &path, None, options)
+            &[workspace_id, user_id],
+        )?;
+        self.resource
+            .request(HttpMethod::Delete, &path, options)
             .await
     }
 
@@ -273,11 +238,10 @@ impl WorkspaceApi {
 
             all_workspaces.extend(response.data);
 
-            if !response.has_more {
-                break;
+            match id_cursor(response.has_more, response.last_id)? {
+                Some(cursor) => after = Some(cursor),
+                None => break,
             }
-
-            after = response.last_id;
         }
 
         Ok(all_workspaces)
@@ -300,11 +264,10 @@ impl WorkspaceApi {
 
             all_members.extend(response.data);
 
-            if !response.has_more {
-                break;
+            match id_cursor(response.has_more, response.last_id)? {
+                Some(cursor) => after = Some(cursor),
+                None => break,
             }
-
-            after = response.last_id;
         }
 
         Ok(all_members)

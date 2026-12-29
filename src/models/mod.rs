@@ -20,6 +20,10 @@ pub mod webhook;
 
 // Re-export commonly used types
 pub use admin::{
+    AllowedInferenceGeos, ApiKeyPrincipal, ApiKeyScope, ApiKeyType, HumanReview, HumanReviewMode,
+    InferenceDataPrivacy, InferenceGeo, RetainedDataStorage, WorkspaceGeo,
+};
+pub use admin::{
     ApiKey, ApiKeyActor, ApiKeyCreateRequest, ApiKeyListParams, ApiKeyUpdateRequest,
     ClaudeCodeCoreMetrics, ClaudeCodeToolMetric, ClaudeCodeUsageActor, ClaudeCodeUsageReportParams,
     ClaudeCodeUsageReportResponse, ClaudeCodeUsageReportRow, CostInfo, Invite, InviteCreateRequest,

@@ -1,7 +1,10 @@
 //! API Keys Admin API implementation
 
 use crate::{
-    api::utils::build_path_with_query,
+    api::{
+        resource::{route, Resource},
+        utils::id_cursor,
+    },
     client::Client,
     error::{AnthropicError, Result},
     models::admin::{
@@ -13,13 +16,15 @@ use crate::{
 /// API client for API Keys admin endpoints
 #[derive(Clone)]
 pub struct ApiKeysApi {
-    client: Client,
+    resource: Resource,
 }
 
 impl ApiKeysApi {
     /// Create a new API Keys API client
     pub fn new(client: Client) -> Self {
-        Self { client }
+        Self {
+            resource: Resource::admin(client, &[]),
+        }
     }
 
     /// List API keys
@@ -29,22 +34,8 @@ impl ApiKeysApi {
         pagination: Option<Pagination>,
         options: Option<RequestOptions>,
     ) -> Result<ApiKeyListResponse> {
-        let mut params = ApiKeyListParams::new();
-        if let Some(workspace_id) = workspace_id {
-            params = params.with_workspace_id(workspace_id);
-        }
-        if let Some(pagination) = pagination {
-            if let Some(limit) = pagination.limit {
-                params = params.with_limit(limit);
-            }
-            if let Some(after) = pagination.after {
-                params = params.with_after_id(after);
-            }
-            if let Some(before) = pagination.before {
-                params = params.with_before_id(before);
-            }
-        }
-
+        let mut params = pagination.map(ApiKeyListParams::from).unwrap_or_default();
+        params.workspace_id = workspace_id.map(str::to_owned);
         self.list_with_params(params, options).await
     }
 
@@ -54,29 +45,8 @@ impl ApiKeysApi {
         params: ApiKeyListParams,
         options: Option<RequestOptions>,
     ) -> Result<ApiKeyListResponse> {
-        let mut query = Vec::new();
-        if let Some(limit) = params.limit {
-            query.push(format!("limit={}", limit));
-        }
-        if let Some(after_id) = params.after_id {
-            query.push(format!("after_id={}", after_id));
-        }
-        if let Some(before_id) = params.before_id {
-            query.push(format!("before_id={}", before_id));
-        }
-        if let Some(workspace_id) = params.workspace_id {
-            query.push(format!("workspace_id={}", workspace_id));
-        }
-        if let Some(status) = params.status {
-            query.push(format!("status={}", status));
-        }
-        if let Some(created_by_user_id) = params.created_by_user_id {
-            query.push(format!("created_by_user_id={}", created_by_user_id));
-        }
-
-        let path = build_path_with_query("/organizations/api_keys", query);
-        self.client
-            .request_admin(HttpMethod::Get, &path, None, options)
+        self.resource
+            .list("/organizations/api_keys", Some(&params), options)
             .await
     }
 
@@ -88,11 +58,9 @@ impl ApiKeysApi {
         options: Option<RequestOptions>,
     ) -> Result<ApiKey> {
         let _ = workspace_id;
-        let path = format!("/organizations/api_keys/{}", api_key_id);
+        let path = route("/organizations/api_keys/{}", &[api_key_id])?;
 
-        self.client
-            .request_admin(HttpMethod::Get, &path, None, options)
-            .await
+        self.resource.request(HttpMethod::Get, &path, options).await
     }
 
     /// Create a new API key.
@@ -120,11 +88,10 @@ impl ApiKeysApi {
         options: Option<RequestOptions>,
     ) -> Result<ApiKey> {
         let _ = workspace_id;
-        let path = format!("/organizations/api_keys/{}", api_key_id);
+        let path = route("/organizations/api_keys/{}", &[api_key_id])?;
 
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request_admin(HttpMethod::Post, &path, Some(body), options)
+        self.resource
+            .send(HttpMethod::Post, &path, &request, options)
             .await
     }
 
@@ -184,11 +151,10 @@ impl ApiKeysApi {
 
             all_keys.extend(response.data);
 
-            if !response.has_more {
-                break;
+            match id_cursor(response.has_more, response.last_id)? {
+                Some(cursor) => after_id = Some(cursor),
+                None => break,
             }
-
-            after_id = response.last_id;
         }
 
         Ok(all_keys)

@@ -5,7 +5,7 @@
 use jiff::Timestamp;
 use serde_json::{from_str, json, to_string};
 use threatflux_anthropic_sdk::models::{
-    admin::{ApiKey, MemberRole, Organization, UsageReport, Workspace, WorkspaceStatus},
+    admin::{ApiKey, MemberRole, Organization, UsageReport, Workspace},
     batch::{
         BatchRequestItem, MessageBatch, MessageBatchCreateRequest, MessageBatchStatus,
         RequestCounts,
@@ -662,21 +662,12 @@ mod admin_models_tests {
 
     #[test]
     fn test_workspace() {
-        let workspace = Workspace {
-            object_type: Some("workspace".to_string()),
-            id: "ws_123".to_string(),
-            name: "Test Workspace".to_string(),
-            display_name: Some("Test WS".to_string()),
-            display_color: None,
-            description: None,
-            settings: None,
-            status: Some(WorkspaceStatus::Active),
-            data_residency: None,
-            created_at: Some(Timestamp::now()),
-            updated_at: Some(Timestamp::now()),
-            archived_at: None,
-            extra: HashMap::new(),
-        };
+        let workspace: Workspace = serde_json::from_value(serde_json::json!({
+            "type": "workspace", "id": "ws_123", "name": "Test Workspace",
+            "created_at": "2026-12-01T00:00:00Z", "archived_at": null
+        }))
+        .unwrap();
+        assert!(!workspace.is_archived());
 
         // Test serialization
         let json = to_string(&workspace).unwrap();
@@ -725,22 +716,11 @@ mod admin_models_tests {
 
     #[test]
     fn test_api_key() {
-        let api_key = ApiKey {
-            object_type: Some("api_key".to_string()),
-            id: "key_123".to_string(),
-            name: "Test Key".to_string(),
-            created_by: None,
-            workspace_id: None,
-            description: None,
-            partial_key_hint: Some("sk-ant-...abc123".to_string()),
-            status: None,
-            permissions: None,
-            rate_limits: None,
-            created_at: Some(Timestamp::now()),
-            last_used_at: Some(Timestamp::now()),
-            expires_at: None,
-            extra: HashMap::new(),
-        };
+        let api_key: ApiKey = serde_json::from_value(serde_json::json!({
+            "type": "api_key", "id": "key_123", "name": "Test Key",
+            "partial_key_hint": "sk-ant-...abc123", "created_at": "2026-12-01T00:00:00Z"
+        }))
+        .unwrap();
 
         // Test serialization
         let json = to_string(&api_key).unwrap();

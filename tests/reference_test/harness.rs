@@ -28,6 +28,7 @@ fn exchange(operation: &str) -> &'static Exchange {
             include_str!("../fixtures/reference/managed_agents.json"),
             include_str!("../fixtures/reference/research.json"),
             include_str!("../fixtures/reference/organization.json"),
+            include_str!("../fixtures/reference/admin_core.json"),
         ]
         .into_iter()
         .flat_map(|text| serde_json::from_str::<Vec<Exchange>>(text).unwrap())

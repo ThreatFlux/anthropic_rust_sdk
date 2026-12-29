@@ -91,6 +91,10 @@ pub mod beta_headers {
     pub const MID_CONVERSATION_TOOL_CHANGES: &str = "mid-conversation-tool-changes-2026-07-01";
     /// Agent memory beta capabilities
     pub const AGENT_MEMORY: &str = "agent-memory-2026-07-22";
+    /// Signing an organization's user out, through the Admin API
+    pub const ADMIN_USER_SIGN_OUT: &str = "admin-user-sign-out-2026-10-08";
+    /// A workspace's External Storage and human review settings
+    pub const ENTERPRISE_FRONTIER_SAFEGUARDS: &str = "efs-2026-10-01";
     /// Managed agents
     pub const MANAGED_AGENTS: &str = "managed-agents-2026-04-01";
     /// The organization's IP allowlist

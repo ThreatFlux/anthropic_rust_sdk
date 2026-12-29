@@ -1,10 +1,39 @@
 //! Admin API data models
 
 use super::common::VecPush;
-use crate::types::PaginatedResponse;
+use super::macros::{open_string_enum, request_struct};
+use crate::types::{PaginatedResponse, Pagination};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+
+/// Let a plain [`Pagination`] stand in for the parameters of a list that pages
+/// by item ID.
+macro_rules! id_page_params {
+    ($($name:ident),+ $(,)?) => {
+        $(
+            impl From<Pagination> for $name {
+                #[allow(clippy::needless_update)]
+                fn from(pagination: Pagination) -> Self {
+                    Self {
+                        limit: pagination.limit,
+                        after_id: pagination.after,
+                        before_id: pagination.before,
+                        ..Self::default()
+                    }
+                }
+            }
+        )+
+    };
+}
+
+id_page_params!(
+    ApiKeyListParams,
+    InviteListParams,
+    UserListParams,
+    WorkspaceListParams,
+    WorkspaceMemberListParams,
+);
 
 /// Organization information
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -61,27 +90,44 @@ pub struct User {
     pub added_at: Timestamp,
 }
 
-/// Role values for organization users.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum UserRole {
-    User,
-    Developer,
-    Billing,
-    Admin,
-    ClaudeCodeUser,
-    Managed,
+open_string_enum! {
+    /// Role of an organization user.
+    pub enum UserRole {
+        /// Member without administrative rights
+        User = "user",
+        /// Manages API keys
+        Developer = "developer",
+        /// Manages billing
+        Billing = "billing",
+        /// Administers a Console organization
+        Admin = "admin",
+        /// Uses Claude Code
+        ClaudeCodeUser = "claude_code_user",
+        /// Gets permissions from RBAC groups
+        Managed = "managed",
+        /// Manages members of a Claude Enterprise organization
+        MembershipAdmin = "membership_admin",
+        /// Owns a Claude Enterprise organization
+        Owner = "owner",
+        /// The one primary owner of a Claude Enterprise organization
+        PrimaryOwner = "primary_owner",
+    }
 }
 
-/// Role values accepted by user update endpoints.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum UserUpdateRole {
-    User,
-    Developer,
-    Billing,
-    ClaudeCodeUser,
-    Managed,
+open_string_enum! {
+    /// Role that a user can be given.
+    pub enum UserUpdateRole {
+        /// Member without administrative rights
+        User = "user",
+        /// Manages API keys
+        Developer = "developer",
+        /// Manages billing
+        Billing = "billing",
+        /// Uses Claude Code
+        ClaudeCodeUser = "claude_code_user",
+        /// Gets permissions from RBAC groups
+        Managed = "managed",
+    }
 }
 
 /// Request body for updating an organization user.
@@ -101,8 +147,12 @@ impl UserUpdateRequest {
 /// User deletion response payload.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UserDeleteResponse {
-    /// Deleted user ID.
+    /// Deleted user ID. The API plans to drop this name for `user_id`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub id: String,
+    /// Deleted user ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
     /// Object type.
     #[serde(rename = "type")]
     pub object_type: String,
@@ -117,8 +167,10 @@ pub struct UserListParams {
     pub after_id: Option<String>,
     /// Cursor for reverse pagination.
     pub before_id: Option<String>,
-    /// Filter by exact user email.
+    /// Filter by user email.
     pub email: Option<String>,
+    /// Only users with one of these roles.
+    pub roles: Option<Vec<UserRole>>,
 }
 
 impl UserListParams {
@@ -148,6 +200,12 @@ impl UserListParams {
     /// Filter by email.
     pub fn with_email(mut self, email: impl Into<String>) -> Self {
         self.email = Some(email.into());
+        self
+    }
+
+    /// Only users with one of these roles.
+    pub fn with_roles(mut self, roles: impl IntoIterator<Item = UserRole>) -> Self {
+        self.roles = Some(roles.into_iter().collect());
         self
     }
 }
@@ -180,24 +238,26 @@ pub struct Member {
     pub last_active_at: Option<Timestamp>,
 }
 
-/// Member role
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum MemberRole {
-    /// Organization owner
-    Owner,
-    /// Organization billing admin
-    Billing,
-    /// Organization developer
-    Developer,
-    /// Organization admin
-    Admin,
-    /// Organization member
-    Member,
-    /// Claude Code seat
-    ClaudeCodeUser,
-    /// Read-only access
-    Viewer,
+open_string_enum! {
+    /// Role in the older [`Member`] type.
+    pub enum MemberRole {
+        /// Organization owner, the primary owner included
+        Owner = "owner",
+        /// Manages billing
+        Billing = "billing",
+        /// Manages API keys
+        Developer = "developer",
+        /// Organization admin
+        Admin = "admin",
+        /// Manages members
+        MembershipAdmin = "membership_admin",
+        /// Organization member
+        Member = "member",
+        /// Uses Claude Code
+        ClaudeCodeUser = "claude_code_user",
+        /// Read-only access
+        Viewer = "viewer",
+    }
 }
 
 /// Member status
@@ -311,27 +371,42 @@ pub struct Invite {
     pub role: UserRole,
     /// Invite status.
     pub status: InviteStatus,
+    /// When the invite was accepted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accepted_at: Option<Timestamp>,
+    /// RBAC groups that the person joins on accepting (Claude Enterprise).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rbac_group_ids: Vec<String>,
 }
 
-/// Invite status values.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum InviteStatus {
-    Accepted,
-    Expired,
-    Deleted,
-    Pending,
+open_string_enum! {
+    /// Status of an invite.
+    pub enum InviteStatus {
+        /// The person joined
+        Accepted = "accepted",
+        /// Not accepted in time
+        Expired = "expired",
+        /// Withdrawn
+        Deleted = "deleted",
+        /// Waiting for the person to accept
+        Pending = "pending",
+    }
 }
 
-/// Role values accepted by invite creation endpoint.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum InviteCreateRole {
-    User,
-    Developer,
-    Billing,
-    ClaudeCodeUser,
-    Managed,
+open_string_enum! {
+    /// Role that an invite can grant.
+    pub enum InviteCreateRole {
+        /// Member without administrative rights
+        User = "user",
+        /// Manages API keys
+        Developer = "developer",
+        /// Manages billing
+        Billing = "billing",
+        /// Uses Claude Code
+        ClaudeCodeUser = "claude_code_user",
+        /// Gets permissions from RBAC groups
+        Managed = "managed",
+    }
 }
 
 /// Request to create an organization invite.
@@ -341,6 +416,9 @@ pub struct InviteCreateRequest {
     pub email: String,
     /// Role to grant.
     pub role: InviteCreateRole,
+    /// RBAC groups that the person joins on accepting (Claude Enterprise).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rbac_group_ids: Option<Vec<String>>,
 }
 
 impl InviteCreateRequest {
@@ -349,15 +427,26 @@ impl InviteCreateRequest {
         Self {
             email: email.into(),
             role,
+            rbac_group_ids: None,
         }
+    }
+
+    /// Add the person to these RBAC groups on accepting (Claude Enterprise).
+    pub fn rbac_group_ids(mut self, ids: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.rbac_group_ids = Some(ids.into_iter().map(Into::into).collect());
+        self
     }
 }
 
 /// Invite deletion response payload.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InviteDeleteResponse {
-    /// Deleted invite ID.
+    /// Deleted invite ID. The API plans to drop this name for `invite_id`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub id: String,
+    /// Deleted invite ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invite_id: Option<String>,
     /// Object type.
     #[serde(rename = "type")]
     pub object_type: String,
@@ -372,6 +461,12 @@ pub struct InviteListParams {
     pub after_id: Option<String>,
     /// Cursor for reverse pagination.
     pub before_id: Option<String>,
+    /// Filter by invitee email.
+    pub email: Option<String>,
+    /// Only invites that grant one of these roles.
+    pub roles: Option<Vec<UserRole>>,
+    /// Only invites with one of these statuses.
+    pub statuses: Option<Vec<InviteStatus>>,
 }
 
 impl InviteListParams {
@@ -397,16 +492,77 @@ impl InviteListParams {
         self.before_id = Some(before_id.into());
         self
     }
+
+    /// Filter by invitee email.
+    pub fn with_email(mut self, email: impl Into<String>) -> Self {
+        self.email = Some(email.into());
+        self
+    }
+
+    /// Only invites that grant one of these roles.
+    pub fn with_roles(mut self, roles: impl IntoIterator<Item = UserRole>) -> Self {
+        self.roles = Some(roles.into_iter().collect());
+        self
+    }
+
+    /// Only invites with one of these statuses.
+    pub fn with_statuses(mut self, statuses: impl IntoIterator<Item = InviteStatus>) -> Self {
+        self.statuses = Some(statuses.into_iter().collect());
+        self
+    }
 }
 
 /// Response when listing invites.
 pub type InviteListResponse = PaginatedResponse<Invite>;
 
+open_string_enum! {
+    /// Where inference may run.
+    pub enum InferenceGeo {
+        /// Anywhere
+        Global = "global",
+        /// In the United States
+        Us = "us",
+    }
+}
+
+open_string_enum! {
+    /// Where a workspace stores its data.
+    pub enum WorkspaceGeo {
+        /// In the United States
+        Us = "us",
+    }
+}
+
+/// Which inference locations a workspace permits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum AllowedInferenceGeos {
+    /// Every location
+    Unrestricted,
+    /// Only these locations
+    #[serde(untagged)]
+    Only(Vec<InferenceGeo>),
+    /// A form this SDK does not know, kept as received
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
+}
+
 /// Workspace data residency settings.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct WorkspaceDataResidency {
-    /// Allowed inference geographies (ISO-3166-1 alpha-2 country codes).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// Permitted inference locations.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed_inference_geos: Option<AllowedInferenceGeos>,
+    /// Location for requests that name none. It must be a permitted one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_inference_geo: Option<InferenceGeo>,
+    /// Where the workspace's data is stored. Set it on creation only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_geo: Option<WorkspaceGeo>,
+    /// Not a field of the API.
+    #[deprecated(note = "not a field of the API; use `allowed_inference_geos`")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inference_geographies: Option<Vec<String>>,
     /// Additional data residency fields not yet modeled explicitly.
     #[serde(flatten, default)]
@@ -419,18 +575,104 @@ impl WorkspaceDataResidency {
         Self::default()
     }
 
-    /// Set allowed inference geographies.
+    /// Permit inference in these locations only.
+    pub fn allow_only(mut self, geos: impl IntoIterator<Item = InferenceGeo>) -> Self {
+        self.allowed_inference_geos = Some(AllowedInferenceGeos::Only(geos.into_iter().collect()));
+        self
+    }
+
+    /// Permit inference everywhere.
+    pub fn unrestricted(mut self) -> Self {
+        self.allowed_inference_geos = Some(AllowedInferenceGeos::Unrestricted);
+        self
+    }
+
+    /// Set the location for requests that name none.
+    pub fn default_inference_geo(mut self, geo: InferenceGeo) -> Self {
+        self.default_inference_geo = Some(geo);
+        self
+    }
+
+    /// Set where the workspace's data is stored. It can't be changed later.
+    pub fn workspace_geo(mut self, geo: WorkspaceGeo) -> Self {
+        self.workspace_geo = Some(geo);
+        self
+    }
+
+    /// Permit inference in these locations only.
+    #[deprecated(note = "use `allow_only`")]
     pub fn inference_geographies(
-        mut self,
+        self,
         inference_geographies: impl IntoIterator<Item = impl Into<String>>,
     ) -> Self {
-        self.inference_geographies = Some(
+        self.allow_only(
             inference_geographies
                 .into_iter()
-                .map(|v| v.into())
-                .collect(),
-        );
-        self
+                .map(|geo| InferenceGeo::from(geo.into())),
+        )
+    }
+}
+
+open_string_enum! {
+    /// Whether people at Anthropic may review a workspace's data.
+    pub enum HumanReviewMode {
+        /// Review applies
+        Enabled = "enabled",
+        /// Review is off, which needs Anthropic's approval
+        Disabled = "disabled",
+    }
+}
+
+/// A workspace's human review setting.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HumanReview {
+    /// Whether review applies
+    #[serde(rename = "type")]
+    pub mode: HumanReviewMode,
+}
+
+impl From<HumanReviewMode> for HumanReview {
+    fn from(mode: HumanReviewMode) -> Self {
+        Self { mode }
+    }
+}
+
+/// Where a kind of retained data goes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum RetainedDataStorage {
+    /// No External Storage
+    Internal,
+    /// External Storage of the organization
+    External {
+        /// ID of the External Storage
+        external_storage_id: String,
+    },
+    /// Nothing is kept, under zero data retention. Not for transcripts
+    None,
+    /// A kind this SDK does not know, kept as received
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
+}
+
+request_struct! {
+    /// Where a workspace's retained inference data goes and who may review it.
+    ///
+    /// It needs [`beta_headers::ENTERPRISE_FRONTIER_SAFEGUARDS`]. The SDK adds
+    /// that header to a create or update that sets this. To read it back with
+    /// other calls, add the header to their options.
+    ///
+    /// [`beta_headers::ENTERPRISE_FRONTIER_SAFEGUARDS`]: crate::client::beta_headers::ENTERPRISE_FRONTIER_SAFEGUARDS
+    pub struct InferenceDataPrivacy {
+        optional {
+            /// Whether people at Anthropic may review the data
+            human_review: HumanReview,
+            /// Where data kept by the safeguards systems goes
+            safeguards_storage: RetainedDataStorage,
+            /// Where copies of transcripts go
+            transcripts_storage: RetainedDataStorage,
+        }
     }
 }
 
@@ -445,15 +687,19 @@ pub struct Workspace {
     /// Workspace name
     pub name: String,
     /// Workspace display name
+    #[deprecated(note = "the API does not return this field")]
     pub display_name: Option<String>,
     /// Workspace display color.
     #[serde(default)]
     pub display_color: Option<String>,
     /// Workspace description
+    #[deprecated(note = "the API does not return this field")]
     pub description: Option<String>,
     /// Workspace settings
+    #[deprecated(note = "the API does not return this field")]
     pub settings: Option<WorkspaceSettings>,
     /// Workspace status
+    #[deprecated(note = "the API does not return this field; use `archived_at`")]
     #[serde(default)]
     pub status: Option<WorkspaceStatus>,
     /// Region/residency setting for workspace data.
@@ -462,12 +708,36 @@ pub struct Workspace {
     /// When the workspace was created
     pub created_at: Option<Timestamp>,
     /// When the workspace was last updated
+    #[deprecated(note = "the API does not return this field")]
     pub updated_at: Option<Timestamp>,
     /// When the workspace was archived (if applicable)
     pub archived_at: Option<Timestamp>,
+    /// Encryption compartment, for the key policy of a customer-managed key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compartment_id: Option<String>,
+    /// Customer-managed encryption key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_key_id: Option<String>,
+    /// Your own key-value pairs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tags: Option<HashMap<String, String>>,
+    /// User profile that every inference request in the workspace must name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_profile_id: Option<String>,
+    /// Where retained inference data goes. Returned only with
+    /// [`beta_headers::ENTERPRISE_FRONTIER_SAFEGUARDS`](crate::client::beta_headers::ENTERPRISE_FRONTIER_SAFEGUARDS).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inference_data_privacy: Option<InferenceDataPrivacy>,
     /// Additional fields not yet modeled explicitly.
     #[serde(flatten, default)]
     pub extra: HashMap<String, serde_json::Value>,
+}
+
+impl Workspace {
+    /// Whether the workspace is archived.
+    pub fn is_archived(&self) -> bool {
+        self.archived_at.is_some()
+    }
 }
 
 /// Workspace status
@@ -499,18 +769,43 @@ pub struct WorkspaceCreateRequest {
     /// Workspace name
     pub name: String,
     /// Workspace display name
+    #[deprecated(note = "not a parameter of the API")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
     /// Workspace description
+    #[deprecated(note = "not a parameter of the API")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     /// Workspace settings
+    #[deprecated(note = "not a parameter of the API")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<WorkspaceSettings>,
     /// Region/residency setting for this workspace.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data_residency: Option<WorkspaceDataResidency>,
+    /// Color in the Console, such as `#6C5BB9`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_color: Option<String>,
+    /// Customer-managed encryption key. It can't be replaced later.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_key_id: Option<String>,
+    /// Your own key-value pairs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tags: Option<HashMap<String, String>>,
+    /// User profile to attach. It can't be replaced later.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_profile_id: Option<String>,
+    /// Where retained inference data goes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inference_data_privacy: Option<InferenceDataPrivacy>,
+    /// Fields this SDK does not model, sent as they are.
+    #[serde(flatten, default)]
+    pub extra: HashMap<String, serde_json::Value>,
 }
 
 impl WorkspaceCreateRequest {
     /// Create a new workspace creation request
+    #[allow(deprecated)]
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -518,90 +813,34 @@ impl WorkspaceCreateRequest {
             description: None,
             settings: None,
             data_residency: None,
+            display_color: None,
+            external_key_id: None,
+            tags: None,
+            user_profile_id: None,
+            inference_data_privacy: None,
+            extra: HashMap::new(),
         }
     }
 
     /// Set the display name
+    #[deprecated(note = "not a parameter of the API")]
+    #[allow(deprecated)]
     pub fn display_name(mut self, display_name: impl Into<String>) -> Self {
         self.display_name = Some(display_name.into());
         self
     }
 
     /// Set the description
+    #[deprecated(note = "not a parameter of the API")]
+    #[allow(deprecated)]
     pub fn description(mut self, description: impl Into<String>) -> Self {
         self.description = Some(description.into());
         self
     }
 
     /// Set the settings
-    pub fn settings(mut self, settings: WorkspaceSettings) -> Self {
-        self.settings = Some(settings);
-        self
-    }
-
-    /// Set data residency value (for example `us` or `eu`).
-    pub fn data_residency(mut self, data_residency: WorkspaceDataResidency) -> Self {
-        self.data_residency = Some(data_residency);
-        self
-    }
-
-    /// Set data residency inference geographies convenience helper.
-    pub fn data_residency_inference_geographies(
-        self,
-        inference_geographies: impl IntoIterator<Item = impl Into<String>>,
-    ) -> Self {
-        self.data_residency(
-            WorkspaceDataResidency::new().inference_geographies(inference_geographies),
-        )
-    }
-}
-
-/// Request to update a workspace
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct WorkspaceUpdateRequest {
-    /// New name (optional)
-    pub name: Option<String>,
-    /// New display name (optional)
-    pub display_name: Option<String>,
-    /// New description (optional)
-    pub description: Option<String>,
-    /// New settings (optional)
-    pub settings: Option<WorkspaceSettings>,
-    /// New data residency value (optional).
-    pub data_residency: Option<WorkspaceDataResidency>,
-}
-
-impl WorkspaceUpdateRequest {
-    /// Create a new workspace update request
-    pub fn new() -> Self {
-        Self {
-            name: None,
-            display_name: None,
-            description: None,
-            settings: None,
-            data_residency: None,
-        }
-    }
-
-    /// Set the name
-    pub fn name(mut self, name: impl Into<String>) -> Self {
-        self.name = Some(name.into());
-        self
-    }
-
-    /// Set the display name
-    pub fn display_name(mut self, display_name: impl Into<String>) -> Self {
-        self.display_name = Some(display_name.into());
-        self
-    }
-
-    /// Set the description
-    pub fn description(mut self, description: impl Into<String>) -> Self {
-        self.description = Some(description.into());
-        self
-    }
-
-    /// Set the settings
+    #[deprecated(note = "not a parameter of the API")]
+    #[allow(deprecated)]
     pub fn settings(mut self, settings: WorkspaceSettings) -> Self {
         self.settings = Some(settings);
         self
@@ -612,13 +851,205 @@ impl WorkspaceUpdateRequest {
         self.data_residency = Some(data_residency);
         self
     }
-    /// Set data residency inference geographies convenience helper.
+
+    /// Set the color in the Console, such as `#6C5BB9`.
+    pub fn display_color(mut self, display_color: impl Into<String>) -> Self {
+        self.display_color = Some(display_color.into());
+        self
+    }
+
+    /// Set the customer-managed encryption key. It can't be replaced later.
+    pub fn external_key_id(mut self, external_key_id: impl Into<String>) -> Self {
+        self.external_key_id = Some(external_key_id.into());
+        self
+    }
+
+    /// Set your own key-value pairs.
+    pub fn tags(
+        mut self,
+        tags: impl IntoIterator<Item = (impl Into<String>, impl Into<String>)>,
+    ) -> Self {
+        self.tags = Some(
+            tags.into_iter()
+                .map(|(key, value)| (key.into(), value.into()))
+                .collect(),
+        );
+        self
+    }
+
+    /// Attach a user profile. It can't be replaced later.
+    pub fn user_profile_id(mut self, user_profile_id: impl Into<String>) -> Self {
+        self.user_profile_id = Some(user_profile_id.into());
+        self
+    }
+
+    /// Set where retained inference data goes.
+    pub fn inference_data_privacy(mut self, privacy: InferenceDataPrivacy) -> Self {
+        self.inference_data_privacy = Some(privacy);
+        self
+    }
+
+    /// Permit inference in these locations only.
+    #[deprecated(note = "use `data_residency` with `WorkspaceDataResidency::allow_only`")]
     pub fn data_residency_inference_geographies(
         self,
         inference_geographies: impl IntoIterator<Item = impl Into<String>>,
     ) -> Self {
         self.data_residency(
-            WorkspaceDataResidency::new().inference_geographies(inference_geographies),
+            WorkspaceDataResidency::new().allow_only(
+                inference_geographies
+                    .into_iter()
+                    .map(|geo| InferenceGeo::from(geo.into())),
+            ),
+        )
+    }
+}
+
+/// Request to update a workspace
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WorkspaceUpdateRequest {
+    /// New name (optional)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// New display name (optional)
+    #[deprecated(note = "not a parameter of the API")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+    /// New description (optional)
+    #[deprecated(note = "not a parameter of the API")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// New settings (optional)
+    #[deprecated(note = "not a parameter of the API")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<WorkspaceSettings>,
+    /// New data residency value (optional).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_residency: Option<WorkspaceDataResidency>,
+    /// Color in the Console, such as `#6C5BB9`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_color: Option<String>,
+    /// Customer-managed encryption key. It can't be replaced later.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_key_id: Option<String>,
+    /// Your own key-value pairs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tags: Option<HashMap<String, String>>,
+    /// User profile to attach. It can't be replaced later.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_profile_id: Option<String>,
+    /// Where retained inference data goes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inference_data_privacy: Option<InferenceDataPrivacy>,
+    /// Fields this SDK does not model, sent as they are.
+    #[serde(flatten, default)]
+    pub extra: HashMap<String, serde_json::Value>,
+}
+
+impl WorkspaceUpdateRequest {
+    /// Create a new workspace update request
+    #[allow(deprecated)]
+    pub fn new() -> Self {
+        Self {
+            name: None,
+            display_name: None,
+            description: None,
+            settings: None,
+            data_residency: None,
+            display_color: None,
+            external_key_id: None,
+            tags: None,
+            user_profile_id: None,
+            inference_data_privacy: None,
+            extra: HashMap::new(),
+        }
+    }
+
+    /// Set the name
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    /// Set the display name
+    #[deprecated(note = "not a parameter of the API")]
+    #[allow(deprecated)]
+    pub fn display_name(mut self, display_name: impl Into<String>) -> Self {
+        self.display_name = Some(display_name.into());
+        self
+    }
+
+    /// Set the description
+    #[deprecated(note = "not a parameter of the API")]
+    #[allow(deprecated)]
+    pub fn description(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+
+    /// Set the settings
+    #[deprecated(note = "not a parameter of the API")]
+    #[allow(deprecated)]
+    pub fn settings(mut self, settings: WorkspaceSettings) -> Self {
+        self.settings = Some(settings);
+        self
+    }
+
+    /// Set data residency.
+    pub fn data_residency(mut self, data_residency: WorkspaceDataResidency) -> Self {
+        self.data_residency = Some(data_residency);
+        self
+    }
+
+    /// Set the color in the Console, such as `#6C5BB9`.
+    pub fn display_color(mut self, display_color: impl Into<String>) -> Self {
+        self.display_color = Some(display_color.into());
+        self
+    }
+
+    /// Set the customer-managed encryption key. It can't be replaced later.
+    pub fn external_key_id(mut self, external_key_id: impl Into<String>) -> Self {
+        self.external_key_id = Some(external_key_id.into());
+        self
+    }
+
+    /// Set your own key-value pairs.
+    pub fn tags(
+        mut self,
+        tags: impl IntoIterator<Item = (impl Into<String>, impl Into<String>)>,
+    ) -> Self {
+        self.tags = Some(
+            tags.into_iter()
+                .map(|(key, value)| (key.into(), value.into()))
+                .collect(),
+        );
+        self
+    }
+
+    /// Attach a user profile. It can't be replaced later.
+    pub fn user_profile_id(mut self, user_profile_id: impl Into<String>) -> Self {
+        self.user_profile_id = Some(user_profile_id.into());
+        self
+    }
+
+    /// Set where retained inference data goes.
+    pub fn inference_data_privacy(mut self, privacy: InferenceDataPrivacy) -> Self {
+        self.inference_data_privacy = Some(privacy);
+        self
+    }
+
+    /// Permit inference in these locations only.
+    #[deprecated(note = "use `data_residency` with `WorkspaceDataResidency::allow_only`")]
+    pub fn data_residency_inference_geographies(
+        self,
+        inference_geographies: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        self.data_residency(
+            WorkspaceDataResidency::new().allow_only(
+                inference_geographies
+                    .into_iter()
+                    .map(|geo| InferenceGeo::from(geo.into())),
+            ),
         )
     }
 }
@@ -643,6 +1074,13 @@ pub struct WorkspaceListParams {
     pub before_id: Option<String>,
     /// Include archived workspaces.
     pub include_archived: Option<bool>,
+    /// Include the organization's default workspace.
+    pub include_default: Option<bool>,
+    /// Only the workspaces with these IDs.
+    pub ids: Option<Vec<String>>,
+    /// Only the workspaces with one of these user profiles. Not together with
+    /// `before_id`.
+    pub user_profile_ids: Option<Vec<String>>,
 }
 
 impl WorkspaceListParams {
@@ -674,6 +1112,27 @@ impl WorkspaceListParams {
         self.include_archived = Some(include_archived);
         self
     }
+
+    /// Include the organization's default workspace.
+    pub fn include_default(mut self, include_default: bool) -> Self {
+        self.include_default = Some(include_default);
+        self
+    }
+
+    /// Only the workspaces with these IDs.
+    pub fn with_ids(mut self, ids: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.ids = Some(ids.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// Only the workspaces with one of these user profiles.
+    pub fn with_user_profile_ids(
+        mut self,
+        ids: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        self.user_profile_ids = Some(ids.into_iter().map(Into::into).collect());
+        self
+    }
 }
 
 /// Workspace member object.
@@ -690,23 +1149,34 @@ pub struct WorkspaceMember {
     pub workspace_role: WorkspaceMemberRole,
 }
 
-/// Role values for workspace members.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum WorkspaceMemberRole {
-    WorkspaceUser,
-    WorkspaceDeveloper,
-    WorkspaceAdmin,
-    WorkspaceBilling,
+open_string_enum! {
+    /// Role of a workspace member.
+    pub enum WorkspaceMemberRole {
+        /// Uses the workspace
+        WorkspaceUser = "workspace_user",
+        /// Manages API keys in the workspace
+        WorkspaceDeveloper = "workspace_developer",
+        /// A developer with fewer rights
+        WorkspaceRestrictedDeveloper = "workspace_restricted_developer",
+        /// Administers the workspace
+        WorkspaceAdmin = "workspace_admin",
+        /// Comes with the billing role in the organization
+        WorkspaceBilling = "workspace_billing",
+    }
 }
 
-/// Role values accepted by workspace-member creation endpoint.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum WorkspaceMemberCreateRole {
-    WorkspaceUser,
-    WorkspaceDeveloper,
-    WorkspaceAdmin,
+open_string_enum! {
+    /// Role that a new workspace member can be given.
+    pub enum WorkspaceMemberCreateRole {
+        /// Uses the workspace
+        WorkspaceUser = "workspace_user",
+        /// Manages API keys in the workspace
+        WorkspaceDeveloper = "workspace_developer",
+        /// A developer with fewer rights
+        WorkspaceRestrictedDeveloper = "workspace_restricted_developer",
+        /// Administers the workspace
+        WorkspaceAdmin = "workspace_admin",
+    }
 }
 
 /// Request body for adding a workspace member.
@@ -803,6 +1273,57 @@ pub struct ApiKeyActor {
     pub object_type: String,
 }
 
+open_string_enum! {
+    /// What an API key acts as.
+    pub enum ApiKeyType {
+        /// A user, named in `principal`
+        User = "user",
+        /// A service account, named in `principal`
+        ServiceAccount = "service_account",
+        /// A key of a workspace, without a principal
+        LegacyWorkspace = "legacy_workspace",
+        /// An Admin API key, without a principal
+        LegacyAdmin = "legacy_admin",
+    }
+}
+
+/// Who an API key acts as.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum ApiKeyPrincipal {
+    /// A user
+    UserActor {
+        /// ID of the user
+        user_id: String,
+    },
+    /// A service account
+    ServiceAccountActor {
+        /// ID of the service account
+        service_account_id: String,
+    },
+    /// A kind this SDK does not know, kept as received
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
+}
+
+/// Where an API key belongs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum ApiKeyScope {
+    /// The organization
+    Organization,
+    /// One workspace, which can be the default one
+    Workspace {
+        /// ID of the workspace
+        workspace_id: String,
+    },
+    /// A kind this SDK does not know, kept as received
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
+}
+
 /// API key information
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ApiKey {
@@ -816,10 +1337,14 @@ pub struct ApiKey {
     /// Actor that created this API key.
     #[serde(default)]
     pub created_by: Option<ApiKeyActor>,
-    /// Workspace that owns this key.
+    /// Workspace that owns this key, under API version `2023-06-01` only.
+    ///
+    /// `None` for a key of the default workspace and for a key of the
+    /// organization. [`scope`](Self::scope) tells the two apart.
     #[serde(default)]
     pub workspace_id: Option<String>,
     /// API key description
+    #[deprecated(note = "the API does not return this field")]
     pub description: Option<String>,
     /// Partial API key value (for display).
     ///
@@ -830,18 +1355,44 @@ pub struct ApiKey {
     /// API key status
     pub status: Option<String>,
     /// API key permissions
+    #[deprecated(note = "the API does not return this field")]
     pub permissions: Option<Vec<String>>,
     /// Rate limits for this key
+    #[deprecated(note = "the API does not return this field")]
     pub rate_limits: Option<HashMap<String, u32>>,
     /// When the key was created
     pub created_at: Option<Timestamp>,
     /// When the key was last used
+    #[deprecated(note = "the API does not return this field")]
     pub last_used_at: Option<Timestamp>,
     /// When the key expires
     pub expires_at: Option<Timestamp>,
+    /// What the key acts as.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_type: Option<ApiKeyType>,
+    /// Who the key acts as, or `None` for a key without a principal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub principal: Option<ApiKeyPrincipal>,
+    /// Where the key belongs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<ApiKeyScope>,
     /// Additional fields not yet modeled explicitly.
     #[serde(flatten, default)]
     pub extra: HashMap<String, serde_json::Value>,
+}
+
+impl ApiKey {
+    /// ID of the workspace that the key belongs to, under either API version.
+    ///
+    /// `None` means that the key belongs to the organization. For a response
+    /// without a `scope`, it can also mean the default workspace.
+    pub fn workspace(&self) -> Option<&str> {
+        match &self.scope {
+            Some(ApiKeyScope::Workspace { workspace_id }) => Some(workspace_id),
+            Some(ApiKeyScope::Organization) => None,
+            _ => self.workspace_id.as_deref(),
+        }
+    }
 }
 
 /// Request to create a new API key
@@ -902,19 +1453,28 @@ impl ApiKeyCreateRequest {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ApiKeyUpdateRequest {
     /// New name (optional)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// New description (optional)
+    #[deprecated(note = "not a parameter of the API")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    /// New status (optional)
+    /// New status: `active`, `inactive` or `archived` (optional)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
     /// New permissions (optional)
+    #[deprecated(note = "not a parameter of the API")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permissions: Option<Vec<String>>,
     /// New rate limits (optional)
+    #[deprecated(note = "not a parameter of the API")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rate_limits: Option<HashMap<String, u32>>,
 }
 
 impl ApiKeyUpdateRequest {
     /// Create a new API key update request
+    #[allow(deprecated)]
     pub fn new() -> Self {
         Self {
             name: None,
@@ -932,6 +1492,8 @@ impl ApiKeyUpdateRequest {
     }
 
     /// Set the description
+    #[deprecated(note = "not a parameter of the API")]
+    #[allow(deprecated)]
     pub fn description(mut self, description: impl Into<String>) -> Self {
         self.description = Some(description.into());
         self
@@ -944,6 +1506,8 @@ impl ApiKeyUpdateRequest {
     }
 
     /// Add a permission
+    #[deprecated(note = "not a parameter of the API")]
+    #[allow(deprecated)]
     pub fn add_permission(mut self, permission: impl Into<String>) -> Self {
         self.permissions.push_item(permission.into());
         self
@@ -974,6 +1538,11 @@ pub struct ApiKeyListParams {
     pub status: Option<String>,
     /// Filter by creator user.
     pub created_by_user_id: Option<String>,
+    /// Only keys of these types. Admin API keys are listed only on request.
+    pub key_types: Option<Vec<ApiKeyType>>,
+    /// Only keys that act as one of these users or service accounts. An empty
+    /// string stands for the keys without a principal.
+    pub principal_ids: Option<Vec<String>>,
 }
 
 impl ApiKeyListParams {
@@ -1015,6 +1584,18 @@ impl ApiKeyListParams {
     /// Filter by creator user ID.
     pub fn with_created_by_user_id(mut self, created_by_user_id: impl Into<String>) -> Self {
         self.created_by_user_id = Some(created_by_user_id.into());
+        self
+    }
+
+    /// Only keys of these types. Admin API keys are listed only on request.
+    pub fn with_key_types(mut self, key_types: impl IntoIterator<Item = ApiKeyType>) -> Self {
+        self.key_types = Some(key_types.into_iter().collect());
+        self
+    }
+
+    /// Only keys that act as one of these users or service accounts.
+    pub fn with_principal_ids(mut self, ids: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.principal_ids = Some(ids.into_iter().map(Into::into).collect());
         self
     }
 }

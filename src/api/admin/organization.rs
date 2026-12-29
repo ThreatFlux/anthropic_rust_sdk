@@ -1,8 +1,11 @@
 //! Organization Admin API implementation
 
 use crate::{
-    api::utils::{build_path_with_query, create_default_pagination},
-    client::Client,
+    api::{
+        resource::{add_betas, route, Resource},
+        utils::{create_default_pagination, id_cursor},
+    },
+    client::{beta_headers, Client},
     error::{AnthropicError, Result},
     models::admin::{
         Invite, InviteCreateRequest, InviteCreateRole, InviteDeleteResponse, InviteListParams,
@@ -16,19 +19,21 @@ use crate::{
 /// API client for Organization admin endpoints
 #[derive(Clone)]
 pub struct OrganizationApi {
-    client: Client,
+    resource: Resource,
 }
 
 impl OrganizationApi {
     /// Create a new Organization API client
     pub fn new(client: Client) -> Self {
-        Self { client }
+        Self {
+            resource: Resource::admin(client, &[]),
+        }
     }
 
     /// Get organization information
     pub async fn get(&self, options: Option<RequestOptions>) -> Result<Organization> {
-        self.client
-            .request_admin(HttpMethod::Get, "/organizations/me", None, options)
+        self.resource
+            .request(HttpMethod::Get, "/organizations/me", options)
             .await
     }
 
@@ -38,18 +43,7 @@ impl OrganizationApi {
         pagination: Option<Pagination>,
         options: Option<RequestOptions>,
     ) -> Result<UserListResponse> {
-        let mut params = UserListParams::new();
-        if let Some(pagination) = pagination {
-            if let Some(limit) = pagination.limit {
-                params = params.with_limit(limit);
-            }
-            if let Some(after) = pagination.after {
-                params = params.with_after_id(after);
-            }
-            if let Some(before) = pagination.before {
-                params = params.with_before_id(before);
-            }
-        }
+        let params = pagination.map(UserListParams::from).unwrap_or_default();
         self.list_users_with_params(params, options).await
     }
 
@@ -59,32 +53,15 @@ impl OrganizationApi {
         params: UserListParams,
         options: Option<RequestOptions>,
     ) -> Result<UserListResponse> {
-        let mut query = Vec::new();
-        if let Some(limit) = params.limit {
-            query.push(format!("limit={}", limit));
-        }
-        if let Some(after_id) = params.after_id {
-            query.push(format!("after_id={}", after_id));
-        }
-        if let Some(before_id) = params.before_id {
-            query.push(format!("before_id={}", before_id));
-        }
-        if let Some(email) = params.email {
-            query.push(format!("email={}", email));
-        }
-
-        let path = build_path_with_query("/organizations/users", query);
-        self.client
-            .request_admin(HttpMethod::Get, &path, None, options)
+        self.resource
+            .list("/organizations/users", Some(&params), options)
             .await
     }
 
     /// Get a specific organization user.
     pub async fn get_user(&self, user_id: &str, options: Option<RequestOptions>) -> Result<User> {
-        let path = format!("/organizations/users/{}", user_id);
-        self.client
-            .request_admin(HttpMethod::Get, &path, None, options)
-            .await
+        let path = route("/organizations/users/{}", &[user_id])?;
+        self.resource.request(HttpMethod::Get, &path, options).await
     }
 
     /// Update an organization user.
@@ -94,10 +71,9 @@ impl OrganizationApi {
         request: UserUpdateRequest,
         options: Option<RequestOptions>,
     ) -> Result<User> {
-        let path = format!("/organizations/users/{}", user_id);
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request_admin(HttpMethod::Post, &path, Some(body), options)
+        let path = route("/organizations/users/{}", &[user_id])?;
+        self.resource
+            .send(HttpMethod::Post, &path, &request, options)
             .await
     }
 
@@ -107,9 +83,25 @@ impl OrganizationApi {
         user_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<UserDeleteResponse> {
-        let path = format!("/organizations/users/{}", user_id);
-        self.client
-            .request_admin(HttpMethod::Delete, &path, None, options)
+        let path = route("/organizations/users/{}", &[user_id])?;
+        self.resource
+            .request(HttpMethod::Delete, &path, options)
+            .await
+    }
+
+    /// Sign a user out of Claude everywhere. They stay in the organization and
+    /// can sign in again. API keys are not affected.
+    ///
+    /// In beta for Claude Enterprise organizations.
+    pub async fn sign_out_user(
+        &self,
+        user_id: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<User> {
+        let path = route("/organizations/users/{}/sign_out", &[user_id])?;
+        let options = add_betas(options, &[beta_headers::ADMIN_USER_SIGN_OUT]);
+        self.resource
+            .request(HttpMethod::Post, &path, options)
             .await
     }
 
@@ -119,18 +111,7 @@ impl OrganizationApi {
         pagination: Option<Pagination>,
         options: Option<RequestOptions>,
     ) -> Result<InviteListResponse> {
-        let mut params = InviteListParams::new();
-        if let Some(pagination) = pagination {
-            if let Some(limit) = pagination.limit {
-                params = params.with_limit(limit);
-            }
-            if let Some(after) = pagination.after {
-                params = params.with_after_id(after);
-            }
-            if let Some(before) = pagination.before {
-                params = params.with_before_id(before);
-            }
-        }
+        let params = pagination.map(InviteListParams::from).unwrap_or_default();
         self.list_invites_with_params(params, options).await
     }
 
@@ -140,20 +121,8 @@ impl OrganizationApi {
         params: InviteListParams,
         options: Option<RequestOptions>,
     ) -> Result<InviteListResponse> {
-        let mut query = Vec::new();
-        if let Some(limit) = params.limit {
-            query.push(format!("limit={}", limit));
-        }
-        if let Some(after_id) = params.after_id {
-            query.push(format!("after_id={}", after_id));
-        }
-        if let Some(before_id) = params.before_id {
-            query.push(format!("before_id={}", before_id));
-        }
-
-        let path = build_path_with_query("/organizations/invites", query);
-        self.client
-            .request_admin(HttpMethod::Get, &path, None, options)
+        self.resource
+            .list("/organizations/invites", Some(&params), options)
             .await
     }
 
@@ -163,10 +132,8 @@ impl OrganizationApi {
         invite_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<Invite> {
-        let path = format!("/organizations/invites/{}", invite_id);
-        self.client
-            .request_admin(HttpMethod::Get, &path, None, options)
-            .await
+        let path = route("/organizations/invites/{}", &[invite_id])?;
+        self.resource.request(HttpMethod::Get, &path, options).await
     }
 
     /// Create an organization invite.
@@ -175,12 +142,11 @@ impl OrganizationApi {
         request: InviteCreateRequest,
         options: Option<RequestOptions>,
     ) -> Result<Invite> {
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request_admin(
+        self.resource
+            .send(
                 HttpMethod::Post,
                 "/organizations/invites",
-                Some(body),
+                &request,
                 options,
             )
             .await
@@ -192,9 +158,9 @@ impl OrganizationApi {
         invite_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<InviteDeleteResponse> {
-        let path = format!("/organizations/invites/{}", invite_id);
-        self.client
-            .request_admin(HttpMethod::Delete, &path, None, options)
+        let path = route("/organizations/invites/{}", &[invite_id])?;
+        self.resource
+            .request(HttpMethod::Delete, &path, options)
             .await
     }
 
@@ -209,11 +175,10 @@ impl OrganizationApi {
 
             all_users.extend(response.data);
 
-            if !response.has_more {
-                break;
+            match id_cursor(response.has_more, response.last_id)? {
+                Some(cursor) => after = Some(cursor),
+                None => break,
             }
-
-            after = response.last_id;
         }
 
         Ok(all_users)
@@ -329,7 +294,9 @@ impl OrganizationApi {
         let status = match invite.status {
             InviteStatus::Accepted => MemberStatus::Active,
             InviteStatus::Pending => MemberStatus::Pending,
-            InviteStatus::Expired | InviteStatus::Deleted => MemberStatus::Inactive,
+            InviteStatus::Expired | InviteStatus::Deleted | InviteStatus::Unknown(_) => {
+                MemberStatus::Inactive
+            }
         };
 
         Member {
@@ -352,6 +319,9 @@ impl OrganizationApi {
             UserRole::Admin => MemberRole::Admin,
             UserRole::ClaudeCodeUser => MemberRole::ClaudeCodeUser,
             UserRole::Managed => MemberRole::Member,
+            UserRole::MembershipAdmin => MemberRole::MembershipAdmin,
+            UserRole::Owner | UserRole::PrimaryOwner => MemberRole::Owner,
+            UserRole::Unknown(role) => MemberRole::Unknown(role),
         }
     }
 
@@ -361,8 +331,11 @@ impl OrganizationApi {
             MemberRole::Developer => Ok(InviteCreateRole::Developer),
             MemberRole::Billing => Ok(InviteCreateRole::Billing),
             MemberRole::ClaudeCodeUser => Ok(InviteCreateRole::ClaudeCodeUser),
-            MemberRole::Owner | MemberRole::Admin => Err(AnthropicError::invalid_input(
-                "Invites endpoint does not accept owner/admin role; use user management in Console",
+            MemberRole::Owner
+            | MemberRole::Admin
+            | MemberRole::MembershipAdmin
+            | MemberRole::Unknown(_) => Err(AnthropicError::invalid_input(
+                "Invites endpoint does not accept this role; use user management in Console",
             )),
         }
     }
@@ -373,8 +346,11 @@ impl OrganizationApi {
             MemberRole::Developer => Ok(UserUpdateRole::Developer),
             MemberRole::Billing => Ok(UserUpdateRole::Billing),
             MemberRole::ClaudeCodeUser => Ok(UserUpdateRole::ClaudeCodeUser),
-            MemberRole::Owner | MemberRole::Admin => Err(AnthropicError::invalid_input(
-                "Users update endpoint does not accept owner/admin role",
+            MemberRole::Owner
+            | MemberRole::Admin
+            | MemberRole::MembershipAdmin
+            | MemberRole::Unknown(_) => Err(AnthropicError::invalid_input(
+                "Users update endpoint does not accept this role",
             )),
         }
     }

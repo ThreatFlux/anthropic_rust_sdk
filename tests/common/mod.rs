@@ -14,7 +14,7 @@ use jiff::Timestamp;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use threatflux_anthropic_sdk::models::{
-    admin::{Organization, UsageReport, Workspace, WorkspaceStatus},
+    admin::{Organization, UsageReport, Workspace},
     batch::{MessageBatch, MessageBatchListResponse, MessageBatchStatus, RequestCounts},
     common::{ContentBlock, Role, StopReason, Usage},
     file::{File, FileListResponse, FileStatus, FileUploadResponse},
@@ -194,21 +194,11 @@ pub mod fixtures {
 
     /// Create a test workspace
     pub fn test_workspace() -> Workspace {
-        Workspace {
-            object_type: Some("workspace".to_string()),
-            id: "ws_test123".to_string(),
-            name: "Test Workspace".to_string(),
-            display_name: Some("Test WS".to_string()),
-            display_color: None,
-            description: None,
-            settings: None,
-            status: Some(WorkspaceStatus::Active),
-            data_residency: None,
-            created_at: Some(Timestamp::now()),
-            updated_at: Some(Timestamp::now()),
-            archived_at: None,
-            extra: HashMap::new(),
-        }
+        serde_json::from_value(serde_json::json!({
+            "type": "workspace", "id": "ws_test123", "name": "Test Workspace",
+            "created_at": Timestamp::now()
+        }))
+        .unwrap()
     }
 
     /// Create a test usage report
