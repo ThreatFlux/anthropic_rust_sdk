@@ -194,14 +194,13 @@ mod message_models_tests {
 
     #[test]
     fn test_message_with_multiple_content() {
-        let message = Message {
-            role: Role::User,
-            content: vec![
+        let message = Message::new(
+            Role::User,
+            vec![
                 ContentBlock::text("Describe this image:"),
                 ContentBlock::image(ImageSource::base64("image/jpeg", "base64data")),
             ],
-            metadata: None,
-        };
+        );
 
         assert_eq!(message.content.len(), 2);
         assert_eq!(message.text(), "Describe this image:");
@@ -289,7 +288,10 @@ mod message_models_tests {
                 index: 0,
                 content_block: ContentBlock::text(""),
             },
-            StreamEvent::ContentBlockStop { index: 0 },
+            StreamEvent::ContentBlockStop {
+                index: 0,
+                incomplete: None,
+            },
             StreamEvent::MessageStop,
         ];
 

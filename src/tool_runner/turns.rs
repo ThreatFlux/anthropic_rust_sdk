@@ -201,6 +201,9 @@ fn response_termination(reason: Option<&StopReason>) -> Option<ToolRunnerTermina
         Some(StopReason::ModelContextWindowExceeded) => {
             ToolRunnerTermination::ContextWindowExceeded
         }
+        Some(StopReason::ServerTimeout) => ToolRunnerTermination::ServerTimeout,
+        Some(StopReason::Compaction) => ToolRunnerTermination::Compaction,
+        Some(StopReason::SchemaEnforcementFailed) => ToolRunnerTermination::SchemaEnforcementFailed,
         Some(StopReason::Unknown(reason)) => {
             ToolRunnerTermination::UnknownStopReason(reason.clone())
         }

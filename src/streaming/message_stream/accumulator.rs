@@ -55,8 +55,12 @@ impl MessageAccumulator {
                 index,
                 content_block,
             } => self.start_block(index, content_block),
-            StreamEvent::ContentBlockDelta { index, delta } => self.update_block(index, delta),
-            StreamEvent::ContentBlockStop { index } => self.stop_block(index),
+            StreamEvent::ContentBlockDelta { index, delta, .. } => self.update_block(index, delta),
+            StreamEvent::ContentBlockStop {
+                index,
+                incomplete: Some(true),
+            } => self.drop_incomplete_block(index),
+            StreamEvent::ContentBlockStop { index, .. } => self.stop_block(index),
             StreamEvent::MessageDelta {
                 delta,
                 usage,
@@ -97,13 +101,17 @@ impl MessageAccumulator {
             return Err(AnthropicError::stream("Content block limit exceeded"));
         }
         let block = serde_json::to_value(content_block)?;
+        let message = self.message.as_mut().expect("start checked");
+        if let Some(incomplete) = message.extra.get_mut("incomplete_content") {
+            *incomplete = Value::Array(Vec::new());
+        }
         if block["type"] == "fallback" {
             let model = block
                 .get("to")
                 .and_then(|to| to.get("model"))
                 .and_then(Value::as_str)
                 .ok_or_else(|| AnthropicError::stream("Fallback block is missing to.model"))?;
-            self.message.as_mut().expect("start checked").model = model.to_owned();
+            message.model = model.to_owned();
         }
         self.blocks.push(block);
         self.open.push(true);
@@ -120,6 +128,21 @@ impl MessageAccumulator {
             delta,
             self.limits.max_tool_input_bytes,
         )
+    }
+
+    /// Take an unfinished block out of the content and keep what arrived of it.
+    ///
+    /// The next block reuses the index.
+    fn drop_incomplete_block(&mut self, index: usize) -> Result<()> {
+        self.require_open(index)?;
+        self.open.remove(index);
+        let input = self.inputs.remove(index).unwrap_or_default();
+        let block = incomplete_block(self.blocks.remove(index), input);
+        let message = self.message.as_mut().expect("start checked");
+        message
+            .extra
+            .insert("incomplete_content".to_owned(), block.into_iter().collect());
+        Ok(())
     }
 
     fn stop_block(&mut self, index: usize) -> Result<()> {
@@ -201,4 +224,26 @@ impl MessageAccumulator {
             .collect::<std::result::Result<_, _>>()?;
         Ok(message)
     }
+}
+
+/// The `incomplete_*` form of a partial block, as a response that is not
+/// streamed would show it. Other blocks have no such form.
+fn incomplete_block(mut block: Value, partial_json: String) -> Option<Value> {
+    let kind = block["type"].as_str()?.to_owned();
+    let fields = block.as_object_mut()?;
+    match kind.as_str() {
+        "text" => {}
+        "thinking" => {
+            fields.remove("signature");
+        }
+        "tool_use" | "server_tool_use" | "mcp_tool_use" => {
+            fields.remove("input");
+            let id = fields.remove("id").unwrap_or_default();
+            fields.insert("tool_use_id".to_owned(), id);
+            fields.insert("partial_json".to_owned(), partial_json.into());
+        }
+        _ => return None,
+    }
+    fields.insert("type".to_owned(), format!("incomplete_{kind}").into());
+    Some(block)
 }

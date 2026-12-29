@@ -167,7 +167,7 @@ impl ToolRunner {
     fn validate_definitions(&self, request: &MessageRequest) -> Result<()> {
         let mut seen = HashSet::new();
         for tool in request.tools.as_deref().unwrap_or_default() {
-            if !seen.insert(&tool.name) {
+            if !tool.is_toolset() && !seen.insert(&tool.name) {
                 return Err(AnthropicError::invalid_input("duplicate offered tool name"));
             }
             if tool.is_client() {

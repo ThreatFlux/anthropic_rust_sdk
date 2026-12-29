@@ -47,11 +47,12 @@ impl MessageBatchesApi {
     /// ```
     pub async fn create(
         &self,
-        request: MessageBatchCreateRequest,
+        mut request: MessageBatchCreateRequest,
         options: Option<RequestOptions>,
     ) -> Result<MessageBatch> {
-        for item in &request.requests {
-            crate::api::messages::validate_content(&item.params.messages)?;
+        let version = self.client.api_version(options.as_ref());
+        for item in &mut request.requests {
+            crate::api::messages::resolve_request(&mut item.params, &version)?;
         }
         let body = serde_json::to_value(request)?;
         self.client

@@ -71,7 +71,7 @@ mod event_parser_tests {
             .parse_event("content_block_delta", event_data)
             .unwrap();
 
-        if let StreamEvent::ContentBlockDelta { index, delta } = event {
+        if let StreamEvent::ContentBlockDelta { index, delta, .. } = event {
             assert_eq!(index, 0);
             assert_eq!(delta.block_type, "text_delta");
             assert_eq!(delta.text.as_deref(), Some("Hello"));
@@ -89,7 +89,7 @@ mod event_parser_tests {
             .parse_event("content_block_stop", event_data)
             .unwrap();
 
-        if let StreamEvent::ContentBlockStop { index } = event {
+        if let StreamEvent::ContentBlockStop { index, .. } = event {
             assert_eq!(index, 0);
         } else {
             panic!("Expected ContentBlockStop event");
@@ -287,6 +287,7 @@ mod message_stream_tests {
             Ok(StreamEvent::ContentBlockDelta {
                 index: 0,
                 delta: text_delta("Hello"),
+                replayed: None,
             }),
             Ok(StreamEvent::MessageStop),
         ];
@@ -343,16 +344,22 @@ mod message_stream_tests {
             Ok(StreamEvent::ContentBlockDelta {
                 index: 0,
                 delta: text_delta("Hello"),
+                replayed: None,
             }),
             Ok(StreamEvent::ContentBlockDelta {
                 index: 0,
                 delta: text_delta(" world"),
+                replayed: None,
             }),
             Ok(StreamEvent::ContentBlockDelta {
                 index: 0,
                 delta: text_delta("!"),
+                replayed: None,
             }),
-            Ok(StreamEvent::ContentBlockStop { index: 0 }),
+            Ok(StreamEvent::ContentBlockStop {
+                index: 0,
+                incomplete: None,
+            }),
             Ok(StreamEvent::MessageStop),
         ];
 
@@ -447,6 +454,7 @@ mod message_stream_tests {
             Ok(StreamEvent::ContentBlockDelta {
                 index: 0,
                 delta: text_delta("Hello"),
+                replayed: None,
             }),
             // Stream ends abruptly without MessageStop
         ];
@@ -496,8 +504,12 @@ mod message_stream_tests {
             Ok(StreamEvent::ContentBlockDelta {
                 index: 0,
                 delta: text_delta("First block"),
+                replayed: None,
             }),
-            Ok(StreamEvent::ContentBlockStop { index: 0 }),
+            Ok(StreamEvent::ContentBlockStop {
+                index: 0,
+                incomplete: None,
+            }),
             // Second content block
             Ok(StreamEvent::ContentBlockStart {
                 index: 1,
@@ -506,8 +518,12 @@ mod message_stream_tests {
             Ok(StreamEvent::ContentBlockDelta {
                 index: 1,
                 delta: text_delta("Second block"),
+                replayed: None,
             }),
-            Ok(StreamEvent::ContentBlockStop { index: 1 }),
+            Ok(StreamEvent::ContentBlockStop {
+                index: 1,
+                incomplete: None,
+            }),
             Ok(StreamEvent::MessageStop),
         ];
 
@@ -517,7 +533,7 @@ mod message_stream_tests {
 
         while let Some(event) = stream.next().await {
             match event.unwrap() {
-                StreamEvent::ContentBlockDelta { index, delta } => {
+                StreamEvent::ContentBlockDelta { index, delta, .. } => {
                     if let Some(text_str) = delta.text.as_deref() {
                         content_blocks
                             .entry(index)

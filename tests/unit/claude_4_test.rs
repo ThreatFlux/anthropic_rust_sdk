@@ -31,10 +31,12 @@ fn test_thinking_config() {
     assert_eq!(config.budget_tokens, Some(50000));
     assert_eq!(config.allow_tool_use, None);
 
+    #[allow(deprecated)]
     let config_with_tools = ThinkingConfig::enabled_with_tools(30000);
     assert_eq!(config_with_tools.thinking_type, "enabled");
     assert_eq!(config_with_tools.budget_tokens, Some(30000));
-    assert_eq!(config_with_tools.allow_tool_use, Some(true));
+    // The API has no such parameter, so it is not sent.
+    assert_eq!(config_with_tools.allow_tool_use, None);
 
     let disabled = ThinkingConfig::disabled();
     assert_eq!(disabled.thinking_type, "disabled");
@@ -158,6 +160,7 @@ fn test_request_options_for_claude_4() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn test_beta_features() {
     let options = RequestOptions::new()
         .with_1m_context()

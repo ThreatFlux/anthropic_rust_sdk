@@ -44,7 +44,7 @@ pub struct RequestOptions {
     pub enable_prompt_caching: bool,
     /// Enable 1M context window for Sonnet 4
     pub enable_1m_context: bool,
-    /// Enable extended thinking with tools
+    /// Enable thinking between tool calls on models before Claude 4.6
     pub enable_extended_thinking_tools: bool,
     /// Enable Skills API beta feature
     pub enable_skills_api: bool,
@@ -94,13 +94,17 @@ impl RequestOptions {
         self
     }
 
-    /// Enable 1M context window for Sonnet 4
+    /// Send the beta header for the 1M context window of retired Sonnet models.
+    #[deprecated(note = "has no effect since 2026-04-30; current models have a 1M window")]
     pub fn with_1m_context(mut self) -> Self {
         self.enable_1m_context = true;
         self
     }
 
-    /// Enable extended thinking with tools
+    /// Enable thinking between tool calls on models before Claude 4.6.
+    ///
+    /// Sends [`beta_headers::INTERLEAVED_THINKING`](crate::client::beta_headers::INTERLEAVED_THINKING).
+    /// Later models do this without a header.
     pub fn with_extended_thinking_tools(mut self) -> Self {
         self.enable_extended_thinking_tools = true;
         self
@@ -158,9 +162,35 @@ impl RequestOptions {
         self.with_beta_feature(crate::client::beta_headers::TASK_BUDGETS)
     }
 
-    /// Enable context compaction.
+    /// Enable compaction at a token threshold, through `context_management`.
     pub fn with_compaction(self) -> Self {
         self.with_beta_feature(crate::client::beta_headers::COMPACTION)
+    }
+
+    /// Enable compaction on request, through `MessageRequest::compaction`.
+    pub fn with_compaction_requests(self) -> Self {
+        self.with_beta_feature(crate::client::beta_headers::COMPACTION_2026_09)
+    }
+
+    /// Enable conversation state kept by the API, through `MessageRequest::thread`.
+    pub fn with_message_threads(self) -> Self {
+        self.with_beta_feature(crate::client::beta_headers::MESSAGE_THREADS)
+    }
+
+    /// Enable continuing a stopped response, through `MessageRequest::resumption`.
+    pub fn with_resumption(self) -> Self {
+        self.with_beta_feature(crate::client::beta_headers::RESUMPTION)
+    }
+
+    /// Enable `effort` changes inside a conversation, through
+    /// `Message::output_config` on a system message.
+    pub fn with_mid_conversation_output_config(self) -> Self {
+        self.with_beta_feature(crate::client::beta_headers::MID_CONVERSATION_OUTPUT_CONFIG)
+    }
+
+    /// Enable system messages that expire, through `Message::clear_at`.
+    pub fn with_system_clear_at(self) -> Self {
+        self.with_beta_feature(crate::client::beta_headers::MID_CONVERSATION_SYSTEM_CLEAR_AT)
     }
 
     /// Enable mid-conversation system messages.
@@ -189,7 +219,10 @@ impl RequestOptions {
 
     /// Create options for Sonnet 4 with 1M context
     pub fn for_sonnet_4_large_context() -> Self {
-        Self::new().with_1m_context()
+        Self {
+            enable_1m_context: true,
+            ..Self::new()
+        }
     }
 }
 

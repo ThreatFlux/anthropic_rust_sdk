@@ -481,9 +481,10 @@ impl MessageBuilder {
         self
     }
 
-    /// Enable extended thinking mode with tool use (legacy models only)
+    /// Same as a plain thinking budget; tools need no separate setting.
+    #[deprecated(note = "tools work with thinking as is; set a thinking budget")]
     pub fn thinking_with_tools(mut self, budget_tokens: u32) -> Self {
-        self.request.thinking = Some(ThinkingConfig::enabled_with_tools(budget_tokens));
+        self.request.thinking = Some(ThinkingConfig::enabled(budget_tokens));
         self
     }
 

@@ -2,15 +2,21 @@
 
 use crate::{
     client::Client,
-    error::Result,
-    models::message::{MessageRequest, MessageResponse, TokenCountRequest, TokenCountResponse},
+    config::ApiVersion,
+    error::{AnthropicError, Result},
+    models::{
+        common::{ContentBlock, Role},
+        message::{
+            Message, MessageRequest, MessageResponse, TokenCountRequest, TokenCountResponse,
+        },
+    },
     streaming::message_stream::MessageStream,
     types::{HttpMethod, RequestOptions},
 };
 use serde_json::Value;
 
 /// Validate known request content while preserving explicitly supplied future blocks.
-pub(crate) fn validate_content(messages: &[crate::models::Message]) -> Result<()> {
+fn validate_content(messages: &[Message]) -> Result<()> {
     for message in messages {
         for block in &message.content {
             block.checked_replay(
@@ -20,6 +26,53 @@ pub(crate) fn validate_content(messages: &[crate::models::Message]) -> Result<()
         }
     }
     Ok(())
+}
+
+/// Reject content that API version `2026-10-21` answers with a 400.
+fn validate_version_content(messages: &[Message]) -> Result<()> {
+    for message in messages {
+        for block in &message.content {
+            let problem = match (block, &message.role) {
+                (ContentBlock::Document { .. }, Role::Assistant) => {
+                    "document blocks directly in assistant messages"
+                }
+                (
+                    ContentBlock::Text {
+                        citations: Some(citations),
+                        ..
+                    },
+                    Role::User,
+                ) if !citations.is_empty() => "citations on text blocks in user messages",
+                _ => continue,
+            };
+            return Err(AnthropicError::invalid_input(format!(
+                "API version 2026-10-21 does not accept {problem}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Bring a message request into the form the selected API version accepts.
+///
+/// Shared by Messages and Message Batches.
+pub(crate) fn resolve_request(request: &mut MessageRequest, version: &ApiVersion) -> Result<()> {
+    validate_content(&request.messages)?;
+    request.resolve_output_format()?;
+    if *version != ApiVersion::V2026_10_21 {
+        return Ok(());
+    }
+    let sampling = [
+        ("temperature", request.temperature.is_some()),
+        ("top_p", request.top_p.is_some()),
+        ("top_k", request.top_k.is_some()),
+    ];
+    if let Some((name, _)) = sampling.iter().find(|(_, set)| *set) {
+        return Err(AnthropicError::invalid_input(format!(
+            "API version 2026-10-21 has no {name} parameter; leave it out or use 2023-06-01"
+        )));
+    }
+    validate_version_content(&request.messages)
 }
 
 /// API client for Messages endpoints
@@ -37,10 +90,11 @@ impl MessagesApi {
     /// Serialize a message request and move the profile attribution into the
     /// header required by Anthropic's Messages API.
     fn prepare_request(
+        &self,
         mut request: MessageRequest,
         options: Option<RequestOptions>,
     ) -> Result<(Value, Option<RequestOptions>)> {
-        validate_content(&request.messages)?;
+        resolve_request(&mut request, &self.client.api_version(options.as_ref()))?;
         let user_profile_id = request.user_profile_id.take();
         let mut options = options.unwrap_or_default();
         if let Some(user_profile_id) = user_profile_id {
@@ -52,10 +106,14 @@ impl MessagesApi {
     }
 
     fn prepare_token_count_request(
+        &self,
         mut request: TokenCountRequest,
         options: Option<RequestOptions>,
     ) -> Result<(Value, Option<RequestOptions>)> {
         validate_content(&request.messages)?;
+        if self.client.api_version(options.as_ref()) == ApiVersion::V2026_10_21 {
+            validate_version_content(&request.messages)?;
+        }
         let user_profile_id = request.user_profile_id.take();
         let mut options = options.unwrap_or_default();
         if let Some(user_profile_id) = user_profile_id {
@@ -89,7 +147,7 @@ impl MessagesApi {
         request: MessageRequest,
         options: Option<RequestOptions>,
     ) -> Result<MessageResponse> {
-        let (body, options) = Self::prepare_request(request, options)?;
+        let (body, options) = self.prepare_request(request, options)?;
         self.client
             .request(HttpMethod::Post, "/messages", Some(body), options)
             .await
@@ -141,7 +199,7 @@ impl MessagesApi {
         // Ensure streaming is enabled
         request.stream = Some(true);
 
-        let (body, options) = Self::prepare_request(request, options)?;
+        let (body, options) = self.prepare_request(request, options)?;
         let response = self
             .client
             .request_stream(HttpMethod::Post, "/messages", Some(body), options)
@@ -172,7 +230,7 @@ impl MessagesApi {
         request: TokenCountRequest,
         options: Option<RequestOptions>,
     ) -> Result<TokenCountResponse> {
-        let (body, options) = Self::prepare_token_count_request(request, options)?;
+        let (body, options) = self.prepare_token_count_request(request, options)?;
         self.client
             .request(
                 HttpMethod::Post,

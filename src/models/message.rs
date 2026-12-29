@@ -4,6 +4,7 @@ use super::common::{
     CacheControl, CacheCreationUsage, ContentBlock, Metadata, OutputTokensDetails, Role,
     ServerToolUsage, StopDetails, StopReason, TextCitation, Tool, ToolChoice, Usage, VecPush,
 };
+use super::macros::open_string_enum;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -16,8 +17,32 @@ pub struct Message {
     /// Message content
     pub content: Vec<ContentBlock>,
     /// Message metadata
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<Metadata>,
+    /// Output settings from this turn on, on a system message (beta).
+    ///
+    /// Changes `effort` partway through a conversation without losing the prompt
+    /// cache. Needs [`beta_headers::MID_CONVERSATION_OUTPUT_CONFIG`](crate::client::beta_headers::MID_CONVERSATION_OUTPUT_CONFIG).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_config: Option<OutputConfig>,
+    /// How long a system message stays in front of the model (beta).
+    ///
+    /// Needs [`beta_headers::MID_CONVERSATION_SYSTEM_CLEAR_AT`](crate::client::beta_headers::MID_CONVERSATION_SYSTEM_CLEAR_AT).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear_at: Option<ClearAt>,
+    /// Message fields this SDK does not model, sent and kept as they are
+    #[serde(flatten, default)]
+    pub extra: HashMap<String, serde_json::Value>,
+}
+
+open_string_enum! {
+    /// When a system message stops being shown to the model.
+    pub enum ClearAt {
+        /// Shown until the next user message
+        NextUserMessage = "next_user_message",
+        /// Shown for the rest of the conversation (the default)
+        Never = "never",
+    }
 }
 
 impl Message {
@@ -27,7 +52,22 @@ impl Message {
             role,
             content,
             metadata: None,
+            output_config: None,
+            clear_at: None,
+            extra: HashMap::new(),
         }
+    }
+
+    /// Set output settings that apply from this system message on (beta).
+    pub fn with_output_config(mut self, output_config: OutputConfig) -> Self {
+        self.output_config = Some(output_config);
+        self
+    }
+
+    /// Set how long this system message stays in front of the model (beta).
+    pub fn with_clear_at(mut self, clear_at: ClearAt) -> Self {
+        self.clear_at = Some(clear_at);
+        self
     }
 
     /// Create a user message with text
@@ -81,10 +121,12 @@ pub struct ThinkingConfig {
     /// Maximum tokens to allocate for thinking (`"enabled"`, legacy models only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub budget_tokens: Option<u32>,
-    /// Reasoning-summary visibility: `"summarized"` or `"omitted"` (adaptive).
+    /// What thinking blocks show: `"summarized"`, `"omitted"`, `"updates"` or
+    /// `"titles"`. The last two are betas with their own headers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub display: Option<String>,
-    /// Allow tool use during thinking (beta; legacy field).
+    /// Not a parameter of the current API, which rejects unknown fields. Tools
+    /// work with thinking without it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allow_tool_use: Option<bool>,
     /// Thinking block binding controls (beta; caller selects the beta header).
@@ -155,7 +197,7 @@ impl ThinkingConfig {
         }
     }
 
-    /// Set the reasoning-summary display mode (`"summarized"` / `"omitted"`).
+    /// Set what thinking blocks show; see [`ThinkingConfig::display`].
     pub fn with_display(mut self, display: impl Into<String>) -> Self {
         self.display = Some(display.into());
         self
@@ -175,16 +217,10 @@ impl ThinkingConfig {
         }
     }
 
-    /// Create enabled thinking configuration with tool use (legacy).
+    /// Same as [`ThinkingConfig::enabled`]; tools need no separate setting.
+    #[deprecated(note = "use ThinkingConfig::enabled; tools work with thinking as is")]
     pub fn enabled_with_tools(budget_tokens: u32) -> Self {
-        Self {
-            thinking_type: "enabled".to_string(),
-            budget_tokens: Some(budget_tokens),
-            display: None,
-            allow_tool_use: Some(true),
-            block_binding: None,
-            extra: HashMap::new(),
-        }
+        Self::enabled(budget_tokens)
     }
 
     /// Create disabled thinking configuration.
@@ -226,6 +262,10 @@ pub struct TaskBudget {
     pub budget_type: String,
     /// Total token budget for the loop (minimum 20,000).
     pub total: u32,
+    /// What is left of it, when your code compacts the conversation itself.
+    /// The API assumes `total` when it is absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remaining: Option<u32>,
 }
 
 impl TaskBudget {
@@ -234,7 +274,14 @@ impl TaskBudget {
         Self {
             budget_type: "tokens".to_string(),
             total,
+            remaining: None,
         }
+    }
+
+    /// Say how much of the budget is left.
+    pub fn with_remaining(mut self, remaining: u32) -> Self {
+        self.remaining = Some(remaining);
+        self
     }
 }
 
@@ -265,6 +312,9 @@ pub struct OutputConfig {
     /// Agentic task budget (beta).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub task_budget: Option<TaskBudget>,
+    /// Output settings this SDK does not model, sent and kept as they are
+    #[serde(flatten, default)]
+    pub extra: HashMap<String, serde_json::Value>,
 }
 
 impl OutputConfig {
@@ -448,7 +498,120 @@ impl Fallbacks {
     }
 }
 
+/// Conversation state kept by the API, so that a request sends only new messages
+/// (beta). Needs [`beta_headers::MESSAGE_THREADS`](crate::client::beta_headers::MESSAGE_THREADS).
+///
+/// Threads are best effort: keep your own copy of the conversation and send it
+/// whole when the API can no longer continue one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum ThreadConfig {
+    /// Keep this conversation under the ID of the response
+    Create,
+    /// Continue after an earlier response
+    Continue {
+        /// ID of the previous response in the thread
+        previous_message_id: String,
+    },
+}
+
+impl ThreadConfig {
+    /// Continue the thread after the response with this ID.
+    pub fn after(previous_message_id: impl Into<String>) -> Self {
+        Self::Continue {
+            previous_message_id: previous_message_id.into(),
+        }
+    }
+}
+
+/// Whether a response that stops at a limit can be continued (beta). Needs
+/// [`beta_headers::RESUMPTION`](crate::client::beta_headers::RESUMPTION).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Resumption {
+    /// Pause at a limit, and return a token in `stop_details.resumption`
+    Enabled {
+        /// Token from the response that this request continues
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        token: Option<String>,
+    },
+    /// End the response at a limit
+    Disabled,
+}
+
+impl Resumption {
+    /// Allow this response to be continued.
+    pub fn enabled() -> Self {
+        Self::Enabled { token: None }
+    }
+
+    /// Continue the paused response that returned this token.
+    pub fn from_token(token: impl Into<String>) -> Self {
+        Self::Enabled {
+            token: Some(token.into()),
+        }
+    }
+}
+
+/// Turns the request into a compaction request (beta): the response is a signed
+/// summary block that later requests send in place of the messages it covers.
+/// Needs [`beta_headers::COMPACTION_2026_09`](crate::client::beta_headers::COMPACTION_2026_09).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum CompactionConfig {
+    /// Summarize the whole conversation
+    Summarize {
+        /// Replaces the default summarization prompt
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        instructions: Option<String>,
+    },
+}
+
+impl CompactionConfig {
+    /// Summarize the conversation with the default prompt.
+    pub fn summarize() -> Self {
+        Self::Summarize { instructions: None }
+    }
+}
+
+open_string_enum! {
+    /// Who pays for a request.
+    pub enum BillTo {
+        /// Your organization (the default)
+        SelfOrganization = "self",
+        /// The customer behind the request's user profile
+        UserProfile = "user_profile",
+    }
+}
+
+/// Which organization is billed for a request (beta). Needs
+/// [`beta_headers::USER_PROFILES_BILLING`](crate::client::beta_headers::USER_PROFILES_BILLING).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BillingPolicy {
+    /// Policy type (always `"billing_policy"`)
+    #[serde(rename = "type")]
+    pub policy_type: String,
+    /// Who is billed
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bill_to: Option<BillTo>,
+}
+
+impl BillingPolicy {
+    /// Bill the given party.
+    pub fn new(bill_to: BillTo) -> Self {
+        Self {
+            policy_type: "billing_policy".to_string(),
+            bill_to: Some(bill_to),
+        }
+    }
+}
+
 /// Request to create a message
+///
+/// Set a parameter that has no field here with [`MessageRequest::with_extra`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MessageRequest {
     /// Model to use for the message
@@ -499,7 +662,7 @@ pub struct MessageRequest {
     /// Output speed preference (`standard` or `fast`, where supported).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub speed: Option<String>,
-    /// Structured output format shortcut.
+    /// Structured output format shortcut, sent as `output_config.format`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output_format: Option<OutputFormat>,
     /// Credit token returned by a previous server-side fallback response.
@@ -526,6 +689,24 @@ pub struct MessageRequest {
     /// Refusal-fallback models (beta; Claude Fable 5).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fallbacks: Option<Fallbacks>,
+    /// Conversation state kept by the API (beta)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<ThreadConfig>,
+    /// Continuation of responses that stop at a limit (beta)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resumption: Option<Resumption>,
+    /// Makes this a compaction request (beta)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compaction: Option<CompactionConfig>,
+    /// Which organization is billed (beta)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub billing_policy: Option<BillingPolicy>,
+    /// How long the server works on the request: 15 to 60 minutes
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_timeout_minutes: Option<u32>,
+    /// Request parameters this SDK does not model, sent as they are
+    #[serde(flatten, default)]
+    pub extra: HashMap<String, serde_json::Value>,
 }
 
 impl MessageRequest {
@@ -558,6 +739,12 @@ impl MessageRequest {
             mcp_servers: None,
             cache_control: None,
             fallbacks: None,
+            thread: None,
+            resumption: None,
+            compaction: None,
+            billing_policy: None,
+            server_timeout_minutes: None,
+            extra: HashMap::new(),
         }
     }
 
@@ -723,6 +910,51 @@ impl MessageRequest {
         self
     }
 
+    /// Keep the conversation on the API side, or continue one kept there (beta).
+    pub fn thread(mut self, thread: ThreadConfig) -> Self {
+        self.thread = Some(thread);
+        self
+    }
+
+    /// Let the response be continued after a limit, or continue one (beta).
+    pub fn resumption(mut self, resumption: Resumption) -> Self {
+        self.resumption = Some(resumption);
+        self
+    }
+
+    /// Summarize the conversation instead of answering it (beta).
+    pub fn compaction(mut self, compaction: CompactionConfig) -> Self {
+        self.compaction = Some(compaction);
+        self
+    }
+
+    /// Choose which organization is billed (beta).
+    pub fn billing_policy(mut self, billing_policy: BillingPolicy) -> Self {
+        self.billing_policy = Some(billing_policy);
+        self
+    }
+
+    /// Limit how long the server works on the request: 15 to 60 minutes.
+    pub fn server_timeout_minutes(mut self, minutes: u32) -> Self {
+        self.server_timeout_minutes = Some(minutes);
+        self
+    }
+
+    /// Set a request parameter that this SDK does not model.
+    pub fn with_extra(mut self, name: impl Into<String>, value: serde_json::Value) -> Self {
+        self.extra.insert(name.into(), value);
+        self
+    }
+
+    /// Move the `output_format` shortcut to `output_config.format`, the only
+    /// place the API accepts it without a beta header.
+    pub(crate) fn resolve_output_format(&mut self) -> crate::error::Result<()> {
+        let Some(format) = self.output_format.take() else {
+            return Ok(());
+        };
+        merge_output_format(&mut self.output_config, format)
+    }
+
     /// Set the structured output format shortcut.
     pub fn output_format(mut self, format: OutputFormat) -> Self {
         self.output_format = Some(format);
@@ -805,10 +1037,10 @@ impl MessageRequest {
         self
     }
 
-    /// Enable extended thinking mode with tool use (Claude 4 models)
-    pub fn thinking_with_tools(mut self, budget_tokens: u32) -> Self {
-        self.thinking = Some(ThinkingConfig::enabled_with_tools(budget_tokens));
-        self
+    /// Same as [`MessageRequest::thinking`]; tools need no separate setting.
+    #[deprecated(note = "use thinking; tools work with thinking as is")]
+    pub fn thinking_with_tools(self, budget_tokens: u32) -> Self {
+        self.thinking(budget_tokens)
     }
 
     /// Set custom thinking configuration
@@ -816,6 +1048,20 @@ impl MessageRequest {
         self.thinking = Some(config);
         self
     }
+}
+
+fn merge_output_format(
+    config: &mut Option<OutputConfig>,
+    format: OutputFormat,
+) -> crate::error::Result<()> {
+    let current = &mut config.get_or_insert_with(OutputConfig::default).format;
+    if current.as_ref().is_some_and(|current| *current != format) {
+        return Err(crate::error::AnthropicError::invalid_input(
+            "Conflicting output_format and output_config.format",
+        ));
+    }
+    *current = Some(format);
+    Ok(())
 }
 
 impl Default for MessageRequest {
@@ -906,6 +1152,15 @@ impl MessageResponse {
             .map(|block| block.checked_replay(&Role::Assistant, policy))
             .collect::<crate::error::Result<Vec<_>>>()?;
         Ok(Message::new(Role::Assistant, content))
+    }
+
+    /// The block left out of `content` because the response stopped before the
+    /// block was complete (beta, with `resumption`). Empty when there is none.
+    pub fn incomplete_content(&self) -> &[serde_json::Value] {
+        self.extra
+            .get("incomplete_content")
+            .and_then(serde_json::Value::as_array)
+            .map_or(&[], Vec::as_slice)
     }
 
     /// Whether the response was declined for safety/policy reasons.
@@ -1002,6 +1257,9 @@ pub struct TokenCountRequest {
     /// User profile attribution, sent as the Anthropic profile header.
     #[serde(skip)]
     pub user_profile_id: Option<String>,
+    /// Counting parameters this SDK does not model, sent as they are
+    #[serde(flatten, default)]
+    pub extra: HashMap<String, serde_json::Value>,
 }
 
 impl TokenCountRequest {
@@ -1028,6 +1286,10 @@ impl TokenCountRequest {
                 request.fallback_credit_token.is_some(),
                 "fallback_credit_token",
             ),
+            (request.thread.is_some(), "thread"),
+            (request.resumption.is_some(), "resumption"),
+            (request.compaction.is_some(), "compaction"),
+            (!request.extra.is_empty(), "extra parameters"),
         ] {
             if present {
                 return Err(AnthropicError::invalid_input(format!(
@@ -1036,20 +1298,8 @@ impl TokenCountRequest {
             }
         }
         let mut prompt = PromptOptions::from_message(request);
-        if let Some(format) = &request.output_format {
-            let config = prompt
-                .output_config
-                .get_or_insert_with(OutputConfig::default);
-            if config
-                .format
-                .as_ref()
-                .is_some_and(|existing| existing != format)
-            {
-                return Err(AnthropicError::invalid_input(
-                    "Conflicting output_format and output_config.format",
-                ));
-            }
-            config.format = Some(format.clone());
+        if let Some(format) = request.output_format.clone() {
+            merge_output_format(&mut prompt.output_config, format)?;
         }
         Ok(Self::new()
             .model(request.model.clone())
@@ -1117,7 +1367,14 @@ impl TokenCountRequest {
             output_config: None,
             cache_control: None,
             user_profile_id: None,
+            extra: HashMap::new(),
         }
+    }
+
+    /// Set a counting parameter that this SDK does not model.
+    pub fn with_extra(mut self, name: impl Into<String>, value: serde_json::Value) -> Self {
+        self.extra.insert(name.into(), value);
+        self
     }
 
     /// Set the model
@@ -1501,9 +1758,19 @@ pub enum StreamEvent {
     ContentBlockDelta {
         index: usize,
         delta: ContentBlockDelta,
+        /// True when an earlier response already showed this output, in a
+        /// response that continues it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        replayed: Option<bool>,
     },
     /// Content block stopped
-    ContentBlockStop { index: usize },
+    ContentBlockStop {
+        index: usize,
+        /// True when the block is left out of the message because the response
+        /// stopped before the block was complete.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        incomplete: Option<bool>,
+    },
     /// Ping event
     Ping,
     /// Unknown SSE event retained without assuming a JSON schema or merge rule.

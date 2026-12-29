@@ -64,9 +64,10 @@ pub use managed_agents::{
     SessionUpdateRequest, Vault, VaultCreateRequest, VaultListResponse, VaultUpdateRequest,
 };
 pub use message::{
-    ContentBlockDelta, Fallback, FallbackCreditToken, Fallbacks, FieldUpdate, Message,
-    MessageDelta, MessageRequest, MessageResponse, OutputConfig, OutputEffort, OutputFormat,
-    PromptOptions, StreamEvent, SystemBlock, SystemPrompt, TaskBudget, ThinkingConfig,
+    BillTo, BillingPolicy, ClearAt, CompactionConfig, ContentBlockDelta, Fallback,
+    FallbackCreditToken, Fallbacks, FieldUpdate, Message, MessageDelta, MessageRequest,
+    MessageResponse, OutputConfig, OutputEffort, OutputFormat, PromptOptions, Resumption,
+    StreamEvent, SystemBlock, SystemPrompt, TaskBudget, ThinkingConfig, ThreadConfig,
     TokenCountRequest, TokenCountResponse, UsageDelta,
 };
 pub use model::{

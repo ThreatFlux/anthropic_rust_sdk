@@ -1,8 +1,23 @@
 //! Configuration for the Anthropic API client
 
 use crate::error::{AnthropicError, Result};
+use crate::models::macros::open_string_enum;
 use std::time::Duration;
 use url::Url;
+
+open_string_enum! {
+    /// A version of the API, sent as `anthropic-version`.
+    #[derive(Default)]
+    pub enum ApiVersion {
+        /// The first public version, and this SDK's default
+        #[default]
+        V2023_06_01 = "2023-06-01",
+        /// Removes `temperature`, `top_p` and `top_k`, and renames some
+        /// administration fields. See the
+        /// [migration guide](https://platform.claude.com/docs/en/api/migration-2026-10-21).
+        V2026_10_21 = "2026-10-21",
+    }
+}
 
 /// Default model to use when none is specified: Claude Haiku 5.5.
 ///
@@ -446,6 +461,8 @@ pub struct Config {
     pub enable_rate_limiting: bool,
     /// Rate limit: requests per second
     pub rate_limit_rps: u32,
+    /// Version of the API to use, sent as `anthropic-version`
+    pub api_version: ApiVersion,
 }
 
 impl Config {
@@ -466,6 +483,7 @@ impl Config {
             default_model: DEFAULT_MODEL.to_string(),
             enable_rate_limiting: true,
             rate_limit_rps: 50,
+            api_version: ApiVersion::default(),
         })
     }
 
@@ -519,6 +537,7 @@ impl Config {
             default_model,
             enable_rate_limiting,
             rate_limit_rps,
+            api_version: ApiVersion::default(),
         })
     }
 
@@ -570,6 +589,26 @@ impl Config {
         self
     }
 
+    /// Choose the version of the API to use.
+    ///
+    /// The default stays on `2023-06-01`, whose responses this SDK's types are
+    /// written for first. `2026-10-21` removes sampling parameters and renames
+    /// some administration fields; the affected types read both names.
+    ///
+    /// ```
+    /// use threatflux_anthropic_sdk::{ApiVersion, Config};
+    ///
+    /// # fn main() -> threatflux_anthropic_sdk::Result<()> {
+    /// let config = Config::new("sk-ant-example")?.with_api_version(ApiVersion::V2026_10_21);
+    /// assert_eq!(config.api_version.as_str(), "2026-10-21");
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn with_api_version(mut self, api_version: impl Into<ApiVersion>) -> Self {
+        self.api_version = api_version.into();
+        self
+    }
+
     /// Get the default base URL
     fn default_base_url() -> Result<Url> {
         Url::parse("https://api.anthropic.com")
@@ -616,6 +655,7 @@ impl Default for Config {
             default_model: DEFAULT_MODEL.to_string(),
             enable_rate_limiting: true,
             rate_limit_rps: 50,
+            api_version: ApiVersion::default(),
         }
     }
 }

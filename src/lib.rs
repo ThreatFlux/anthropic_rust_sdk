@@ -74,7 +74,7 @@ pub mod utils;
 
 // Re-export main types for convenience
 pub use client::Client;
-pub use config::{Config, DEFAULT_MODEL};
+pub use config::{ApiVersion, Config, DEFAULT_MODEL};
 pub use error::{AnthropicError, Result};
 pub use oauth::{OAuthAdminClient, OAuthConfig, OAuthPrincipal, OAuthToken, TokenProvider};
 
@@ -93,6 +93,8 @@ pub use models::{
     ApiKeyActor,
     ApiKeyListParams,
     BatchResult,
+    BillTo,
+    BillingPolicy,
     // Prompt caching
     CacheControl,
     ClaudeCodeCoreMetrics,
@@ -101,6 +103,8 @@ pub use models::{
     ClaudeCodeUsageReportParams,
     ClaudeCodeUsageReportResponse,
     ClaudeCodeUsageReportRow,
+    ClearAt,
+    CompactionConfig,
     CompletionRequest,
     CompletionResponse,
     CompletionStopReason,
@@ -188,6 +192,8 @@ pub use models::{
     OutputEffort,
     OutputFormat,
     OutputTokensDetails,
+    Resumption,
+    ResumptionState,
     Role,
     SendEvent,
     Session,
@@ -217,10 +223,12 @@ pub use models::{
     SystemPrompt,
     TaskBudget,
     ThinkingConfig,
+    ThreadConfig,
     TokenCountRequest,
     TokenCountResponse,
     Tool,
     ToolChoice,
+    ToolResultStatus,
     TrustGrant,
     TrustGrantStatus,
     Tunnel,

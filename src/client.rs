@@ -1,12 +1,15 @@
 //! HTTP client for the Anthropic API
 
-/// Anthropic API version
+/// The `anthropic-version` this SDK sends unless
+/// [`Config::api_version`](crate::Config::api_version) names another.
 pub const API_VERSION: &str = "2023-06-01";
 
 /// Beta headers for various features.
 ///
-/// Note: prompt caching, structured outputs, the `effort` parameter, and
-/// fine-grained tool streaming are now GA and need no header.
+/// Prompt caching, PDF input, structured outputs, `effort`, fine-grained tool
+/// streaming, the Files API and Skills are generally available and need no
+/// header. An unknown name returns a 400. Checked on 2026-12-29 against the
+/// [beta headers page](https://platform.claude.com/docs/en/api/beta-headers).
 pub mod beta_headers {
     /// Files API beta header
     pub const FILES_API: &str = "files-api-2025-04-14";
@@ -15,10 +18,15 @@ pub mod beta_headers {
     /// Prompt caching beta header (now GA; retained for older endpoints)
     pub const PROMPT_CACHING: &str = "prompt-caching-2024-07-31";
     /// Prompt tools beta header
+    #[deprecated(note = "Anthropic retired the prompt tools endpoints on 2026-08-17")]
     pub const PROMPT_TOOLS: &str = "prompt-tools-2025-04-02";
-    /// 1M context window
+    /// 1M context window, which current models have without a header
+    #[deprecated(note = "has no effect since 2026-04-30; current models have a 1M window")]
     pub const CONTEXT_1M: &str = "context-1m-2025-08-07";
+    /// Thinking between tool calls on models before Claude 4.6
+    pub const INTERLEAVED_THINKING: &str = "interleaved-thinking-2025-05-14";
     /// Extended thinking with tools beta header
+    #[deprecated(note = "not a documented beta name; use INTERLEAVED_THINKING")]
     pub const EXTENDED_THINKING_TOOLS: &str = "extended-thinking-tools-2025-05-01";
     /// Skills API beta header
     pub const SKILLS_API: &str = "skills-2025-10-02";
@@ -34,12 +42,45 @@ pub mod beta_headers {
     pub const THINKING_TOKEN_COUNT: &str = "thinking-token-count-2026-05-13";
     /// Agentic task budgets
     pub const TASK_BUDGETS: &str = "task-budgets-2026-03-13";
-    /// Context compaction
+    /// Compaction at a token threshold, through `context_management`
     pub const COMPACTION: &str = "compact-2026-01-12";
+    /// Compaction on request, through `compaction`, with signed summaries
+    pub const COMPACTION_2026_09: &str = "compact-2026-09-04";
+    /// Clearing old tool results and thinking, through `context_management`
+    pub const CONTEXT_MANAGEMENT: &str = "context-management-2025-06-27";
+    /// Conversation state kept by the API, through `thread`
+    pub const MESSAGE_THREADS: &str = "message-threads-2026-08-12";
+    /// Continuing a response that stopped at a limit, through `resumption`
+    pub const RESUMPTION: &str = "resumption-2026-10-08";
+    /// `output_config` on a system message in the conversation
+    pub const MID_CONVERSATION_OUTPUT_CONFIG: &str = "mid-conversation-output-config-2026-07-01";
+    /// `clear_at` on a system message in the conversation
+    pub const MID_CONVERSATION_SYSTEM_CLEAR_AT: &str =
+        "mid-conversation-system-clear-at-2026-08-21";
+    /// Progress notes in thinking blocks (`display: "updates"`)
+    pub const THINKING_DISPLAY_UPDATES: &str = "thinking-display-updates-2026-08-18";
+    /// Short titles in thinking blocks (`display: "titles"`)
+    pub const THINKING_DISPLAY_TITLES: &str = "thinking-display-titles-2026-12-01";
+    /// `thinking.block_binding`
+    pub const THINKING_BINDING_CONTROLS: &str = "thinking-binding-controls-2026-08-01";
+    /// Tool definitions inside the conversation
+    pub const INLINE_TOOLS: &str = "inline-tools-2026-09-15";
+    /// Advisor tool
+    pub const ADVISOR_TOOL: &str = "advisor-tool-2026-03-01";
+    /// Fast mode on models where it is a research preview
+    pub const FAST_MODE: &str = "fast-mode-2026-02-01";
+    /// Outputs of up to 300K tokens in Message Batches
+    pub const OUTPUT_300K: &str = "output-300k-2026-03-24";
     /// Mid-conversation system messages
     pub const MID_CONVERSATION_SYSTEM: &str = "mid-conversation-system-2026-04-07";
     /// MCP client connector
     pub const MCP_CLIENT: &str = "mcp-client-2025-11-20";
+    /// MCP client connector with server tool listings
+    pub const MCP_CLIENT_2026_09: &str = "mcp-client-2026-09-15";
+    /// MCP client connector with images in tool results
+    pub const MCP_CLIENT_2026_11: &str = "mcp-client-2026-11-21";
+    /// Billing a request to a user profile, through `billing_policy`
+    pub const USER_PROFILES_BILLING: &str = "user-profiles-billing-2026-10-01";
     /// User Profiles attribution and enrollment API
     pub const USER_PROFILES: &str = "user-profiles-2026-03-24";
     /// Dreams research-preview API
@@ -70,7 +111,7 @@ use crate::{
         tunnels::TunnelsApi,
         user_profiles::UserProfilesApi,
     },
-    config::Config,
+    config::{ApiVersion, Config},
     error::{AnthropicError, Result},
     types::{HttpMethod, RequestOptions},
     utils::{
@@ -126,6 +167,19 @@ impl Client {
     /// Get the configuration
     pub fn config(&self) -> &Config {
         &self.config
+    }
+
+    /// The API version a request will use: a header set on its options, or the
+    /// configured version.
+    pub(crate) fn api_version(&self, options: Option<&RequestOptions>) -> ApiVersion {
+        options
+            .iter()
+            .flat_map(|options| &options.headers)
+            .find(|(name, _)| name.eq_ignore_ascii_case("anthropic-version"))
+            .map_or_else(
+                || self.config.api_version.clone(),
+                |(_, value)| ApiVersion::from(value.as_str()),
+            )
     }
 
     /// Rate limits from the latest response that reported them.
@@ -369,7 +423,11 @@ impl Client {
         }
 
         // Add API version header
-        headers.insert("anthropic-version", HeaderValue::from_static(API_VERSION));
+        headers.insert(
+            "anthropic-version",
+            HeaderValue::from_str(self.config.api_version.as_str())
+                .map_err(|e| Self::config_error("Invalid API version", e))?,
+        );
 
         // Add user agent
         headers.insert(
@@ -397,10 +455,11 @@ impl Client {
                 beta_features.push(beta_headers::PROMPT_CACHING);
             }
             if options.enable_1m_context {
+                #[allow(deprecated)]
                 beta_features.push(beta_headers::CONTEXT_1M);
             }
             if options.enable_extended_thinking_tools {
-                beta_features.push(beta_headers::EXTENDED_THINKING_TOOLS);
+                beta_features.push(beta_headers::INTERLEAVED_THINKING);
             }
             if options.enable_skills_api {
                 beta_features.push(beta_headers::SKILLS_API);

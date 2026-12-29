@@ -16,6 +16,12 @@ pub enum ToolRunnerTermination {
     PauseTurn,
     /// The context window was exhausted.
     ContextWindowExceeded,
+    /// The API's server time limit was reached.
+    ServerTimeout,
+    /// The response was a compaction summary, not an answer.
+    Compaction,
+    /// The output did not match the requested schema; none of its calls ran.
+    SchemaEnforcementFailed,
     /// An unfamiliar reason is returned verbatim.
     UnknownStopReason(String),
     /// A complete response had no stop reason.

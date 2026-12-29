@@ -145,6 +145,7 @@ mod client_tests {
             default_model: "claude-sonnet-4-6".to_string(),
             enable_rate_limiting: true,
             rate_limit_rps: 50,
+            api_version: Default::default(),
         };
 
         let result = Client::try_new(config);
