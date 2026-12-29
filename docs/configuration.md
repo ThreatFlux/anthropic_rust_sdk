@@ -50,13 +50,15 @@ falling back would be undesirable.
 
 `MessageBuilder::new()` starts with the crate's compile-time `DEFAULT_MODEL`,
 Claude Haiku 5.5 (`claude-haiku-5-5`). Raise the model explicitly for
-pipelines that need more capability, for example `models::SONNET_5_5` or
-`models::OPUS_5_5`.
+pipelines that need more capability, for example `models::SONNET_5_6` or
+`models::OPUS_5_6`.
 
-Claude Haiku 5.5, Sonnet 5 and 5.5, Opus 4.7 and later, and every Fable and
-Mythos model reject non-default `temperature`, `top_p` and `top_k` values. Builder presets omit their sampling
-values for those models, and `build_validated()` rejects explicit ones; see
-`config::models::supports_sampling_parameters`.
+Claude Haiku 5.5, Sonnet 5 and later, Opus 4.7 and later, and every Fable and
+Mythos model reject non-default `temperature`, `top_p` and `top_k` values.
+`build_validated()` rejects explicit ones for those models; see
+`config::models::supports_sampling_parameters`. Builder presets send their
+sampling values only to models that are known to accept them, so a model ID that
+the catalog does not know gets none.
 
 To make the environment-configured value effective, apply it explicitly:
 
@@ -75,6 +77,33 @@ fn request_from_config(client: &Client) -> Result<MessageRequest, AnthropicError
 The constants in `config::models` are convenience snapshots. Model access and
 retirement are service-side concerns, so accept model IDs through application
 configuration when deployments need to change them without a rebuild.
+
+`models::retirement_date` returns the date on which a catalog model was or will
+be retired. The Models API reports the live state in `Model::lifecycle` and
+`Model::retires_at`, and `client.models().list_by_lifecycle(...)` filters by it.
+
+## API version
+
+The SDK sends `anthropic-version: 2023-06-01` unless the configuration names
+another version. There is no environment variable for it:
+
+```rust
+use threatflux_anthropic_sdk::{ApiVersion, Client, Config, Result};
+
+fn client_for_new_version() -> Result<Client> {
+    Client::try_new(Config::from_env()?.with_api_version(ApiVersion::V2026_10_21))
+}
+```
+
+To try the version on one call, set the header in its options with
+`with_header("anthropic-version", "2026-10-21")`. The local checks follow it.
+
+Version `2026-10-21` has no `temperature`, `top_p` or `top_k` for any model. It
+also refuses document blocks directly in assistant messages and citations on text
+blocks in user messages. The SDK returns `InvalidInput` for these, in Messages
+and in batches, before it sends anything. Token counting checks the content only.
+An API key has a `scope` in place of `workspace_id` in this version;
+`ApiKey::workspace()` reads either. `OAuthAdminClient` keeps `2023-06-01`.
 
 ## Per-request options
 
@@ -100,6 +129,9 @@ async fn send_once(client: &Client, request: MessageRequest) -> Result<(), Anthr
 Custom headers are inserted after the SDK's standard headers and can replace
 them. Do not accept arbitrary header names or values from untrusted callers.
 
+`RequestOptions::with_workspace(id)` sets the `anthropic-workspace-id` header.
+Only a credential that can act on several workspaces needs it.
+
 Polling and convenience helpers can have a narrower signature. In particular,
 message-batch `wait_for_completion` and managed-agent session
 `wait_until_idle` call their underlying retrieval methods with `None`; callers
@@ -111,13 +143,19 @@ cannot use those helpers to override request options. Poll manually with
 Non-streaming `Client::request` and `Client::request_admin` calls retry:
 
 - request, connection, and timeout errors reported by Reqwest;
-- HTTP 429 responses; and
-- HTTP 500, 502, 503, and 504 responses.
+- HTTP 408, 409 and 429 responses; and
+- every HTTP 5xx response, 529 included.
+
+An `x-should-retry` response header overrules this list in either direction.
 
 `max_retries` counts attempts after the first request. The default of `3`
-therefore allows four total attempts. Backoff begins around one second and is
-capped at 60 seconds per delay. The request timeout applies to each attempt, so
-total wall-clock time can exceed the configured timeout.
+therefore allows four total attempts. When the response has a `retry-after`
+header, the next attempt waits that long. Otherwise the wait starts at half a
+second, doubles up to 8 seconds, and is shortened at random by up to a quarter.
+The waits of one request add up to five minutes at most. If the next one would
+go past that, the error is returned at once and `retry_after()` says how long the
+service asked for. The request timeout applies to each attempt, so total
+wall-clock time can exceed the configured timeout.
 
 The retry path does not know whether a failed mutation was accepted by the
 service. For creates, deletes, batch submissions, and other non-idempotent
@@ -125,7 +163,8 @@ operations, decide whether duplicate effects are acceptable. Use
 `RequestOptions::no_retry()` when the application must make that decision
 itself.
 
-Streaming calls bypass the retry client. The SDK does not reconnect, resume, or
+Uploads (Files, Skills and plugins) are sent once, because their form cannot be
+replayed. Streaming calls bypass the retry client. The SDK does not reconnect, resume, or
 replay a partially consumed stream.
 
 ## Rate limiting and concurrency
@@ -135,6 +174,23 @@ The crate exposes standalone rate-limiter utilities in `utils::rate_limit`, and
 applied automatically by the core `Client`. Production callers should enforce
 their own concurrency and throughput policy and still handle service-side 429
 responses.
+
+`Client::rate_limits()` returns what the latest response said about the limits,
+errors included. Clones of a client share the value, and a response without
+these headers leaves it as it is:
+
+```rust
+use threatflux_anthropic_sdk::Client;
+
+fn input_tokens_left(client: &Client) -> Option<u64> {
+    client.rate_limits()?.input_tokens.remaining
+}
+```
+
+The windows are `requests`, `tokens` (the tightest token limit), `input_tokens`,
+`output_tokens`, `priority_input_tokens` and `priority_output_tokens`. Each has an
+optional `limit`, `remaining` and `reset`. `OAuthAdminClient` does not report
+them.
 
 ## Timeouts and polling
 
@@ -158,9 +214,20 @@ timeout, network, stream, file, I/O, decoding, and catch-all failures. Useful
 helpers include:
 
 - `status_code()` for an HTTP status when one is available;
+- `request_id()`, the ID to quote when you ask Anthropic about a request;
+- `error_code()`, a finer-grained code that some API errors have;
+- `retry_after()`, the wait that the service asked for;
+- `api_details()` for all of these and the raw `details` object;
 - `is_retryable()` for the crate's local retry classification;
 - `is_client_error()` and `is_server_error()` for API status families; and
 - `with_context()` for variants whose message can be enriched.
+
+An API error takes its type and message from the documented error body. When the
+body has another form, such as a page from a proxy, the whole body is the
+message, so treat it as untrusted text in logs.
+
+`AnthropicError` and its `Api` variant are non-exhaustive: add `..` to patterns
+and a wildcard arm to matches.
 
 Do not assume that `is_retryable()` makes an operation semantically safe to
 repeat. That helper classifies the failure, not the endpoint.
@@ -177,6 +244,9 @@ repeat. That helper classifies the failure, not the endpoint.
   sensitive prompt, response, file, and tool data.
 - Rotate a credential immediately if it appears in source control, logs, test
   fixtures, shell history, or a pull request.
+- Credentials in Managed Agents requests, tunnel tokens and enrollment links are
+  `SecretString` values. `Debug` prints a placeholder for them;
+  `expose_secret()` returns the value.
 
 ## Proxies and custom base URLs
 
@@ -209,7 +279,13 @@ production.
 `RequestOptions` includes named helpers for several beta surfaces and a generic
 `with_beta_feature` escape hatch. Beta version strings can change. Copy them
 from current official documentation, keep their use close to the endpoint call,
-and test response deserialization before rollout.
+and test response deserialization before rollout. The API answers an unknown beta
+name with a 400.
+
+`client::beta_headers` has the names the SDK knows. Clients for beta endpoints
+add the name that their endpoint needs, so options are only for Messages betas
+and for names of your own. Memory stores accept only their own beta header: do
+not add `with_managed_agents()` to those calls.
 
 The source also contains clients labeled beta or research preview. Treat their
 types as less stable than core resource types even when Rust's semantic version

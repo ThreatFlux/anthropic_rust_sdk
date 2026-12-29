@@ -1,5 +1,12 @@
 # SDK gap implementation plan
 
+> **Status, 2026-12-29.** Every slice of this plan shipped with 0.4.0, and none of
+> its gaps is open. The gaps found since are closed by the unreleased 0.7 changes;
+> see the [0.7 migration guide](migration-0.7.md) and the
+> [coverage page](api-coverage.md). Some details below are out of date, such as
+> the cursor names in slice 6: ID-paged lists read `after_id` and `before_id`. The
+> 0.7 changes were not tried against the live service.
+
 Reviewed **2026-10-03** against [the feature audit](feature-audit-2026-10-03.md), repository API code at
 `5207544e352b06d67251600c809e00b82ca11d56`, and Anthropic's Python SDK at `18f25547f20cf5f01da69ac611e700e3bc9ebf21`. This is a
 follow-up plan for `main` after [modernization PR #59](https://github.com/ThreatFlux/anthropic_rust_sdk/pull/59)

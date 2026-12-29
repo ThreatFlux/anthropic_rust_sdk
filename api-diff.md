@@ -1,5 +1,9 @@
 # Anthropic API Support Diff and Upgrade Roadmap
 
+> This is a record of 2026-08-01. For the current state see
+> [docs/api-coverage.md](docs/api-coverage.md) and the
+> [0.7 migration guide](docs/migration-0.7.md).
+
 Date: 2026-08-01 (currency upgrade: 2026-08-01)
 Repository: `threatflux`
 

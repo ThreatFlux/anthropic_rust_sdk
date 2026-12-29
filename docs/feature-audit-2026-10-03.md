@@ -1,5 +1,22 @@
 # SDK feature audit: 2026-10-03
 
+> **Update, 2026-12-29.** This audit is a record of its date. Since then:
+>
+> - The 0.4 release fixed findings 1 to 8 and added the three optional
+>   improvements: the tool runner, incremental batch results with paging, and the
+>   OAuth administration clients. See the [0.4 guide](migration-0.4.md).
+> - A later comparison with the API reference found problems that this audit did
+>   not cover: Managed Agents, User Profiles, Dreams, Tunnels and Admin API types
+>   that did not match the service, cursor parameters that list endpoints ignored,
+>   unread error bodies, and streams that ended at the request timeout. The
+>   unreleased 0.7 changes fix them. See the [0.7 guide](migration-0.7.md).
+> - The 0.7 changes also add background tools, API version `2026-10-21`, the
+>   organization and analytics clients, compliance review, and the 5.6 models.
+> - The line numbers below refer to the audited commit, not to the current source.
+>
+> The [coverage page](api-coverage.md) describes the current state. The 0.7
+> changes were tested against the published examples, not the live service.
+
 Checked on **2026-10-03** against the official Claude API reference and Anthropic's
 Python SDK. Repository API code reviewed at upstream commit
 `5207544e352b06d67251600c809e00b82ca11d56`.
