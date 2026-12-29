@@ -2,7 +2,7 @@
 
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{collections::HashMap, fmt::Debug, future::Future, sync::OnceLock};
+use std::{cell::Cell, collections::HashMap, fmt::Debug, future::Future, sync::OnceLock};
 use threatflux_anthropic_sdk::{Client, Config, Result};
 use wiremock::{matchers::any, Mock, MockServer, Request, ResponseTemplate};
 
@@ -27,6 +27,7 @@ fn exchange(operation: &str) -> &'static Exchange {
         [
             include_str!("../fixtures/reference/managed_agents.json"),
             include_str!("../fixtures/reference/research.json"),
+            include_str!("../fixtures/reference/organization.json"),
         ]
         .into_iter()
         .flat_map(|text| serde_json::from_str::<Vec<Exchange>>(text).unwrap())
@@ -58,6 +59,24 @@ where
     let (result, request) = play(response, |client| call(client, body)).await;
     check_request(documented, &request);
     check_value(documented, &result, &documented.response);
+}
+
+/// Call a method whose example has a query, which the call gets as JSON.
+pub async fn check_with_query<T, F>(operation: &str, call: impl FnOnce(Client, Value) -> F)
+where
+    T: Serialize + Debug,
+    F: Future<Output = Result<T>>,
+{
+    let mut params = json!({});
+    for (name, value) in &exchange(operation).query {
+        let typed = serde_json::from_str(value).unwrap_or_else(|_| json!(value));
+        match name.strip_suffix("[]") {
+            Some(list) if params[list].is_null() => params[list] = json!([value]),
+            Some(list) => params[list].as_array_mut().unwrap().push(json!(value)),
+            None => params[name] = typed,
+        }
+    }
+    check(operation, |client, _| call(client, params)).await;
 }
 
 /// Call a method that does not return a documented JSON value, and compare only
@@ -92,22 +111,36 @@ where
     check_value(documented, &event.unwrap(), &documented.response);
 }
 
+thread_local! {
+    /// The server and client of the running test, which has a thread of its own.
+    /// Setting up TLS for every exchange would take most of the time.
+    static SETUP: Cell<Option<(MockServer, Client)>> = const { Cell::new(None) };
+}
+
 async fn play<T, F>(response: ResponseTemplate, call: impl FnOnce(Client) -> F) -> (T, Request)
 where
     F: Future<Output = Result<T>>,
 {
-    let server = MockServer::start().await;
+    let (server, client) = match SETUP.take() {
+        Some(setup) => setup,
+        None => {
+            let server = MockServer::start().await;
+            let config = Config::new("sk-ant-test")
+                .unwrap()
+                .with_admin_key("sk-ant-admin-test")
+                .with_base_url(server.uri().parse().unwrap());
+            (server, Client::new(config))
+        }
+    };
+    server.reset().await;
     Mock::given(any())
         .respond_with(response)
         .mount(&server)
         .await;
-    let config = Config::new("sk-ant-test")
-        .unwrap()
-        .with_admin_key("sk-ant-admin-test")
-        .with_base_url(server.uri().parse().unwrap());
-    let result = call(Client::new(config)).await.unwrap();
+    let result = call(client.clone()).await.unwrap();
     let mut requests = server.received_requests().await.unwrap();
     assert_eq!(requests.len(), 1);
+    SETUP.set(Some((server, client)));
     (result, requests.remove(0))
 }
 
@@ -137,14 +170,17 @@ fn check_value(documented: &Exchange, value: &(impl Serialize + Debug), response
     let read = without_nulls(&serde_json::to_value(value).unwrap());
     assert_eq!(read, without_nulls(response), "{operation}");
 
-    // `Unknown` and `extra` hold what the SDK has no type for. Constant `type`
-    // fields are the only thing that belongs there.
+    // `Unknown` and `extra` hold what the SDK has no type for. Only constant
+    // `type` fields and these page-level fields belong there.
     let debug = format!("{value:?}");
     assert!(!debug.contains("Unknown("), "{operation}: {debug}");
     for extra in debug.split("extra: {").skip(1) {
-        let known = extra.starts_with('}') || extra.starts_with("\"type\": String(");
-        let only = extra.split('}').next().unwrap().matches("\": ").count() <= 1;
-        assert!(known && only, "{operation}: {extra}");
+        let fields = extra.split('}').next().unwrap();
+        for field in fields.split(", ").filter(|field| !field.is_empty()) {
+            let name = field.split(':').next().unwrap().trim_matches('"');
+            let known = ["type", "has_more", "organization_id"].contains(&name);
+            assert!(known, "{operation}: {fields}");
+        }
     }
 }
 

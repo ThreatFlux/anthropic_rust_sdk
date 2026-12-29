@@ -10,6 +10,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 
+crate::models::macros::open_string_enum! {
+    /// Sort direction of a list.
+    pub enum SortOrder {
+        /// Oldest or smallest first
+        Asc = "asc",
+        /// Newest or largest first
+        Desc = "desc",
+    }
+}
+
 /// Additional protocol fields retained without interpretation.
 pub type ExtraFields = HashMap<String, Value>;
 

@@ -11,6 +11,7 @@ pub mod file;
 pub mod managed_agents;
 pub mod message;
 pub mod model;
+pub mod organization;
 pub mod secret;
 pub mod skill;
 pub mod tunnel;

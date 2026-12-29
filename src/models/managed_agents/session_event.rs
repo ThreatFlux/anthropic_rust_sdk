@@ -3,10 +3,11 @@
 use super::agent::AgentSpeed;
 use super::session::{
     BudgetLimit, MonetaryAmount, OutcomeRubric, SendEvent, SessionAgent, SessionCacheCreationUsage,
-    SessionServerToolUsage, SortOrder, ToolConfirmation,
+    SessionServerToolUsage, ToolConfirmation,
 };
 use crate::api::resource::page_params;
 use crate::models::common::ContentBlock;
+use crate::models::common::SortOrder;
 use crate::models::macros::{open_string_enum, request_struct, response_struct};
 use crate::types::TokenPage;
 use jiff::Timestamp;

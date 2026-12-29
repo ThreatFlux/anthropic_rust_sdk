@@ -58,8 +58,7 @@ pub use session::{
     SessionResourceUpdateRequest, SessionServerToolUsage, SessionStats, SessionStatus,
     SessionStatuses, SessionThread, SessionThreadAgent, SessionThreadEventListParams,
     SessionThreadListParams, SessionThreadListResponse, SessionThreadStats, SessionThreadStatus,
-    SessionThreadUsage, SessionUpdateRequest, SessionUsage, SortOrder, ThreadAgent,
-    ToolConfirmation,
+    SessionThreadUsage, SessionUpdateRequest, SessionUsage, ThreadAgent, ToolConfirmation,
 };
 pub use session_event::{
     AgentAutoEvaluatedPermission, AgentEvaluatedPermission, AgentToolEvaluation, DeltaContent,

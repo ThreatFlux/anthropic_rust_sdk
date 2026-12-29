@@ -93,6 +93,26 @@ pub mod beta_headers {
     pub const AGENT_MEMORY: &str = "agent-memory-2026-07-22";
     /// Managed agents
     pub const MANAGED_AGENTS: &str = "managed-agents-2026-04-01";
+    /// The organization's IP allowlist
+    pub const IP_ALLOWLIST: &str = "admin-ip-allowlist-2026-10-22";
+    /// Usage and cost rows of the organization's analytics
+    pub const ANALYTICS_USAGE_COST: &str = "analytics-usage-cost-2026-08-24";
+    /// Managed settings of Claude Code
+    pub const CLAUDE_CODE_MANAGED_SETTINGS: &str = "ce-claude-code-managed-settings-2026-10-06";
+    /// The organization's connectors, and requests for them
+    pub const CONNECTORS: &str = "ce-connectors-2026-09-16";
+    /// Tags of claude.ai projects
+    pub const PROJECT_TAGS: &str = "ce-project-tags-2026-10-09";
+    /// Storage in your own buckets
+    pub const EXTERNAL_STORAGE: &str = "efs-2026-10-01";
+    /// Claude in Slack
+    pub const CLAUDE_TAG: &str = "experimental-claude-tag-2026-10-21";
+    /// Encryption keys and storage of Google Cloud projects
+    pub const GOOGLE_DATA_CONTROLS: &str = "google-managed-data-controls-2026-09-01";
+    /// Listing spend limits
+    pub const SPEND_LIMIT_READS: &str = "spend-limit-reads-2026-09-26";
+    /// Webhook endpoints
+    pub const WEBHOOKS: &str = "webhooks-2026-10-07";
 }
 
 use crate::{
@@ -352,8 +372,33 @@ impl Client {
         form: reqwest::multipart::Form,
         options: Option<RequestOptions>,
     ) -> Result<T> {
+        let headers = self.build_headers(&options)?;
+        self.send_multipart(method, path, form, headers, &options)
+            .await
+    }
+
+    /// [`request_multipart`](Self::request_multipart) with the Admin API key.
+    pub(crate) async fn request_multipart_admin<T: DeserializeOwned>(
+        &self,
+        method: HttpMethod,
+        path: &str,
+        form: reqwest::multipart::Form,
+        options: Option<RequestOptions>,
+    ) -> Result<T> {
+        let headers = self.build_admin_headers(&options)?;
+        self.send_multipart(method, path, form, headers, &options)
+            .await
+    }
+
+    async fn send_multipart<T: DeserializeOwned>(
+        &self,
+        method: HttpMethod,
+        path: &str,
+        form: reqwest::multipart::Form,
+        mut headers: HeaderMap,
+        options: &Option<RequestOptions>,
+    ) -> Result<T> {
         let url = self.build_url(path)?;
-        let mut headers = self.build_headers(&options)?;
         headers.remove(reqwest::header::CONTENT_TYPE);
         let timeout = options
             .as_ref()
@@ -384,6 +429,23 @@ impl Client {
         self.http_client
             .request_stream_with_deadline(method, &url, body, headers, deadline)
             .await
+    }
+
+    /// Download a response body with the Admin API key.
+    pub(crate) async fn download_admin(
+        &self,
+        path: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<Vec<u8>> {
+        let url = self.build_url(path)?;
+        let headers = self.build_admin_headers(&options)?;
+        let deadline = options.as_ref().and_then(|o| o.timeout);
+        let response = self
+            .http_client
+            .request_stream_with_deadline(HttpMethod::Get, &url, None, headers, deadline)
+            .await?;
+        let response = crate::utils::http::error_for_status(response).await?;
+        Ok(response.bytes().await?.to_vec())
     }
 
     /// Build the full URL for an API endpoint

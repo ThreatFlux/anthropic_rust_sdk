@@ -8,6 +8,7 @@ pub mod managed_agents;
 pub mod message_batches;
 pub mod messages;
 pub mod models;
+pub mod organization;
 pub(crate) mod resource;
 pub mod skills;
 pub mod tunnels;

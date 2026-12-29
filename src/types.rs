@@ -406,6 +406,9 @@ pub struct TokenPage<T> {
     /// Token for the previous page, on the lists that can be read backwards
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prev_page: Option<String>,
+    /// How recent the data is, on analytics reports
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_refreshed_at: Option<jiff::Timestamp>,
     /// Other page-level fields, kept as received
     #[serde(flatten, default)]
     pub extra: HashMap<String, serde_json::Value>,
@@ -418,6 +421,7 @@ impl<T> TokenPage<T> {
             data,
             next_page,
             prev_page: None,
+            data_refreshed_at: None,
             extra: HashMap::new(),
         }
     }

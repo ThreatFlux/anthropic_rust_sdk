@@ -1,11 +1,12 @@
 //! Sessions, their resources and their threads.
 
 use super::agent::{
-    Agent, AgentModel, AgentSkill, AgentTool, ExecutionIdentity, McpServer, MultiagentAdvisor,
+    AgentModel, AgentSkill, AgentTool, ExecutionIdentity, McpServer, MultiagentAdvisor,
     MultiagentInlineAgents,
 };
 use crate::api::resource::page_params;
 use crate::models::common::ContentBlock;
+use crate::models::common::SortOrder;
 use crate::models::macros::{open_string_enum, request_struct, response_struct};
 use crate::models::secret::SecretString;
 use crate::types::TokenPage;
@@ -642,16 +643,6 @@ response_struct! {
             /// ID of the workflow run, when one is involved
             workflow_run_id: String,
         }
-    }
-}
-
-open_string_enum! {
-    /// Sort direction.
-    pub enum SortOrder {
-        /// Oldest first
-        Asc = "asc",
-        /// Newest first
-        Desc = "desc",
     }
 }
 
