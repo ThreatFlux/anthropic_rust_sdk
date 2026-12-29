@@ -2,7 +2,7 @@
 
 use crate::{
     api::managed_agents::with_managed_agents_beta,
-    api::utils::build_paginated_path,
+    api::utils::build_token_page_path,
     client::Client,
     error::Result,
     models::managed_agents::session::{
@@ -51,7 +51,7 @@ impl SessionResourcesApi {
         options: Option<RequestOptions>,
     ) -> Result<SessionResourceListResponse> {
         let base = format!("/sessions/{}/resources", self.session_id);
-        let path = build_paginated_path(&base, pagination.as_ref());
+        let path = build_token_page_path(&base, pagination.as_ref())?;
         self.client
             .request(
                 HttpMethod::Get,

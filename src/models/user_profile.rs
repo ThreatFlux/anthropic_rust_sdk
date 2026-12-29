@@ -1,6 +1,6 @@
 //! User Profiles API models (beta: user-profiles-2026-03-24).
 
-use crate::types::{PaginatedResponse, Pagination};
+use crate::types::{Pagination, TokenPage};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -132,4 +132,4 @@ impl UserProfileListParams {
     }
 }
 
-pub type UserProfileListResponse = PaginatedResponse<UserProfile>;
+pub type UserProfileListResponse = TokenPage<UserProfile>;

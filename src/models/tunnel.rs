@@ -1,6 +1,6 @@
 //! MCP Tunnels API models (research preview: mcp-tunnels-2026-06-22).
 
-use crate::types::{PaginatedResponse, Pagination};
+use crate::types::{Pagination, TokenPage};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -113,5 +113,5 @@ impl TunnelListParams {
     }
 }
 
-pub type TunnelListResponse = PaginatedResponse<Tunnel>;
-pub type TunnelCertificateListResponse = PaginatedResponse<TunnelCertificate>;
+pub type TunnelListResponse = TokenPage<Tunnel>;
+pub type TunnelCertificateListResponse = TokenPage<TunnelCertificate>;

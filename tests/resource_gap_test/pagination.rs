@@ -97,10 +97,10 @@ async fn model_id_pages_encode_cursors_and_preserve_options() {
             .and(query_param("limit", "5"))
             .and(header("test-options", "every-page"));
         if let Some(cursor) = cursor {
-            mock = mock.and(query_param("after", cursor));
+            mock = mock.and(query_param("after_id", cursor));
         } else {
             mock = mock.and(|request: &wiremock::Request| {
-                request.url.query_pairs().all(|(key, _)| key != "after")
+                request.url.query_pairs().all(|(key, _)| key != "after_id")
             });
         }
         mock.respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -133,7 +133,7 @@ async fn model_id_pages_encode_cursors_and_preserve_options() {
 #[tokio::test]
 async fn model_invalid_continuation_and_reverse_contract() {
     let server = MockServer::start().await;
-    Mock::given(method("GET")).and(path("/v1/models")).and(query_param("before", "start"))
+    Mock::given(method("GET")).and(path("/v1/models")).and(query_param("before_id", "start"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "data":[{"id":"model","type":"model","display_name":"Model","created_at":"2026-10-03T00:00:00Z"}],
             "has_more":true,"first_id":null,"last_id":"must-not-be-used"

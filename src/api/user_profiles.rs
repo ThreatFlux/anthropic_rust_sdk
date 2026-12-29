@@ -1,14 +1,14 @@
 //! User Profiles API implementation (beta).
 
 use crate::{
-    api::utils::build_query_path,
+    api::utils::{build_query_path, build_token_page_query, token_pages},
     client::{beta_headers, Client},
     error::Result,
     models::user_profile::{
         EnrollmentUrl, UserProfile, UserProfileCreateRequest, UserProfileListParams,
         UserProfileListResponse, UserProfileUpdateRequest,
     },
-    types::{HttpMethod, RequestOptions},
+    types::{HttpMethod, PageStream, PaginationLimits, RequestOptions},
 };
 
 fn with_user_profiles_beta(options: Option<RequestOptions>) -> Option<RequestOptions> {
@@ -84,18 +84,7 @@ impl UserProfilesApi {
         options: Option<RequestOptions>,
     ) -> Result<UserProfileListResponse> {
         let params = params.unwrap_or_default();
-        let mut query = Vec::new();
-        if let Some(pagination) = params.pagination {
-            if let Some(limit) = pagination.limit {
-                query.push(("limit".to_string(), limit.to_string()));
-            }
-            if let Some(after) = pagination.after {
-                query.push(("after".to_string(), after));
-            }
-            if let Some(before) = pagination.before {
-                query.push(("before".to_string(), before));
-            }
-        }
+        let mut query = build_token_page_query(params.pagination.as_ref())?;
         if let Some(order) = params.order {
             query.push(("order".to_string(), order));
         }
@@ -108,6 +97,24 @@ impl UserProfilesApi {
                 with_user_profiles_beta(options),
             )
             .await
+    }
+
+    /// Traverse user profiles lazily, page by page, with finite limits.
+    pub fn pages(
+        &self,
+        mut params: UserProfileListParams,
+        limits: PaginationLimits,
+        options: Option<RequestOptions>,
+    ) -> Result<PageStream<UserProfile>> {
+        let api = self.clone();
+        let pagination = params.pagination.take().unwrap_or_default();
+        token_pages(limits, pagination, move |pagination| {
+            let api = api.clone();
+            let mut params = params.clone();
+            params.pagination = Some(pagination);
+            let options = options.clone();
+            async move { api.list(Some(params), options).await }
+        })
     }
 
     pub async fn create_enrollment_url(

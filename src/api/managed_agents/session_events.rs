@@ -2,7 +2,7 @@
 
 use crate::{
     api::managed_agents::with_managed_agents_beta,
-    api::utils::{build_paginated_path, build_query_path},
+    api::utils::{build_query_path, build_token_page_path},
     client::Client,
     error::Result,
     models::managed_agents::session_event::{SendEvent, SessionEvent, SessionEventListResponse},
@@ -31,7 +31,7 @@ impl SessionEventsApi {
         options: Option<RequestOptions>,
     ) -> Result<SessionEventListResponse> {
         let base = format!("/sessions/{}/events", self.session_id);
-        let path = build_paginated_path(&base, pagination.as_ref());
+        let path = build_token_page_path(&base, pagination.as_ref())?;
         self.client
             .request(
                 HttpMethod::Get,

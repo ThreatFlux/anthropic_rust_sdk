@@ -1,6 +1,6 @@
 //! Dreams API models (research preview: dreaming-2026-04-21).
 
-use crate::types::{PaginatedResponse, Pagination};
+use crate::types::{Pagination, TokenPage};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -179,4 +179,4 @@ impl DreamListParams {
 }
 
 /// Cursor response from the Dreams list endpoint.
-pub type DreamListResponse = PaginatedResponse<Dream>;
+pub type DreamListResponse = TokenPage<Dream>;

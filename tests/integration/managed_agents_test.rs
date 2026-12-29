@@ -71,13 +71,11 @@ mod managed_agents_api_tests {
         Mock::given(method("GET"))
             .and(path("/v1/agents"))
             .and(query_param("limit", "10"))
-            .and(query_param("after", "agent_cursor"))
+            .and(query_param("page", "agent_cursor"))
             .and(managed_agents_beta())
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "data": [fixtures::test_agent()],
-                "has_more": false,
-                "first_id": "agent_test123",
-                "last_id": "agent_test123"
+                "next_page": null
             })))
             .mount(&mock_server)
             .await;
@@ -89,7 +87,7 @@ mod managed_agents_api_tests {
         assert!(list.is_ok(), "agent list should succeed: {list:?}");
         let list = list.unwrap();
         assert_eq!(list.data.len(), 1);
-        assert!(!list.has_more);
+        assert!(!list.has_more());
     }
 
     #[tokio::test]
@@ -198,9 +196,7 @@ mod managed_agents_api_tests {
             .and(managed_agents_beta())
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "data": [fixtures::test_environment()],
-                "has_more": false,
-                "first_id": "env_test123",
-                "last_id": "env_test123"
+                "next_page": null
             })))
             .mount(&mock_server)
             .await;
@@ -339,7 +335,7 @@ mod managed_agents_api_tests {
         Mock::given(method("GET"))
             .and(path("/v1/sessions/session_test123/events"))
             .and(query_param("limit", "20"))
-            .and(query_param("after", "evt_cursor"))
+            .and(query_param("page", "evt_cursor"))
             .and(managed_agents_beta())
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "data": [{
@@ -348,9 +344,7 @@ mod managed_agents_api_tests {
                     "processed_at": "2026-04-01T00:00:00Z",
                     "content": [{"type": "text", "text": "hi"}]
                 }],
-                "has_more": false,
-                "first_id": "evt_1",
-                "last_id": "evt_1"
+                "next_page": null
             })))
             .mount(&mock_server)
             .await;

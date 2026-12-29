@@ -1,6 +1,6 @@
 //! Managed Agents — Session data models (beta: managed-agents-2026-04-01)
 
-use crate::types::PaginatedResponse;
+use crate::types::TokenPage;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -341,13 +341,13 @@ pub struct SessionThread {
 }
 
 /// Response when listing sessions (cursor-style pagination).
-pub type SessionListResponse = PaginatedResponse<Session>;
+pub type SessionListResponse = TokenPage<Session>;
 
 /// Response when listing session threads (cursor-style pagination).
-pub type SessionThreadListResponse = PaginatedResponse<SessionThread>;
+pub type SessionThreadListResponse = TokenPage<SessionThread>;
 
 /// Response when listing session resources (cursor-style pagination).
-pub type SessionResourceListResponse = PaginatedResponse<SessionResource>;
+pub type SessionResourceListResponse = TokenPage<SessionResource>;
 
 #[cfg(test)]
 mod tests {

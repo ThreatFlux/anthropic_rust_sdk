@@ -1,6 +1,6 @@
 //! Managed Agents — Memory store data models (beta: managed-agents-2026-04-01)
 
-use crate::types::PaginatedResponse;
+use crate::types::TokenPage;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -187,13 +187,13 @@ impl MemoryRedactRequest {
 }
 
 /// Response when listing memory stores (cursor-style pagination).
-pub type MemoryStoreListResponse = PaginatedResponse<MemoryStore>;
+pub type MemoryStoreListResponse = TokenPage<MemoryStore>;
 
 /// Response when listing memory entries (cursor-style pagination).
-pub type MemoryListResponse = PaginatedResponse<Memory>;
+pub type MemoryListResponse = TokenPage<Memory>;
 
 /// Response when listing memory versions (cursor-style pagination).
-pub type MemoryVersionListResponse = PaginatedResponse<MemoryVersion>;
+pub type MemoryVersionListResponse = TokenPage<MemoryVersion>;
 
 #[cfg(test)]
 mod tests {

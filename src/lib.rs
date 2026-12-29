@@ -280,7 +280,7 @@ pub use types::{PageStream, PaginationLimits};
 // Re-export utility types
 pub use types::{
     ApiErrorResponse, HttpMethod, ModelCapability, PaginatedResponse, Pagination, RequestOptions,
-    RequestPriority,
+    RequestPriority, TokenPage,
 };
 
 // Re-export streaming types

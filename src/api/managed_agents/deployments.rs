@@ -2,7 +2,7 @@
 
 use crate::{
     api::managed_agents::with_managed_agents_beta,
-    api::utils::build_paginated_path,
+    api::utils::build_token_page_path,
     client::Client,
     error::Result,
     models::managed_agents::deployment::{
@@ -48,7 +48,7 @@ impl DeploymentsApi {
         pagination: Option<Pagination>,
         options: Option<RequestOptions>,
     ) -> Result<DeploymentListResponse> {
-        let path = build_paginated_path("/deployments", pagination.as_ref());
+        let path = build_token_page_path("/deployments", pagination.as_ref())?;
         self.client
             .request(
                 HttpMethod::Get,
@@ -140,7 +140,7 @@ impl DeploymentRunsApi {
         options: Option<RequestOptions>,
     ) -> Result<DeploymentRunListResponse> {
         let base = format!("/deployments/{}/runs", self.deployment_id);
-        let path = build_paginated_path(&base, pagination.as_ref());
+        let path = build_token_page_path(&base, pagination.as_ref())?;
         self.client
             .request(
                 HttpMethod::Get,

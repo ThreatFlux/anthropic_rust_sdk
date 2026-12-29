@@ -2,7 +2,7 @@
 
 use crate::models::common::ContentBlock;
 use crate::models::managed_agents::session::SessionStopReason;
-use crate::types::PaginatedResponse;
+use crate::types::TokenPage;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -313,7 +313,7 @@ impl SendEvent {
 }
 
 /// Response when listing session events (cursor-style pagination).
-pub type SessionEventListResponse = PaginatedResponse<SessionEvent>;
+pub type SessionEventListResponse = TokenPage<SessionEvent>;
 
 #[cfg(test)]
 mod tests {

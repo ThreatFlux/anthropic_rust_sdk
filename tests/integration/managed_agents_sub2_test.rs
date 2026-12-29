@@ -74,9 +74,7 @@ mod managed_agents_sub2_tests {
             .and(managed_agents_beta())
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "data": [fixtures::test_memory()],
-                "has_more": false,
-                "first_id": "memory_test123",
-                "last_id": "memory_test123"
+                "next_page": null
             })))
             .mount(&mock_server)
             .await;
@@ -174,9 +172,7 @@ mod managed_agents_sub2_tests {
             .and(managed_agents_beta())
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "data": [fixtures::test_memory_version()],
-                "has_more": false,
-                "first_id": "memver_test123",
-                "last_id": "memver_test123"
+                "next_page": null
             })))
             .mount(&mock_server)
             .await;
@@ -253,9 +249,7 @@ mod managed_agents_sub2_tests {
             .and(managed_agents_beta())
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "data": [fixtures::test_credential()],
-                "has_more": false,
-                "first_id": "cred_test123",
-                "last_id": "cred_test123"
+                "next_page": null
             })))
             .mount(&mock_server)
             .await;
@@ -397,9 +391,7 @@ mod managed_agents_sub2_tests {
             .and(managed_agents_beta())
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "data": [fixtures::test_deployment_run()],
-                "has_more": false,
-                "first_id": "run_test123",
-                "last_id": "run_test123"
+                "next_page": null
             })))
             .mount(&mock_server)
             .await;

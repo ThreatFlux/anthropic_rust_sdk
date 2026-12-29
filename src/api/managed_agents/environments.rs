@@ -2,7 +2,7 @@
 
 use crate::{
     api::managed_agents::with_managed_agents_beta,
-    api::utils::build_paginated_path,
+    api::utils::build_token_page_path,
     client::Client,
     error::Result,
     models::managed_agents::environment::{
@@ -46,7 +46,7 @@ impl EnvironmentsApi {
         pagination: Option<Pagination>,
         options: Option<RequestOptions>,
     ) -> Result<EnvironmentListResponse> {
-        let path = build_paginated_path("/environments", pagination.as_ref());
+        let path = build_token_page_path("/environments", pagination.as_ref())?;
         self.client
             .request(
                 HttpMethod::Get,

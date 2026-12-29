@@ -130,7 +130,7 @@ mod batches_api_tests {
         Mock::given(method("GET"))
             .and(path("/v1/messages/batches"))
             .and(query_param("limit", "10"))
-            .and(query_param("after", "batch_cursor"))
+            .and(query_param("after_id", "batch_cursor"))
             .respond_with(
                 ResponseTemplate::new(200).set_body_json(fixtures::test_batch_list_response()),
             )

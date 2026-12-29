@@ -187,9 +187,7 @@ mod managed_agents_sub_tests {
             .and(managed_agents_beta())
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "data": [fixtures::test_session_thread()],
-                "has_more": false,
-                "first_id": "thread_test123",
-                "last_id": "thread_test123"
+                "next_page": null
             })))
             .mount(&mock_server)
             .await;
@@ -263,9 +261,7 @@ mod managed_agents_sub_tests {
                     "processed_at": "2026-04-01T00:00:00Z",
                     "content": [{"type": "text", "text": "hi"}]
                 }],
-                "has_more": false,
-                "first_id": "evt_1",
-                "last_id": "evt_1"
+                "next_page": null
             })))
             .mount(&mock_server)
             .await;

@@ -1,7 +1,7 @@
 //! Managed Agents — Deployment data models (beta: managed-agents-2026-04-01)
 
 use crate::models::managed_agents::session::{SessionAgentRef, SessionResourceSpec};
-use crate::types::PaginatedResponse;
+use crate::types::TokenPage;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -180,10 +180,10 @@ impl DeploymentUpdateRequest {
 }
 
 /// Response when listing deployments (cursor-style pagination).
-pub type DeploymentListResponse = PaginatedResponse<Deployment>;
+pub type DeploymentListResponse = TokenPage<Deployment>;
 
 /// Response when listing deployment runs (cursor-style pagination).
-pub type DeploymentRunListResponse = PaginatedResponse<DeploymentRun>;
+pub type DeploymentRunListResponse = TokenPage<DeploymentRun>;
 
 #[cfg(test)]
 mod tests {

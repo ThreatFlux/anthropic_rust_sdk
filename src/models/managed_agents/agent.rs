@@ -1,6 +1,6 @@
 //! Managed Agents — Agent data models (beta: managed-agents-2026-04-01)
 
-use crate::types::PaginatedResponse;
+use crate::types::TokenPage;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -393,7 +393,7 @@ impl AgentUpdateRequest {
 }
 
 /// Response when listing agents (cursor-style pagination).
-pub type AgentListResponse = PaginatedResponse<Agent>;
+pub type AgentListResponse = TokenPage<Agent>;
 
 #[cfg(test)]
 mod tests {

@@ -53,7 +53,7 @@ mod models_api_tests {
         Mock::given(method("GET"))
             .and(path("/v1/models"))
             .and(query_param("limit", "10"))
-            .and(query_param("after", "cursor_123"))
+            .and(query_param("after_id", "cursor_123"))
             .respond_with(
                 ResponseTemplate::new(200).set_body_json(fixtures::test_model_list_response()),
             )

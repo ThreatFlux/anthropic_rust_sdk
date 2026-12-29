@@ -1,6 +1,6 @@
 //! Managed Agents — Vault & Credential data models (beta: managed-agents-2026-04-01)
 
-use crate::types::PaginatedResponse;
+use crate::types::TokenPage;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -160,10 +160,10 @@ impl CredentialUpdateRequest {
 }
 
 /// Response when listing vaults (cursor-style pagination).
-pub type VaultListResponse = PaginatedResponse<Vault>;
+pub type VaultListResponse = TokenPage<Vault>;
 
 /// Response when listing credentials (cursor-style pagination).
-pub type CredentialListResponse = PaginatedResponse<Credential>;
+pub type CredentialListResponse = TokenPage<Credential>;
 
 #[cfg(test)]
 mod tests {

@@ -1,6 +1,6 @@
 //! Managed Agents — Environment data models (beta: managed-agents-2026-04-01)
 
-use crate::types::PaginatedResponse;
+use crate::types::TokenPage;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -127,7 +127,7 @@ impl EnvironmentUpdateRequest {
 }
 
 /// Response when listing environments (cursor-style pagination).
-pub type EnvironmentListResponse = PaginatedResponse<Environment>;
+pub type EnvironmentListResponse = TokenPage<Environment>;
 
 #[cfg(test)]
 mod tests {

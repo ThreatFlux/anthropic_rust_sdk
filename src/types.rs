@@ -349,6 +349,41 @@ pub struct PaginatedResponse<T> {
     pub last_id: Option<String>,
 }
 
+/// A page from a list endpoint that continues with a token.
+///
+/// Managed Agents, Dreams, MCP Tunnels, User Profiles and the newer
+/// administration endpoints use this shape. Pass `next_page` as
+/// [`Pagination::with_after`] to fetch the following page.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(bound(deserialize = "T: Deserialize<'de>"))]
+#[non_exhaustive]
+pub struct TokenPage<T> {
+    /// The items on this page
+    pub data: Vec<T>,
+    /// Token for the next page; absent or null on the last page
+    #[serde(default)]
+    pub next_page: Option<String>,
+    /// Other page-level fields, kept as received
+    #[serde(flatten, default)]
+    pub extra: HashMap<String, serde_json::Value>,
+}
+
+impl<T> TokenPage<T> {
+    /// Create a page, for tests and mock servers.
+    pub fn new(data: Vec<T>, next_page: Option<String>) -> Self {
+        Self {
+            data,
+            next_page,
+            extra: HashMap::new(),
+        }
+    }
+
+    /// Whether another page follows.
+    pub fn has_more(&self) -> bool {
+        self.next_page.is_some()
+    }
+}
+
 /// API error response structure
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct ApiErrorResponse {

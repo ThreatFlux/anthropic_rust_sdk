@@ -2,7 +2,7 @@
 
 use crate::{
     api::managed_agents::with_managed_agents_beta,
-    api::utils::build_paginated_path,
+    api::utils::build_token_page_path,
     client::Client,
     error::Result,
     models::managed_agents::agent::{
@@ -61,7 +61,7 @@ impl AgentsApi {
         pagination: Option<Pagination>,
         options: Option<RequestOptions>,
     ) -> Result<AgentListResponse> {
-        let path = build_paginated_path("/agents", pagination.as_ref());
+        let path = build_token_page_path("/agents", pagination.as_ref())?;
         self.client
             .request(
                 HttpMethod::Get,

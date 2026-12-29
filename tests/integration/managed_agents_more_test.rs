@@ -72,9 +72,7 @@ mod managed_agents_more_tests {
             .and(managed_agents_beta())
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "data": [fixtures::test_vault()],
-                "has_more": false,
-                "first_id": "vault_test123",
-                "last_id": "vault_test123"
+                "next_page": null
             })))
             .mount(&mock_server)
             .await;
@@ -168,13 +166,11 @@ mod managed_agents_more_tests {
         Mock::given(method("GET"))
             .and(path("/v1/memory_stores"))
             .and(query_param("limit", "2"))
-            .and(query_param("after", "mem_cursor"))
+            .and(query_param("page", "mem_cursor"))
             .and(managed_agents_beta())
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "data": [fixtures::test_memory_store()],
-                "has_more": true,
-                "first_id": "mem_test123",
-                "last_id": "mem_test123"
+                "next_page": "page_2"
             })))
             .mount(&mock_server)
             .await;
@@ -183,7 +179,7 @@ mod managed_agents_more_tests {
         let pagination = Pagination::new().with_limit(2).with_after("mem_cursor");
         let list = client.memory_stores().list(Some(pagination), None).await;
         assert!(list.is_ok(), "memory store list should succeed: {list:?}");
-        assert!(list.unwrap().has_more);
+        assert!(list.unwrap().has_more());
     }
 
     #[tokio::test]
@@ -240,9 +236,7 @@ mod managed_agents_more_tests {
             .and(managed_agents_beta())
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({
                 "data": [fixtures::test_deployment()],
-                "has_more": false,
-                "first_id": "deploy_test123",
-                "last_id": "deploy_test123"
+                "next_page": null
             })))
             .mount(&mock_server)
             .await;

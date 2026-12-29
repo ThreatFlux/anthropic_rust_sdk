@@ -2,7 +2,7 @@
 
 use crate::{
     api::managed_agents::with_managed_agents_beta,
-    api::utils::build_paginated_path,
+    api::utils::build_token_page_path,
     client::Client,
     error::Result,
     models::managed_agents::memory::{
@@ -49,7 +49,7 @@ impl MemoryStoresApi {
         pagination: Option<Pagination>,
         options: Option<RequestOptions>,
     ) -> Result<MemoryStoreListResponse> {
-        let path = build_paginated_path("/memory_stores", pagination.as_ref());
+        let path = build_token_page_path("/memory_stores", pagination.as_ref())?;
         self.client
             .request(
                 HttpMethod::Get,
@@ -156,7 +156,7 @@ impl MemoriesApi {
         options: Option<RequestOptions>,
     ) -> Result<MemoryListResponse> {
         let base = format!("/memory_stores/{}/memories", self.store_id);
-        let path = build_paginated_path(&base, pagination.as_ref());
+        let path = build_token_page_path(&base, pagination.as_ref())?;
         self.client
             .request(
                 HttpMethod::Get,
@@ -247,7 +247,7 @@ impl MemoriesApi {
             "/memory_stores/{}/memories/{}/versions",
             self.store_id, memory_id
         );
-        let path = build_paginated_path(&base, pagination.as_ref());
+        let path = build_token_page_path(&base, pagination.as_ref())?;
         self.client
             .request(
                 HttpMethod::Get,
