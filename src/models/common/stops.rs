@@ -76,9 +76,9 @@ pub enum ResumptionState {
     },
     /// This stop has no token
     Unavailable,
-    /// A state this SDK does not know
-    #[serde(other)]
-    Unknown,
+    /// A state this SDK does not know, as sent
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
 }
 
 impl StopDetails {

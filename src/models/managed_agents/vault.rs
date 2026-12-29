@@ -2,6 +2,7 @@
 
 use crate::api::resource::page_params;
 use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::message::FieldUpdate;
 use crate::models::secret::SecretString;
 use crate::types::TokenPage;
 use jiff::Timestamp;
@@ -428,15 +429,15 @@ pub enum TokenEndpointAuthUpdate {
     #[serde(rename = "client_secret_basic")]
     ClientSecretBasic {
         /// OAuth client secret
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        client_secret: Option<SecretString>,
+        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+        client_secret: FieldUpdate<SecretString>,
     },
     /// The client secret in the request body
     #[serde(rename = "client_secret_post")]
     ClientSecretPost {
         /// OAuth client secret
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        client_secret: Option<SecretString>,
+        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+        client_secret: FieldUpdate<SecretString>,
     },
     /// A kind this SDK does not know, kept as received
     #[serde(untagged)]
@@ -447,12 +448,14 @@ request_struct! {
     /// A change to how an access token is renewed.
     pub struct McpOAuthRefreshUpdate {
         optional {
+            /// How to authenticate with the token endpoint
+            token_endpoint_auth: TokenEndpointAuthUpdate,
+        }
+        clearable {
             /// Token used to get new access tokens
             refresh_token: SecretString,
             /// Who can see the environment
             scope: String,
-            /// How to authenticate with the token endpoint
-            token_endpoint_auth: TokenEndpointAuthUpdate,
         }
     }
 }
@@ -478,21 +481,21 @@ pub enum CredentialAuthUpdate {
     #[serde(rename = "mcp_oauth")]
     McpOauth {
         /// OAuth access token
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        access_token: Option<SecretString>,
+        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+        access_token: FieldUpdate<SecretString>,
         /// When the access token expires
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        expires_at: Option<Timestamp>,
+        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+        expires_at: FieldUpdate<Timestamp>,
         /// How to renew the access token
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        refresh: Option<McpOAuthRefreshUpdate>,
+        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+        refresh: FieldUpdate<McpOAuthRefreshUpdate>,
     },
     /// A fixed bearer token, for an MCP server
     #[serde(rename = "static_bearer")]
     StaticBearer {
         /// The bearer token
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        token: Option<SecretString>,
+        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+        token: FieldUpdate<SecretString>,
     },
     /// A secret behind an environment variable
     #[serde(rename = "environment_variable")]
@@ -501,11 +504,11 @@ pub enum CredentialAuthUpdate {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         injection_location: Option<InjectionLocationUpdate>,
         /// What can be reached over the network
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        networking: Option<CredentialNetworkingParams>,
+        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+        networking: FieldUpdate<CredentialNetworkingParams>,
         /// The secret to fill in. It is never returned
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        secret_value: Option<SecretString>,
+        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+        secret_value: FieldUpdate<SecretString>,
     },
     /// A kind this SDK does not know, kept as received
     #[serde(untagged)]

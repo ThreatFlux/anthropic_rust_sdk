@@ -1,5 +1,6 @@
 //! Models API implementation
 
+use crate::api::resource::route;
 use crate::{
     api::utils::{build_paginated_path, build_query_path, id_cursor, paginate, TraversalPage},
     client::Client,
@@ -93,7 +94,7 @@ impl ModelsApi {
     /// # }
     /// ```
     pub async fn get(&self, model_id: &str, options: Option<RequestOptions>) -> Result<Model> {
-        let path = format!("/models/{}", model_id);
+        let path = route("/models/{}", &[model_id])?;
         self.client
             .request(HttpMethod::Get, &path, None, options)
             .await

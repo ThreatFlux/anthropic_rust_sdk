@@ -64,6 +64,11 @@ not against the live service.
 
 - Canceling a batch, and reading an errored batch row, no longer fail.
 - An API error event ends a collected stream with the message of the API.
+- `Debug` output of `Config` leaves the API keys out.
+- `WebhookEvent::parse` reads events about the whole organization, which have no
+  `workspace_id`. The field is an `Option` now.
+- Page walkers continue past an empty page that has a next page.
+- IDs are percent-encoded in batch, file, model and skill paths.
 
 ## [0.6.3](https://github.com/ThreatFlux/anthropic_rust_sdk/compare/v0.6.2...v0.6.3) (2026-12-29)
 

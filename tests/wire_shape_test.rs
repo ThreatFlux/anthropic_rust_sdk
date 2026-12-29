@@ -9,3 +9,5 @@ mod compliance;
 mod support;
 #[path = "wire_shape_test/user_profiles.rs"]
 mod user_profiles;
+#[path = "wire_shape_test/values.rs"]
+mod values;

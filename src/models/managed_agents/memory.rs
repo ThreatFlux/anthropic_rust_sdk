@@ -204,10 +204,10 @@ request_struct! {
     /// Settings for a new memory.
     pub struct MemoryCreateRequest {
         required {
-            /// Text of the memory
-            content: String,
             /// Path in the store, starting with `/`
             path: String,
+            /// Text of the memory
+            content: String,
         }
     }
 }

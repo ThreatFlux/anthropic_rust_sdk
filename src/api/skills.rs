@@ -238,7 +238,7 @@ impl SkillsApi {
 
     /// Retrieve a skill
     pub async fn get(&self, skill_id: &str, options: Option<RequestOptions>) -> Result<Skill> {
-        let path = format!("/skills/{}", skill_id);
+        let path = route("/skills/{}", &[skill_id])?;
         self.client
             .request(
                 HttpMethod::Get,
@@ -289,7 +289,7 @@ impl SkillsApi {
         skill_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<SkillDeleteResponse> {
-        let path = format!("/skills/{}", skill_id);
+        let path = route("/skills/{}", &[skill_id])?;
         let response = self
             .client
             .request_stream(
@@ -337,7 +337,7 @@ impl SkillsApi {
             }
         }
 
-        let path = build_path_with_query(&format!("/skills/{}/versions", skill_id), query_params);
+        let path = build_path_with_query(&route("/skills/{}/versions", &[skill_id])?, query_params);
         self.client
             .request(
                 HttpMethod::Get,
@@ -370,7 +370,7 @@ impl SkillsApi {
         version_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<SkillVersion> {
-        let path = format!("/skills/{}/versions/{}", skill_id, version_id);
+        let path = route("/skills/{}/versions/{}", &[skill_id, version_id])?;
         self.client
             .request(
                 HttpMethod::Get,
@@ -393,7 +393,7 @@ impl SkillsApi {
         let form = Self::build_skill_upload_form(None, request.files)?;
         self.multipart_request(
             HttpMethod::Post,
-            &format!("/skills/{}/versions", skill_id),
+            &route("/skills/{}/versions", &[skill_id])?,
             form,
             options,
         )
@@ -434,7 +434,7 @@ impl SkillsApi {
         version_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<SkillVersionDeleteResponse> {
-        let path = format!("/skills/{}/versions/{}", skill_id, version_id);
+        let path = route("/skills/{}/versions/{}", &[skill_id, version_id])?;
         let response = self
             .client
             .request_stream(

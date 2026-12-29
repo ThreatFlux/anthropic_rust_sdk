@@ -123,16 +123,16 @@ response_struct! {
         required {
             /// Input tokens written to the prompt cache
             #[serde(default)]
-            cache_creation_input_tokens: u32,
+            cache_creation_input_tokens: u64,
             /// Input tokens read from the prompt cache
             #[serde(default)]
-            cache_read_input_tokens: u32,
+            cache_read_input_tokens: u64,
             /// Other input tokens
             #[serde(default)]
-            input_tokens: u32,
+            input_tokens: u64,
             /// Output tokens
             #[serde(default)]
-            output_tokens: u32,
+            output_tokens: u64,
         }
     }
 }

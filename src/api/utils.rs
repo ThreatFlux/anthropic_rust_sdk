@@ -83,11 +83,6 @@ impl TraversalState {
                 "Pagination response contains an empty next cursor",
             ));
         }
-        if page.next_cursor.is_some() && page.data.is_empty() {
-            return Err(AnthropicError::invalid_input(
-                "Pagination returned an empty continuing page",
-            ));
-        }
         if let Some(next) = &page.next_cursor {
             if !self.seen_cursors.insert(next.clone()) {
                 return Err(AnthropicError::invalid_input(
@@ -279,7 +274,7 @@ mod tests {
     use futures::StreamExt;
 
     #[tokio::test]
-    async fn traversal_rejects_cursor_cycles_empty_pages_and_unchanged_items() {
+    async fn traversal_rejects_cursor_cycles_empty_cursors_and_unchanged_items() {
         for scenario in 0..3 {
             let mut requests = 0;
             let mut stream = paginate(PaginationLimits::default(), None, move |_| {
@@ -299,7 +294,7 @@ mod tests {
                         },
                         1 => TraversalPage {
                             data: Vec::new(),
-                            next_cursor: Some("second".into()),
+                            next_cursor: Some(String::new()),
                             item_ids: Vec::new(),
                         },
                         _ => TraversalPage {
@@ -316,6 +311,29 @@ mod tests {
             assert!(stream.next().await.unwrap().is_err());
             assert!(stream.next().await.is_none());
         }
+    }
+
+    /// A filtered list can have a page without matches in the middle.
+    #[tokio::test]
+    async fn traversal_continues_past_an_empty_page() {
+        let mut stream = paginate(PaginationLimits::default(), None, |cursor| async move {
+            Ok(match cursor.as_deref() {
+                None => TraversalPage {
+                    data: Vec::new(),
+                    next_cursor: Some("second".into()),
+                    item_ids: Vec::new(),
+                },
+                _ => TraversalPage {
+                    data: vec![1],
+                    next_cursor: None,
+                    item_ids: vec!["one".into()],
+                },
+            })
+        })
+        .unwrap();
+        assert!(stream.next().await.unwrap().unwrap().is_empty());
+        assert_eq!(stream.next().await.unwrap().unwrap(), vec![1]);
+        assert!(stream.next().await.is_none());
     }
 
     #[tokio::test]

@@ -56,9 +56,9 @@ pub use session::{
     SessionMultiagentSubagents, SessionMultiagentWorkflows, SessionResource,
     SessionResourceListParams, SessionResourceListResponse, SessionResourceParams,
     SessionResourceUpdateRequest, SessionServerToolUsage, SessionStats, SessionStatus,
-    SessionStatuses, SessionThread, SessionThreadAgent, SessionThreadEventListParams,
-    SessionThreadListParams, SessionThreadListResponse, SessionThreadStats, SessionThreadStatus,
-    SessionThreadUsage, SessionUpdateRequest, SessionUsage, ThreadAgent, ToolConfirmation,
+    SessionThread, SessionThreadAgent, SessionThreadEventListParams, SessionThreadListParams,
+    SessionThreadListResponse, SessionThreadStats, SessionThreadStatus, SessionThreadUsage,
+    SessionUpdateRequest, SessionUsage, ThreadAgent, ToolConfirmation,
 };
 pub use session_event::{
     AgentAutoEvaluatedPermission, AgentEvaluatedPermission, AgentToolEvaluation, DeltaContent,

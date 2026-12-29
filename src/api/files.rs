@@ -1,5 +1,6 @@
 //! Files API implementation
 
+use crate::api::resource::route;
 use crate::utils::http::error_for_status;
 use crate::{
     api::utils::{build_path_with_query, paginate, TraversalPage},
@@ -213,7 +214,7 @@ impl FilesApi {
     /// # }
     /// ```
     pub async fn get(&self, file_id: &str, options: Option<RequestOptions>) -> Result<File> {
-        let path = format!("/files/{}", file_id);
+        let path = route("/files/{}", &[file_id])?;
         self.client
             .request(HttpMethod::Get, &path, None, options)
             .await
@@ -238,7 +239,7 @@ impl FilesApi {
         file_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<Vec<u8>> {
-        let path = format!("/files/{}/content", file_id);
+        let path = route("/files/{}/content", &[file_id])?;
         let response = self
             .client
             .request_stream(HttpMethod::Get, &path, None, options)
@@ -301,7 +302,7 @@ impl FilesApi {
     /// # }
     /// ```
     pub async fn delete(&self, file_id: &str, options: Option<RequestOptions>) -> Result<()> {
-        let path = format!("/files/{}", file_id);
+        let path = route("/files/{}", &[file_id])?;
         let _: serde_json::Value = self
             .client
             .request(HttpMethod::Delete, &path, None, options)

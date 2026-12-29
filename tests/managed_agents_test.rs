@@ -56,14 +56,14 @@ fn an_agent_request_has_the_documented_shape() {
         ),
     };
     let request = AgentCreateRequest::new(
-        AgentModel::new("claude-opus-5-5").effort(AgentEffort::High),
         "Support",
+        AgentModel::new("claude-opus-5-5").effort(AgentEffort::High),
     )
     .system("Help with orders.")
     .mcp_servers(vec![McpServer::new("github", "https://mcp.example.com")])
     .tools(vec![
         toolset,
-        AgentTool::Custom(CustomTool::new("Look up an order", schema, "get_order")),
+        AgentTool::Custom(CustomTool::new("get_order", "Look up an order", schema)),
     ])
     .with_extra("future_setting", 1);
 
@@ -194,7 +194,7 @@ async fn list_filters_use_the_documented_query_names() {
     let params = SessionListParams::new()
         .agent_id("agent_1")
         .created_at_gte("2026-12-01T00:00:00Z".parse::<jiff::Timestamp>().unwrap())
-        .statuses(vec![SessionStatuses::Idle, SessionStatuses::Running])
+        .statuses(vec![SessionStatus::Idle, SessionStatus::Running])
         .limit(5_u32);
     client.sessions().list(Some(params), None).await.unwrap();
     let request = only_request(&server).await;

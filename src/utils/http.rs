@@ -249,9 +249,7 @@ impl HttpClient {
                     .and_then(|value| value.parse().ok())
                     .and_then(|seconds| jiff::Timestamp::from_second(seconds).ok())
             }),
-            retry_after: header_str(headers, "retry-after")
-                .and_then(|value| value.parse().ok())
-                .map(Duration::from_secs),
+            retry_after: crate::error::parse_retry_after(headers),
         }
     }
 }

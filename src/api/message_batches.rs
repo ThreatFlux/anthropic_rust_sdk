@@ -1,5 +1,6 @@
 //! Message Batches API implementation
 
+use crate::api::resource::route;
 use crate::utils::http::error_for_status;
 use crate::{
     api::utils::{build_paginated_path, id_cursor, paginate, TraversalPage},
@@ -79,7 +80,7 @@ impl MessageBatchesApi {
         batch_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<MessageBatch> {
-        let path = format!("/messages/batches/{}", batch_id);
+        let path = route("/messages/batches/{}", &[batch_id])?;
         self.client
             .request(HttpMethod::Get, &path, None, options)
             .await
@@ -136,7 +137,7 @@ impl MessageBatchesApi {
         batch_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<MessageBatch> {
-        let path = format!("/messages/batches/{}/cancel", batch_id);
+        let path = route("/messages/batches/{}/cancel", &[batch_id])?;
         self.client
             .request(HttpMethod::Post, &path, None, options)
             .await
@@ -157,7 +158,7 @@ impl MessageBatchesApi {
     /// # }
     /// ```
     pub async fn delete(&self, batch_id: &str, options: Option<RequestOptions>) -> Result<()> {
-        let path = format!("/messages/batches/{}", batch_id);
+        let path = route("/messages/batches/{}", &[batch_id])?;
         let _: serde_json::Value = self
             .client
             .request(HttpMethod::Delete, &path, None, options)
@@ -173,7 +174,7 @@ impl MessageBatchesApi {
         batch_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<Vec<u8>> {
-        let path = format!("/messages/batches/{}/results", batch_id);
+        let path = route("/messages/batches/{}/results", &[batch_id])?;
         let response = self
             .client
             .request_stream(HttpMethod::Get, &path, None, options)
@@ -235,7 +236,7 @@ impl MessageBatchesApi {
             .client
             .request_stream(
                 HttpMethod::Get,
-                &format!("/messages/batches/{batch_id}/results"),
+                &route("/messages/batches/{}/results", &[batch_id])?,
                 None,
                 options,
             )

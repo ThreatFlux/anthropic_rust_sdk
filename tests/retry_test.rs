@@ -89,3 +89,25 @@ async fn x_should_retry_overrides_the_status() {
     assert!(result.is_ok());
     assert_eq!(requests, 2);
 }
+
+#[tokio::test]
+async fn retry_after_ms_wins_over_whole_seconds() {
+    let first = failure(429, "rate_limit_error")
+        .insert_header("retry-after-ms", "700")
+        .insert_header("retry-after", "3600");
+    let started = Instant::now();
+    let (result, requests, _) = call_after(first).await;
+    assert!(result.is_ok());
+    assert_eq!(requests, 2);
+    assert!(started.elapsed() >= Duration::from_millis(700));
+}
+
+#[tokio::test]
+async fn a_zero_retry_after_still_backs_off() {
+    let first = failure(429, "rate_limit_error").insert_header("retry-after", "0");
+    let started = Instant::now();
+    let (result, requests, _) = call_after(first).await;
+    assert!(result.is_ok());
+    assert_eq!(requests, 2);
+    assert!(started.elapsed() >= Duration::from_millis(100));
+}

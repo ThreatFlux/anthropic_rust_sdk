@@ -439,7 +439,7 @@ pub mod models {
 }
 
 /// Configuration for the Anthropic API client
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Config {
     /// API key for authentication
     pub api_key: String,
@@ -463,6 +463,24 @@ pub struct Config {
     pub rate_limit_rps: u32,
     /// Version of the API to use, sent as `anthropic-version`
     pub api_version: ApiVersion,
+}
+
+impl std::fmt::Debug for Config {
+    /// Leaves the keys out, so a logged configuration does not leak them.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Config")
+            .field("api_key", &"[redacted]")
+            .field("admin_key", &self.admin_key.as_ref().map(|_| "[redacted]"))
+            .field("base_url", &self.base_url.as_str())
+            .field("timeout", &self.timeout)
+            .field("max_retries", &self.max_retries)
+            .field("user_agent", &self.user_agent)
+            .field("default_model", &self.default_model)
+            .field("enable_rate_limiting", &self.enable_rate_limiting)
+            .field("rate_limit_rps", &self.rate_limit_rps)
+            .field("api_version", &self.api_version)
+            .finish()
+    }
 }
 
 impl Config {

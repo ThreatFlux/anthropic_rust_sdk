@@ -110,7 +110,7 @@ impl AnthropicError {
         let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
         let mut details = ApiErrorDetails {
             request_id: header("request-id").map(str::to_owned),
-            retry_after: header("retry-after").and_then(parse_retry_after),
+            retry_after: parse_retry_after(headers),
             should_retry: header("x-should-retry").and_then(|value| value.parse().ok()),
             ..ApiErrorDetails::default()
         };
@@ -286,8 +286,16 @@ pub(crate) fn is_retryable_status(status: u16) -> bool {
     matches!(status, 408 | 409 | 429) || (500..600).contains(&status)
 }
 
-fn parse_retry_after(value: &str) -> Option<Duration> {
-    Duration::try_from_secs_f64(value.trim().parse().ok()?).ok()
+/// The wait that the API asks for: `retry-after-ms`, or else `retry-after`.
+pub(crate) fn parse_retry_after(headers: &http::HeaderMap) -> Option<Duration> {
+    let number = |name: &str| -> Option<f64> {
+        let value = headers.get(name)?.to_str().ok()?;
+        value.trim().parse().ok()
+    };
+    let seconds = number("retry-after-ms")
+        .map(|milliseconds| milliseconds / 1000.0)
+        .or_else(|| number("retry-after"))?;
+    Duration::try_from_secs_f64(seconds).ok()
 }
 
 /// The documented error body, plus the flat form some proxies send.

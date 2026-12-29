@@ -189,7 +189,7 @@ request_struct! {
             #[serde(rename = "type")]
             kind: RateLimitKind,
             /// Value
-            value: i64,
+            value: Option<i64>,
         }
     }
 }

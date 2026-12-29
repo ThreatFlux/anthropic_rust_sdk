@@ -13,7 +13,6 @@ beta or administration endpoint.
 Changes that the compiler does not report are marked **Silent**. Read those
 first:
 
-- [`AgentCreateRequest::new` takes the model first](#agents).
 - [Requests that are not streamed may take up to 10 minutes](#timeouts-and-retries).
 - [Model checks answer differently for retired models](#models).
 - [Error messages hold other text](#errors), and
@@ -98,14 +97,14 @@ All of these are **silent**:
 - HTTP 408, 409 and every 5xx status are retried, 529 included. Before, the list
   was 429, 500, 502, 503 and 504. `is_retryable()` follows the same rule.
 - A response header can overrule the status: `x-should-retry` decides whether to
-  retry, and `retry-after` sets the wait.
-- Without `retry-after`, waits start at up to half a second and stay at or below
+  retry, and `retry-after-ms` or `retry-after` sets the wait.
+- Without them, waits start at up to half a second and stay at or below
   8 seconds. They started at about one second and went up to 60.
 - When the waits of one request would pass five minutes in total, the error is
   returned at once.
 
 `Config` has a new `api_version` field. A struct literal must set it;
-`Config::new` and the setters are unchanged.
+`Config::new` and the setters are unchanged. `Debug` no longer prints the keys.
 
 ## Messages
 
@@ -279,10 +278,6 @@ moved between its submodules.
 
 ### Agents
 
-**Silent:** `AgentCreateRequest::new` takes the model first and the name second.
-Both can be string literals, so the old order still compiles and sends the two
-values swapped.
-
 Before:
 
 ```rust
@@ -307,28 +302,26 @@ Now:
 
 ```rust
 let request = AgentCreateRequest::new(
-    AgentModel::new("claude-opus-5-5").effort(AgentEffort::High),
     "Support",
+    AgentModel::new("claude-opus-5-5").effort(AgentEffort::High),
 )
 .metadata(HashMap::from([("team".into(), "support".into())]))
 .mcp_servers(vec![McpServer::new("github", "https://mcp.example.com")])
 .skills(vec![AgentSkill::Custom { skill_id: "skill_1".into(), version: None }])
 .tools(vec![AgentTool::Custom(CustomTool::new(
+    "get_order",
     "Look up an order",
     CustomToolInputSchema::new(),
-    "get_order",
 ))]);
 let agent = client.agents().create(request, None).await?;
 let version: i64 = agent.version;
 client.agents().get_version(&agent.id, version, None).await?;
 ```
 
-- `AgentModel` is a struct, so read `agent.model.id` without parentheses. It
-  converts from `&str`, no longer from `String`.
+- `AgentModel` is a struct, so read `agent.model.id` without parentheses.
 - `AgentSkillRef` is the enum `AgentSkill`, which says whether Anthropic or your
   organization made the skill.
-- `CustomTool::new` takes the description, the input schema and the name, in
-  that order. **Silent** if you mix up the two strings.
+- `CustomTool::new` takes the name, the description and the input schema.
 - `AgentTool::AgentToolset` has `default_config` and `configs` in place of
   `extra`. `AgentTool::McpToolset` has them too, and `mcp_server_name`, in place
   of `name` and `allowed_tools`.
@@ -534,7 +527,7 @@ Now:
 
 ```rust
 let memories = client.memory_stores().memories("memstore_1");
-let request = MemoryCreateRequest::new("Prefers email", "/contact.md");
+let request = MemoryCreateRequest::new("/contact.md", "Prefers email");
 let memory = memories.create(request, None, None).await?;
 memories.get(&memory.id, None, None).await?;
 let versions = client.memory_stores().versions("memstore_1");
@@ -570,10 +563,10 @@ Now:
 
 ```rust
 let request = DeploymentCreateRequest::new(
-    AgentReference::new("agent_1"),
+    "Weekly report",
+    "agent_1",
     "env_1",
     vec![SendEvent::user_text("Write the weekly report")],
-    "Weekly report",
 )
 .schedule(DeploymentSchedule::new("0 9 * * 1", "Europe/Berlin"));
 let deployment = client.deployments().create(request, None).await?;

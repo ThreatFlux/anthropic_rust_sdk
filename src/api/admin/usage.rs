@@ -194,7 +194,7 @@ impl UsageApi {
             query.extend(
                 values
                     .into_iter()
-                    .map(|value| format!("{}[]={}", key, value)),
+                    .map(|value| format!("{}[]={}", key, encode_query_value(&value))),
             );
         }
     }
@@ -215,7 +215,7 @@ impl UsageApi {
             query.push(format!("bucket_width={}", bucket_width));
         }
         if let Some(page) = params.page {
-            query.push(format!("page={}", page));
+            query.push(format!("page={}", encode_query_value(&page)));
         }
         if let Some(limit) = params.limit {
             query.push(format!("limit={}", limit));
@@ -249,10 +249,10 @@ impl UsageApi {
             query.push(format!("bucket_width={}", bucket_width));
         }
         if let Some(invoice_id) = params.invoice_id {
-            query.push(format!("invoice_id={}", invoice_id));
+            query.push(format!("invoice_id={}", encode_query_value(&invoice_id)));
         }
         if let Some(page) = params.page {
-            query.push(format!("page={}", page));
+            query.push(format!("page={}", encode_query_value(&page)));
         }
         if let Some(limit) = params.limit {
             query.push(format!("limit={}", limit));
@@ -278,16 +278,25 @@ impl UsageApi {
             query.push(format!("limit={}", limit));
         }
         if let Some(page) = params.page {
-            query.push(format!("page={}", page));
+            query.push(format!("page={}", encode_query_value(&page)));
         }
         if let Some(organization_id) = params.organization_id {
-            query.push(format!("organization_id={}", organization_id));
+            query.push(format!(
+                "organization_id={}",
+                encode_query_value(&organization_id)
+            ));
         }
         if let Some(customer_type) = params.customer_type {
-            query.push(format!("customer_type={}", customer_type));
+            query.push(format!(
+                "customer_type={}",
+                encode_query_value(&customer_type)
+            ));
         }
         if let Some(terminal_type) = params.terminal_type {
-            query.push(format!("terminal_type={}", terminal_type));
+            query.push(format!(
+                "terminal_type={}",
+                encode_query_value(&terminal_type)
+            ));
         }
 
         query

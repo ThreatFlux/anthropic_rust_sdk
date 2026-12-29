@@ -300,14 +300,14 @@ request_struct! {
     /// Settings for a new deployment.
     pub struct DeploymentCreateRequest {
         required {
+            /// Name
+            name: String,
             /// The agent and the version of it to run
             agent: AgentReference,
             /// ID of the environment
             environment_id: String,
             /// Events sent to each session as soon as it exists
             initial_events: Vec<SendEvent>,
-            /// Name
-            name: String,
         }
         optional {
             /// Whether the agent keeps working while its tools run

@@ -2,6 +2,7 @@
 
 use crate::api::resource::page_params;
 use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::secret::SecretString;
 use crate::types::TokenPage;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -176,7 +177,7 @@ response_struct! {
             /// When the last heartbeat arrived
             latest_heartbeat_at: Timestamp,
             /// Credentials for this item. Only some polls return them
-            secret: String,
+            secret: SecretString,
             /// When work started
             started_at: Timestamp,
             /// When a stop was requested

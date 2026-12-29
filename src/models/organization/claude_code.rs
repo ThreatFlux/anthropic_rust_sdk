@@ -137,7 +137,7 @@ request_struct! {
     pub struct ClaudeCodeDefaultSettingsUpdateRequest {
         required {
             /// The settings
-            settings: HashMap<String, Value>,
+            settings: Option<HashMap<String, Value>>,
         }
     }
 }

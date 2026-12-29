@@ -2,6 +2,7 @@
 
 use crate::api::resource::page_params;
 use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::message::FieldUpdate;
 use crate::models::secret::SecretString;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -530,7 +531,7 @@ request_struct! {
 request_struct! {
     /// Changes to the settings of Claude in Slack. Fields left out keep their value.
     pub struct ClaudeTagSettingsUpdate {
-        optional {
+        clearable {
             /// Whether it is switched on
             enabled: bool,
             /// ID of the environment that Claude works in
@@ -629,16 +630,18 @@ request_struct! {
             audience: String,
             /// URL of the issuer
             issuer: String,
-            /// How long each token is valid
-            jwt_lifetime_seconds: i64,
             /// RSA private key in PEM format
             private_key: SecretString,
+            /// URL that issues new access tokens
+            token_endpoint: String,
+        }
+        clearable {
+            /// How long each token is valid
+            jwt_lifetime_seconds: i64,
             /// Scope
             scope: String,
             /// What the provider calls the identity
             subject: String,
-            /// URL that issues new access tokens
-            token_endpoint: String,
         }
     }
 }
@@ -672,8 +675,8 @@ pub enum ClaudeTagBundleCredentialAuthUpdate {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         scope: Option<String>,
         /// What the provider calls the identity
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        subject: Option<String>,
+        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+        subject: FieldUpdate<String>,
     },
     /// Changes to OAuth with a signed token.
     #[serde(rename = "oauth2_jwt_bearer")]
@@ -689,6 +692,8 @@ request_struct! {
         optional {
             /// Hosts. `*.example.com` covers subdomains and `*` everything
             hosts: Vec<String>,
+        }
+        clearable {
             /// HTTP methods. All of them when `None`
             methods: Vec<ClaudeTagBundleDomainMethod>,
             /// Regular expressions for the path. All paths when `None`

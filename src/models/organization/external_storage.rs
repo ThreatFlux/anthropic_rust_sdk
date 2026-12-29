@@ -134,7 +134,7 @@ request_struct! {
     pub struct ExternalStorageUpdateRequest {
         required {
             /// Name shown to people
-            display_name: String,
+            display_name: Option<String>,
         }
     }
 }

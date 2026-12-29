@@ -366,12 +366,12 @@ request_struct! {
     /// A tool that your own code runs.
     pub struct CustomTool {
         required {
+            /// Name
+            name: String,
             /// Description
             description: String,
             /// JSON Schema of the tool's input
             input_schema: CustomToolInputSchema,
-            /// Name
-            name: String,
         }
         optional {
             /// When a call needs confirmation
@@ -670,10 +670,10 @@ request_struct! {
     /// Settings for a new agent.
     pub struct AgentCreateRequest {
         required {
-            /// Model ID
-            model: AgentModel,
             /// Name
             name: String,
+            /// Model ID
+            model: AgentModel,
         }
         optional {
             /// Description
@@ -792,8 +792,29 @@ open_string_enum! {
     }
 }
 
+impl From<String> for AgentModel {
+    /// The model with this ID and default settings.
+    fn from(id: String) -> Self {
+        Self::new(id)
+    }
+}
+
 impl From<&str> for AgentModel {
     /// The model with this ID and default settings.
+    fn from(id: &str) -> Self {
+        Self::new(id)
+    }
+}
+
+impl From<String> for AgentReference {
+    /// The latest version of the agent with this ID.
+    fn from(id: String) -> Self {
+        Self::new(id)
+    }
+}
+
+impl From<&str> for AgentReference {
+    /// The latest version of the agent with this ID.
     fn from(id: &str) -> Self {
         Self::new(id)
     }

@@ -225,7 +225,7 @@ impl RetryClient {
 
     /// Delay before the next attempt, or `None` when waiting is not worthwhile.
     ///
-    /// Follows `retry-after` when the API sent one. A wait that would take the
+    /// Follows `retry-after` when the API sent one that is not zero. A wait that would take the
     /// total past [`MAX_TOTAL_RETRY_DELAY`] returns the error to the caller,
     /// who can read [`AnthropicError::retry_after`] from it.
     fn calculate_delay(
@@ -233,7 +233,7 @@ impl RetryClient {
         error: &AnthropicError,
         backoff: &mut ExponentialBackoff,
     ) -> Option<Duration> {
-        let Some(retry_after) = error.retry_after() else {
+        let Some(retry_after) = error.retry_after().filter(|wait| !wait.is_zero()) else {
             return backoff.next_backoff().map(with_jitter);
         };
         backoff.elapsed_time = backoff.elapsed_time.saturating_add(retry_after);
@@ -289,8 +289,8 @@ impl Default for RetryPolicy {
     fn default() -> Self {
         Self {
             max_retries: 3,
-            initial_delay: Duration::from_millis(1000),
-            max_delay: Duration::from_secs(60),
+            initial_delay: Duration::from_millis(500),
+            max_delay: Duration::from_secs(8),
             backoff_multiplier: 2.0,
             max_elapsed_time: Some(Duration::from_secs(300)),
             jitter: true,

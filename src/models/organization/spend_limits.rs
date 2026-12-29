@@ -408,6 +408,8 @@ request_struct! {
             page: String,
             /// Only limits of these kinds
             scope_type: Vec<SpendLimitScopeKind>,
+            /// Only the limits of this workspace
+            workspace_id: String,
         }
     }
 }
@@ -417,7 +419,7 @@ request_struct! {
     pub struct SpendLimitSetRequest {
         required {
             /// The limit in cents, as a decimal string
-            amount: String,
+            amount: Option<String>,
             /// What the limit covers
             scope: SpendLimitScopeParams,
         }

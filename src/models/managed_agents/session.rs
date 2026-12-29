@@ -832,20 +832,6 @@ request_struct! {
     }
 }
 
-open_string_enum! {
-    /// Status to filter sessions by.
-    pub enum SessionStatuses {
-        /// Retrying after an error
-        Rescheduling = "rescheduling",
-        /// Working
-        Running = "running",
-        /// Waiting for input
-        Idle = "idle",
-        /// Ended
-        Terminated = "terminated",
-    }
-}
-
 request_struct! {
     /// A new token for a repository in a session.
     pub struct SessionResourceUpdateRequest {
@@ -949,7 +935,7 @@ request_struct! {
             /// Token from the previous page's `next_page`
             page: String,
             /// Only sessions with one of these statuses
-            statuses: Vec<SessionStatuses>,
+            statuses: Vec<SessionStatus>,
         }
     }
 }
@@ -996,13 +982,17 @@ pub type SessionResourceListResponse = TokenPage<SessionResource>;
 /// A page of session threads.
 pub type SessionThreadListResponse = TokenPage<SessionThread>;
 
+impl From<String> for SessionAgentRef {
+    /// The latest version of the agent with this ID.
+    fn from(id: String) -> Self {
+        Self::Agent { id, version: None }
+    }
+}
+
 impl From<&str> for SessionAgentRef {
     /// The latest version of the agent with this ID.
     fn from(id: &str) -> Self {
-        Self::Agent {
-            id: id.to_owned(),
-            version: None,
-        }
+        Self::from(id.to_owned())
     }
 }
 
