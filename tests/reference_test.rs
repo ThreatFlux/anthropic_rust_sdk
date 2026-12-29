@@ -12,7 +12,7 @@ mod compliance;
 mod harness;
 #[path = "reference_test/managed_agents.rs"]
 mod managed_agents;
-#[path = "reference_test/organization.rs"]
+#[path = "reference_test/organization/mod.rs"]
 mod organization;
 #[path = "reference_test/research.rs"]
 mod research;

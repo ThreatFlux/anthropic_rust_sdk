@@ -1,14 +1,18 @@
 //! Sessions, their resources and their threads.
 
-use super::agent::{
+mod resource;
+mod thread;
+
+pub use resource::*;
+pub use thread::*;
+
+use crate::api::resource::page_params;
+use crate::models::common::{ContentBlock, SortOrder};
+use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::managed_agents::agent::{
     AgentModel, AgentSkill, AgentTool, ExecutionIdentity, McpServer, MultiagentAdvisor,
     MultiagentInlineAgents,
 };
-use crate::api::resource::page_params;
-use crate::models::common::ContentBlock;
-use crate::models::common::SortOrder;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
-use crate::models::secret::SecretString;
 use crate::types::TokenPage;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -45,36 +49,6 @@ pub enum OutcomeRubric {
     /// A kind this SDK does not know, kept as received
     #[serde(untagged)]
     Unknown(Value),
-}
-
-response_struct! {
-    /// An agent as a session thread runs it.
-    pub struct SessionThreadAgent {
-        required {
-            /// ID
-            id: String,
-            /// Identity that runs act as
-            execution_identity: ExecutionIdentity,
-            /// MCP servers that the agent can use
-            mcp_servers: Vec<McpServer>,
-            /// Model ID
-            model: AgentModel,
-            /// Name
-            name: String,
-            /// Skills that the agent can use
-            skills: Vec<AgentSkill>,
-            /// Tools that the agent can use
-            tools: Vec<AgentTool>,
-            /// Version number
-            version: i64,
-        }
-        optional {
-            /// Description
-            description: String,
-            /// System prompt
-            system: String,
-        }
-    }
 }
 
 /// An agent that a session's coordinator may start.
@@ -251,131 +225,6 @@ response_struct! {
     }
 }
 
-/// What to check out of a repository.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum RepositoryCheckout {
-    /// A branch
-    #[serde(rename = "branch")]
-    Branch {
-        /// Name
-        name: String,
-    },
-    /// A single commit
-    #[serde(rename = "commit")]
-    Commit {
-        /// Commit to check out, as a full SHA
-        sha: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
-}
-
-response_struct! {
-    /// A GitHub repository in a session's container.
-    pub struct GithubRepositoryResource {
-        required {
-            /// ID
-            id: String,
-            /// When it was created
-            created_at: Timestamp,
-            /// Where it appears in the container
-            mount_path: String,
-            /// When it was last changed
-            updated_at: Timestamp,
-            /// URL
-            url: String,
-        }
-        optional {
-            /// Branch or commit to check out. The default branch when unset
-            checkout: RepositoryCheckout,
-        }
-    }
-}
-
-response_struct! {
-    /// A file in a session's container.
-    pub struct FileResource {
-        required {
-            /// ID
-            id: String,
-            /// When it was created
-            created_at: Timestamp,
-            /// ID of the file
-            file_id: String,
-            /// Where it appears in the container
-            mount_path: String,
-            /// When it was last changed
-            updated_at: Timestamp,
-        }
-    }
-}
-
-open_string_enum! {
-    /// What a session may do with a memory store.
-    pub enum MemoryStoreAccess {
-        /// Reading and writing
-        ReadWrite = "read_write",
-        /// Reading only
-        ReadOnly = "read_only",
-    }
-}
-
-request_struct! {
-    /// A memory store in a session's container.
-    pub struct MemoryStoreResource {
-        required {
-            /// ID of the memory store
-            memory_store_id: String,
-        }
-        optional {
-            /// Whether the agent may write to the store
-            access: MemoryStoreAccess,
-            /// Description
-            description: String,
-            /// How the agent should use the store in this session
-            instructions: String,
-            /// Where it appears in the container
-            mount_path: String,
-            /// Name
-            name: String,
-        }
-    }
-}
-
-/// A file, repository or memory store in a session's container.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum SessionResource {
-    /// A GitHub repository
-    #[serde(rename = "github_repository")]
-    GithubRepository(GithubRepositoryResource),
-    /// A file
-    #[serde(rename = "file")]
-    File(FileResource),
-    /// A memory store
-    #[serde(rename = "memory_store")]
-    MemoryStore(MemoryStoreResource),
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
-}
-
-response_struct! {
-    /// Confirms that a session resource was deleted.
-    pub struct DeletedSessionResource {
-        required {
-            /// ID
-            id: String,
-            /// ID of the session resource
-            session_resource_id: String,
-        }
-    }
-}
-
 /// Whether an agent keeps working while its tools run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
@@ -516,136 +365,6 @@ response_struct! {
     }
 }
 
-response_struct! {
-    /// An agent that was defined while a session ran.
-    pub struct InlineAgent {
-        required {
-            /// Identity that runs act as
-            execution_identity: ExecutionIdentity,
-            /// MCP servers that the agent can use
-            mcp_servers: Vec<McpServer>,
-            /// Model ID
-            model: AgentModel,
-            /// Name
-            name: String,
-            /// Skills that the agent can use
-            skills: Vec<AgentSkill>,
-            /// Tools that the agent can use
-            tools: Vec<AgentTool>,
-        }
-        optional {
-            /// Description
-            description: String,
-            /// System prompt
-            system: String,
-        }
-    }
-}
-
-/// Which agent a thread runs.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ThreadAgent {
-    /// A saved agent
-    #[serde(rename = "agent")]
-    Agent(SessionThreadAgent),
-    /// A model to consult, which runs no tools
-    #[serde(rename = "advisor")]
-    Advisor {
-        /// Model ID
-        model: String,
-    },
-    /// An agent that was defined while a session ran.
-    #[serde(rename = "inline")]
-    Inline(InlineAgent),
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
-}
-
-response_struct! {
-    /// How long a thread has existed and run.
-    pub struct SessionThreadStats {
-        optional {
-            /// Seconds spent running
-            active_seconds: f64,
-            /// Seconds since creation, up to the end if it has ended
-            duration_seconds: f64,
-            /// Seconds before the thread began to run
-            startup_seconds: f64,
-        }
-    }
-}
-
-open_string_enum! {
-    /// Status of a session thread.
-    pub enum SessionThreadStatus {
-        /// Working
-        Running = "running",
-        /// Waiting for input
-        Idle = "idle",
-        /// Retrying after an error
-        Rescheduling = "rescheduling",
-        /// Ended
-        Terminated = "terminated",
-    }
-}
-
-response_struct! {
-    /// What a session thread has used.
-    pub struct SessionThreadUsage {
-        optional {
-            /// Seconds spent running
-            active_seconds: f64,
-            /// Tokens written to the prompt cache, by lifetime
-            cache_creation: SessionCacheCreationUsage,
-            /// Tokens read from the prompt cache
-            cache_read_input_tokens: i64,
-            /// Uncached input tokens
-            input_tokens: i64,
-            /// Cost so far at list price
-            list_cost: MonetaryAmount,
-            /// Output tokens
-            output_tokens: i64,
-            /// Tool calls run by the server
-            server_tool_use: SessionServerToolUsage,
-        }
-    }
-}
-
-response_struct! {
-    /// One line of work in a session, with its own context.
-    pub struct SessionThread {
-        required {
-            /// ID
-            id: String,
-            /// The agent and the version of it to run
-            agent: ThreadAgent,
-            /// When it was created
-            created_at: Timestamp,
-            /// ID of the session
-            session_id: String,
-            /// Current status
-            status: SessionThreadStatus,
-            /// When it was last changed
-            updated_at: Timestamp,
-        }
-        optional {
-            /// When it was archived, or `None`
-            archived_at: Timestamp,
-            /// ID of the thread that started this one. `None` for the primary thread
-            parent_thread_id: String,
-            /// How long it has existed and run
-            stats: SessionThreadStats,
-            /// Tokens used
-            usage: SessionThreadUsage,
-            /// ID of the workflow run, when one is involved
-            workflow_run_id: String,
-        }
-    }
-}
-
 /// An event to send to a session.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
@@ -778,49 +497,6 @@ pub enum SessionAgentRef {
 }
 
 request_struct! {
-    /// A GitHub repository to clone into a session's container.
-    pub struct GithubRepositoryResourceParams {
-        required {
-            /// URL
-            url: String,
-        }
-        optional {
-            /// GitHub token for cloning. Needed for private repositories
-            authorization_token: SecretString,
-            /// Branch or commit to check out. The default branch when unset
-            checkout: RepositoryCheckout,
-            /// Where it appears in the container
-            mount_path: String,
-        }
-    }
-}
-
-/// A file, repository or memory store to put into a session's container.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum SessionResourceParams {
-    /// A GitHub repository
-    #[serde(rename = "github_repository")]
-    GithubRepository(GithubRepositoryResourceParams),
-    /// A file
-    #[serde(rename = "file")]
-    File {
-        /// ID of the file
-        file_id: String,
-        /// Where it appears in the container
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        mount_path: Option<String>,
-    },
-    /// A memory store
-    #[serde(rename = "memory_store")]
-    MemoryStore(MemoryStoreResource),
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
-}
-
-request_struct! {
     /// Settings to replace in a running session's agent.
     pub struct SessionAgentUpdate {
         optional {
@@ -828,28 +504,6 @@ request_struct! {
             mcp_servers: Vec<McpServer>,
             /// Tools that the agent can use
             tools: Vec<AgentTool>,
-        }
-    }
-}
-
-request_struct! {
-    /// A new token for a repository in a session.
-    pub struct SessionResourceUpdateRequest {
-        required {
-            /// GitHub token for cloning. Needed for private repositories
-            authorization_token: SecretString,
-        }
-    }
-}
-
-request_struct! {
-    /// Filters and paging for a list of session resources.
-    pub struct SessionResourceListParams {
-        optional {
-            /// Page size
-            limit: u32,
-            /// Token from the previous page's `next_page`
-            page: String,
         }
     }
 }
@@ -940,32 +594,6 @@ request_struct! {
     }
 }
 
-request_struct! {
-    /// Paging for a list of a session thread's events.
-    pub struct SessionThreadEventListParams {
-        optional {
-            /// Page size
-            limit: u32,
-            /// Token from the previous page's `next_page`
-            page: String,
-        }
-    }
-}
-
-request_struct! {
-    /// Filters and paging for a list of session threads.
-    pub struct SessionThreadListParams {
-        optional {
-            /// Page size
-            limit: u32,
-            /// Token from the previous page's `next_page`
-            page: String,
-            /// Only sessions with one of these statuses
-            statuses: Vec<SessionThreadStatus>,
-        }
-    }
-}
-
 impl Session {
     /// Whether the session waits for input or has ended.
     pub fn is_resting(&self) -> bool {
@@ -975,12 +603,6 @@ impl Session {
 
 /// A page of sessions.
 pub type SessionListResponse = TokenPage<Session>;
-
-/// A page of session resources.
-pub type SessionResourceListResponse = TokenPage<SessionResource>;
-
-/// A page of session threads.
-pub type SessionThreadListResponse = TokenPage<SessionThread>;
 
 impl From<String> for SessionAgentRef {
     /// The latest version of the agent with this ID.
@@ -996,4 +618,4 @@ impl From<&str> for SessionAgentRef {
     }
 }
 
-page_params!(SessionListParams, SessionResourceListParams, SessionThreadEventListParams, SessionThreadListParams; optional SessionListParams, SessionResourceListParams, SessionThreadEventListParams, SessionThreadListParams);
+page_params!(SessionListParams; optional SessionListParams);

@@ -51,6 +51,24 @@ async fn session_user_messages_use_their_own_block_union_and_preserve_raw_extens
     server.verify().await;
 }
 
+/// A session whose execution identity is an AWS role.
+fn session_reply() -> serde_json::Value {
+    json!({
+        "id": "session_1", "type": "session", "status": "idle", "title": null,
+        "environment_id": "env_1", "metadata": {}, "resources": [], "vault_ids": [],
+        "async_tools": {"type": "disabled"}, "budget": null, "outcome_evaluations": [],
+        "agent": {
+            "id": "agent_1", "type": "agent", "version": 1, "name": "Agent",
+            "description": null,
+            "execution_identity": {"type": "aws_role", "role_arn": "arn:aws:iam::123456789012:role/agent"},
+            "mcp_servers": [], "model": {"id": "claude-opus-5-5"}, "multiagent": null,
+            "skills": [], "system": null, "tools": []
+        },
+        "stats": {}, "usage": {}, "archived_at": null,
+        "created_at": "2026-10-03T00:00:00Z", "updated_at": "2026-10-03T00:00:00Z"
+    })
+}
+
 #[tokio::test]
 async fn initial_session_events_validate_known_user_messages_without_rewriting_extensions() {
     let server = MockServer::start().await;
@@ -76,19 +94,7 @@ async fn initial_session_events_validate_known_user_messages_without_rewriting_e
     Mock::given(method("POST"))
         .and(path("/v1/sessions"))
         .and(body_partial_json(json!({"initial_events":events})))
-        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-            "id": "session_1", "type": "session", "status": "idle", "title": null,
-            "environment_id": "env_1", "metadata": {}, "resources": [], "vault_ids": [],
-            "async_tools": {"type": "disabled"}, "budget": null, "outcome_evaluations": [],
-            "agent": {
-                "id": "agent_1", "type": "agent", "version": 1, "name": "Agent",
-                "description": null, "execution_identity": {"type": "service_account"},
-                "mcp_servers": [], "model": {"id": "claude-opus-5-5"}, "multiagent": null,
-                "skills": [], "system": null, "tools": []
-            },
-            "stats": {}, "usage": {}, "archived_at": null,
-            "created_at": "2026-10-03T00:00:00Z", "updated_at": "2026-10-03T00:00:00Z"
-        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(session_reply()))
         .expect(1)
         .mount(&server)
         .await;

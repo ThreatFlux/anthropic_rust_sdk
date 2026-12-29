@@ -145,12 +145,9 @@ mod batches_api_tests {
         assert!(response.is_ok());
     }
 
-    #[tokio::test]
-    async fn test_cancel_batch() {
-        let mock_server = MockServer::start().await;
-
-        // Documented reply: the batch is still winding down after the call.
-        let canceling = json!({
+    /// Documented reply to a cancel: the batch is still winding down.
+    fn canceling_batch() -> serde_json::Value {
+        json!({
             "id": "batch_test123",
             "type": "message_batch",
             "archived_at": null,
@@ -163,7 +160,13 @@ mod batches_api_tests {
                 "canceled": 0, "errored": 0, "expired": 0, "processing": 2, "succeeded": 0
             },
             "results_url": null
-        });
+        })
+    }
+
+    #[tokio::test]
+    async fn test_cancel_batch() {
+        let mock_server = MockServer::start().await;
+        let canceling = canceling_batch();
         let mut ended = canceling.clone();
         ended["processing_status"] = json!("ended");
         ended["ended_at"] = json!("2024-08-20T18:40:00Z");
