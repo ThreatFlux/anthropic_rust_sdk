@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.3](https://github.com/ThreatFlux/anthropic_rust_sdk/compare/v0.6.2...v0.6.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* **deps:** update crates to the latest stable versions ([a94cc25](https://github.com/ThreatFlux/anthropic_rust_sdk/commit/a94cc25d8b63b3f26551b1b6fd8a13341e4e30f9))
+* **deps:** update to Rust 1.101.0 and the latest stable crates ([4a2eb27](https://github.com/ThreatFlux/anthropic_rust_sdk/commit/4a2eb27b812d095be26d9c1f5f5d4e9c9428c186))
+
 ## [0.6.2](https://github.com/ThreatFlux/anthropic_rust_sdk/compare/v0.6.1...v0.6.2) (2026-12-26)
 
 
