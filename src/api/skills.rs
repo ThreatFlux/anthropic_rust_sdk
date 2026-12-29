@@ -1,5 +1,6 @@
 //! Skills API implementation
 
+use crate::utils::http::error_for_status;
 use crate::{
     api::utils::{build_path_with_query, encode_query_value, paginate, TraversalPage},
     client::{beta_headers, Client},
@@ -295,14 +296,11 @@ impl SkillsApi {
                 Self::with_skills_beta(options),
             )
             .await?;
-        let status = response.status();
-
-        if !status.is_success() {
-            let error_text = response.text().await.unwrap_or_default();
-            return Err(AnthropicError::api_error(status.as_u16(), error_text, None));
-        }
-
-        let body = response.text().await.unwrap_or_default();
+        let body = error_for_status(response)
+            .await?
+            .text()
+            .await
+            .unwrap_or_default();
         if body.trim().is_empty() {
             return Ok(SkillDeleteResponse {
                 id: skill_id.to_string(),
@@ -442,14 +440,11 @@ impl SkillsApi {
                 Self::with_skills_beta(options),
             )
             .await?;
-        let status = response.status();
-
-        if !status.is_success() {
-            let error_text = response.text().await.unwrap_or_default();
-            return Err(AnthropicError::api_error(status.as_u16(), error_text, None));
-        }
-
-        let body = response.text().await.unwrap_or_default();
+        let body = error_for_status(response)
+            .await?
+            .text()
+            .await
+            .unwrap_or_default();
         if body.trim().is_empty() {
             return Ok(SkillVersionDeleteResponse {
                 id: version_id.to_string(),

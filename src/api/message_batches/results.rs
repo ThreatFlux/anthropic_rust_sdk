@@ -1,5 +1,6 @@
 //! Bounded, incremental JSONL decoding for Message Batch results.
 
+use crate::utils::http::error_for_status;
 use crate::{
     error::{AnthropicError, Result},
     models::batch::MessageBatchResultEntry,
@@ -57,17 +58,11 @@ impl Stream for BatchResultsStream {
 }
 
 impl BatchResultsStream {
-    pub(super) fn from_response(
+    pub(super) async fn from_response(
         response: reqwest::Response,
         limits: BatchResultsStreamOptions,
     ) -> Result<Self> {
-        if !response.status().is_success() {
-            return Err(AnthropicError::api_error(
-                response.status().as_u16(),
-                "Batch results request failed".to_string(),
-                None,
-            ));
-        }
+        let response = error_for_status(response).await?;
         let state = JsonlState::new(Box::pin(response.bytes_stream()), limits);
         Ok(Self {
             inner: Box::pin(futures::stream::try_unfold(state, JsonlState::next_entry)),

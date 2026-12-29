@@ -1,5 +1,6 @@
 //! Message Batches API implementation
 
+use crate::utils::http::error_for_status;
 use crate::{
     api::utils::{build_paginated_path, id_cursor, paginate, TraversalPage},
     client::Client,
@@ -176,18 +177,7 @@ impl MessageBatchesApi {
             .client
             .request_stream(HttpMethod::Get, &path, None, options)
             .await?;
-        let status = response.status();
-
-        if !status.is_success() {
-            let error_text = response.text().await.unwrap_or_default();
-            return Err(crate::error::AnthropicError::api_error(
-                status.as_u16(),
-                error_text,
-                None,
-            ));
-        }
-
-        let bytes = response.bytes().await?;
+        let bytes = error_for_status(response).await?.bytes().await?;
         Ok(bytes.to_vec())
     }
 
@@ -249,7 +239,7 @@ impl MessageBatchesApi {
                 options,
             )
             .await?;
-        BatchResultsStream::from_response(response, limits)
+        BatchResultsStream::from_response(response, limits).await
     }
 
     /// Lazily traverse batch pages with finite limits.

@@ -139,3 +139,28 @@ fn response_constructor_uses_a_serializable_current_instant() {
     let decoded: MessageResponse = serde_json::from_value(wire).unwrap();
     assert_eq!(decoded.created_at, response.created_at);
 }
+
+#[test]
+fn documented_rate_limit_headers_are_read() {
+    use threatflux_anthropic_sdk::utils::RateLimits;
+    let mut headers = HeaderMap::new();
+    for (name, value) in [
+        ("anthropic-ratelimit-requests-limit", "50"),
+        ("anthropic-ratelimit-requests-remaining", "49"),
+        ("anthropic-ratelimit-requests-reset", "2026-12-29T12:00:00Z"),
+        ("anthropic-ratelimit-input-tokens-remaining", "2000000"),
+        ("anthropic-priority-output-tokens-limit", "10000"),
+    ] {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+    let info = HttpClient::parse_rate_limit_headers(&headers);
+    assert_eq!((info.limit, info.remaining), (Some(50), Some(49)));
+    let reset = "2026-12-29T12:00:00Z".parse().unwrap();
+    assert_eq!(info.reset, Some(reset));
+
+    let limits = RateLimits::from_headers(&headers);
+    assert_eq!(limits.requests.reset, Some(reset));
+    assert_eq!(limits.input_tokens.remaining, Some(2_000_000));
+    assert_eq!(limits.priority_output_tokens.limit, Some(10_000));
+    assert_eq!(limits.tokens.limit, None);
+}

@@ -299,6 +299,7 @@ mod messages_api_tests {
             status,
             message,
             error_type,
+            ..
         }) = response
         {
             assert_eq!(status, 400);

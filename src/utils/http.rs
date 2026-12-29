@@ -2,12 +2,15 @@
 
 use crate::{
     config::Config,
-    error::{AnthropicError, Result},
-    types::{ApiErrorResponse, HttpMethod},
+    error::{is_retryable_status, AnthropicError, Result},
+    types::HttpMethod,
 };
 use reqwest::{header::HeaderMap, multipart::Form, Client, ClientBuilder};
 use serde::de::DeserializeOwned;
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
+};
 use url::Url;
 
 /// Longest wait for a TCP and TLS connection when the configured timeout is longer.
@@ -20,8 +23,7 @@ pub struct HttpClient {
     /// Used for streamed bodies. Reqwest's total timeout runs until the body
     /// ends, so this client bounds the wait between reads instead.
     stream_client: Client,
-    #[allow(dead_code)]
-    config: Arc<Config>,
+    rate_limits: Arc<Mutex<Option<RateLimits>>>,
 }
 
 impl HttpClient {
@@ -42,8 +44,29 @@ impl HttpClient {
         Self {
             client,
             stream_client,
-            config,
+            rate_limits: Arc::default(),
         }
+    }
+
+    /// Rate limits reported by the latest response that carried any.
+    pub fn rate_limits(&self) -> Option<RateLimits> {
+        self.lock_rate_limits().clone()
+    }
+
+    fn lock_rate_limits(&self) -> MutexGuard<'_, Option<RateLimits>> {
+        self.rate_limits
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Send a request and record the rate limits its response reports.
+    async fn send(&self, request: reqwest::RequestBuilder) -> Result<reqwest::Response> {
+        let response = request.send().await.map_err(AnthropicError::Http)?;
+        let limits = RateLimits::from_headers(response.headers());
+        if limits != RateLimits::default() {
+            *self.lock_rate_limits() = Some(limits);
+        }
+        Ok(response)
     }
 
     fn build_client(
@@ -109,7 +132,7 @@ impl HttpClient {
             request_builder
         };
 
-        let response = request_builder.send().await.map_err(AnthropicError::Http)?;
+        let response = self.send(request_builder).await?;
         self.handle_response(response).await
     }
 
@@ -151,7 +174,7 @@ impl HttpClient {
             request_builder
         };
 
-        request_builder.send().await.map_err(AnthropicError::Http)
+        self.send(request_builder).await
     }
 
     /// Make a multipart form request (for file uploads)
@@ -180,7 +203,7 @@ impl HttpClient {
             Self::build_request_builder(&self.client, method, url, headers, Some(timeout));
         let request_builder = request_builder.multipart(form);
 
-        let response = request_builder.send().await.map_err(AnthropicError::Http)?;
+        let response = self.send(request_builder).await?;
         self.handle_response(response).await
     }
 
@@ -189,39 +212,7 @@ impl HttpClient {
     where
         T: DeserializeOwned,
     {
-        let status = response.status();
-
-        if status.is_success() {
-            let json = response.json().await?;
-            Ok(json)
-        } else {
-            let status_code = status.as_u16();
-
-            // Try to parse error response
-            match response.text().await {
-                Ok(error_text) => {
-                    // Try to parse as API error response
-                    if let Ok(api_error) = serde_json::from_str::<ApiErrorResponse>(&error_text) {
-                        Err(AnthropicError::api_error(
-                            status_code,
-                            api_error.message,
-                            Some(api_error.error_type),
-                        ))
-                    } else {
-                        // Fallback to raw error text
-                        Err(AnthropicError::api_error(status_code, error_text, None))
-                    }
-                }
-                Err(_) => {
-                    // Can't read response body
-                    Err(AnthropicError::api_error(
-                        status_code,
-                        format!("HTTP {}", status_code),
-                        None,
-                    ))
-                }
-            }
-        }
+        Ok(error_for_status(response).await?.json().await?)
     }
 
     /// Check if a status code indicates a client error (4xx)
@@ -236,38 +227,104 @@ impl HttpClient {
 
     /// Check if a request should be retried based on status code
     pub fn should_retry(status_code: u16) -> bool {
-        matches!(status_code, 429 | 500 | 502 | 503 | 504)
+        is_retryable_status(status_code)
     }
 
-    /// Get rate limit headers from response
+    /// Read the request rate limit from response headers.
+    ///
+    /// Reads `anthropic-ratelimit-requests-*`, and the generic `x-ratelimit-*`
+    /// that some gateways send instead. [`RateLimits::from_headers`] also
+    /// covers the token limits.
     pub fn parse_rate_limit_headers(headers: &HeaderMap) -> RateLimitInfo {
-        let remaining = headers
-            .get("x-ratelimit-remaining")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.parse().ok());
-
-        let limit = headers
-            .get("x-ratelimit-limit")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.parse().ok());
-
-        let reset = headers
-            .get("x-ratelimit-reset")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.parse::<i64>().ok())
-            .and_then(|timestamp| jiff::Timestamp::from_second(timestamp).ok());
-
-        let retry_after = headers
-            .get("retry-after")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.parse::<u64>().ok())
-            .map(Duration::from_secs);
+        let requests = RateLimitWindow::from_headers(headers, "anthropic-ratelimit-requests");
+        let generic = |name: &str| header_str(headers, &format!("x-ratelimit-{name}"));
+        let count = |name: &str| generic(name).and_then(|value| value.parse().ok());
+        let narrow = |value: Option<u64>| value.and_then(|value| u32::try_from(value).ok());
 
         RateLimitInfo {
-            remaining,
-            limit,
-            reset,
-            retry_after,
+            remaining: narrow(requests.remaining).or_else(|| count("remaining")),
+            limit: narrow(requests.limit).or_else(|| count("limit")),
+            reset: requests.reset.or_else(|| {
+                generic("reset")
+                    .and_then(|value| value.parse().ok())
+                    .and_then(|seconds| jiff::Timestamp::from_second(seconds).ok())
+            }),
+            retry_after: header_str(headers, "retry-after")
+                .and_then(|value| value.parse().ok())
+                .map(Duration::from_secs),
+        }
+    }
+}
+
+fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers.get(name).and_then(|value| value.to_str().ok())
+}
+
+/// Return a successful response as is, or the API error it carries.
+pub(crate) async fn error_for_status(response: reqwest::Response) -> Result<reqwest::Response> {
+    if response.status().is_success() {
+        return Ok(response);
+    }
+    let status = response.status().as_u16();
+    let headers = response.headers().clone();
+    let body = response.text().await.unwrap_or_default();
+    Err(AnthropicError::from_response_parts(status, &headers, &body))
+}
+
+/// One rate limit: how much is allowed, how much is left and when it refills.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct RateLimitWindow {
+    /// Most allowed in the window
+    pub limit: Option<u64>,
+    /// Left in the window; token counts are rounded to the nearest thousand
+    pub remaining: Option<u64>,
+    /// When the limit is fully replenished
+    pub reset: Option<jiff::Timestamp>,
+}
+
+impl RateLimitWindow {
+    fn from_headers(headers: &HeaderMap, prefix: &str) -> Self {
+        let read = |name: &str| header_str(headers, &format!("{prefix}-{name}"));
+        Self {
+            limit: read("limit").and_then(|value| value.parse().ok()),
+            remaining: read("remaining").and_then(|value| value.parse().ok()),
+            reset: read("reset").and_then(|value| value.parse().ok()),
+        }
+    }
+}
+
+/// Every rate limit that the API reports on a response.
+///
+/// A window's fields are `None` when the response leaves its headers out.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct RateLimits {
+    /// Requests per minute
+    pub requests: RateLimitWindow,
+    /// Whichever token limit is the most restrictive right now
+    pub tokens: RateLimitWindow,
+    /// Input tokens per minute
+    pub input_tokens: RateLimitWindow,
+    /// Output tokens per minute
+    pub output_tokens: RateLimitWindow,
+    /// Priority Tier input tokens
+    pub priority_input_tokens: RateLimitWindow,
+    /// Priority Tier output tokens
+    pub priority_output_tokens: RateLimitWindow,
+}
+
+impl RateLimits {
+    /// Read the `anthropic-ratelimit-*` and `anthropic-priority-*` headers.
+    pub fn from_headers(headers: &HeaderMap) -> Self {
+        let window = |prefix| RateLimitWindow::from_headers(headers, prefix);
+        Self {
+            requests: window("anthropic-ratelimit-requests"),
+            tokens: window("anthropic-ratelimit-tokens"),
+            input_tokens: window("anthropic-ratelimit-input-tokens"),
+            output_tokens: window("anthropic-ratelimit-output-tokens"),
+            priority_input_tokens: window("anthropic-priority-input-tokens"),
+            priority_output_tokens: window("anthropic-priority-output-tokens"),
         }
     }
 }

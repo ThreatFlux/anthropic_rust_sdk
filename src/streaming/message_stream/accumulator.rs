@@ -39,9 +39,17 @@ impl MessageAccumulator {
         }
         match event {
             StreamEvent::Ping | StreamEvent::Unknown { .. } => Ok(()),
-            StreamEvent::Error { .. } => Err(AnthropicError::stream(
-                "API returned an error event during message streaming",
-            )),
+            StreamEvent::Error { error } => {
+                let detail = |name: &str| {
+                    let value = error.get("error").and_then(|error| error.get(name));
+                    value.and_then(|value| value.as_str()).unwrap_or("unknown")
+                };
+                Err(AnthropicError::stream(format!(
+                    "API returned an error event during message streaming: {} ({})",
+                    detail("message"),
+                    detail("type")
+                )))
+            }
             StreamEvent::MessageStart { message } => self.start(message),
             StreamEvent::ContentBlockStart {
                 index,

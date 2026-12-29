@@ -1,5 +1,6 @@
 //! Files API implementation
 
+use crate::utils::http::error_for_status;
 use crate::{
     api::utils::{build_path_with_query, paginate, TraversalPage},
     client::Client,
@@ -243,14 +244,7 @@ impl FilesApi {
             .request_stream(HttpMethod::Get, &path, None, options)
             .await?;
 
-        if !response.status().is_success() {
-            return Err(crate::error::AnthropicError::api_error(
-                response.status().as_u16(),
-                "File download failed".to_string(),
-                None,
-            ));
-        }
-        let bytes = response.bytes().await?;
+        let bytes = error_for_status(response).await?.bytes().await?;
         Ok(bytes.to_vec())
     }
 

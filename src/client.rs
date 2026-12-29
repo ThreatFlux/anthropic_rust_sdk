@@ -73,7 +73,10 @@ use crate::{
     config::Config,
     error::{AnthropicError, Result},
     types::{HttpMethod, RequestOptions},
-    utils::{http::HttpClient, retry::RetryClient},
+    utils::{
+        http::{HttpClient, RateLimits},
+        retry::RetryClient,
+    },
 };
 use reqwest::header::{HeaderMap, HeaderValue};
 use serde::de::DeserializeOwned;
@@ -123,6 +126,13 @@ impl Client {
     /// Get the configuration
     pub fn config(&self) -> &Config {
         &self.config
+    }
+
+    /// Rate limits from the latest response that reported them.
+    ///
+    /// Clones of a client share this value.
+    pub fn rate_limits(&self) -> Option<RateLimits> {
+        self.http_client.rate_limits()
     }
 
     /// Access the Messages API
