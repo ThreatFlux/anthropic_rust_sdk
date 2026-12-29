@@ -573,42 +573,30 @@ impl MessageBuilder {
     }
 }
 
-/// Validate documented restrictions for exact known model IDs.
+/// Validate documented restrictions for known model IDs, dated snapshots
+/// included.
 ///
 /// Unknown IDs pass through unchanged. Low-level HTTP calls remain available for
 /// callers deliberately bypassing local validation as service capabilities evolve.
 pub fn validate_model_options(
     request: &MessageRequest,
 ) -> Result<(), crate::error::AnthropicError> {
-    use crate::config::models::{
-        supports_sampling_parameters, FABLE_5_1, FABLE_5_2, HAIKU_5_5, MYTHOS_5_1, MYTHOS_5_2,
-        OPUS_5_5, OPUS_5_6, SONNET_5_5, SONNET_5_6,
-    };
+    use crate::config::models::{support, undated, Feature, Support, HAIKU_5_5};
     use crate::error::AnthropicError;
     // Current guides say to omit sampling parameters on these models: any
     // non-default value is a 400. Validated builds require omission instead
     // of second-guessing per-parameter defaults; unvalidated low-level calls
     // still send explicitly supplied values.
-    if !supports_sampling_parameters(&request.model)
+    let rejects = |feature| support(&request.model, feature) == Support::Unsupported;
+    if rejects(Feature::SamplingParameters)
         && (request.temperature.is_some() || request.top_p.is_some() || request.top_k.is_some())
     {
         return Err(AnthropicError::invalid_input(
             "This model rejects non-default sampling parameters; omit temperature, top_p and top_k",
         ));
     }
-    let model = request.model.as_str();
-    let rejects_forced_tools = matches!(
-        model,
-        OPUS_5_6
-            | SONNET_5_6
-            | OPUS_5_5
-            | SONNET_5_5
-            | FABLE_5_2
-            | MYTHOS_5_2
-            | FABLE_5_1
-            | MYTHOS_5_1
-    );
-    if !rejects_forced_tools && model != HAIKU_5_5 {
+    let rejects_forced_tools = rejects(Feature::ForcedToolChoice);
+    if !rejects_forced_tools && undated(&request.model) != HAIKU_5_5 {
         return Ok(());
     }
     validate_current_model_prompt(request, rejects_forced_tools)?;
@@ -646,9 +634,10 @@ fn validate_current_model_thinking(
     request: &MessageRequest,
 ) -> Result<(), crate::error::AnthropicError> {
     use crate::{
-        config::models::{HAIKU_5_5, SONNET_5_5},
+        config::models::{undated, HAIKU_5_5, SONNET_5_5},
         error::AnthropicError,
     };
+    let model = undated(&request.model);
     let high_effort = request
         .output_config
         .as_ref()
@@ -657,8 +646,8 @@ fn validate_current_model_thinking(
     if let Some(thinking) = &request.thinking {
         let mode = thinking.thinking_type.as_str();
         let allowed = mode == "adaptive"
-            || (request.model == SONNET_5_5 && mode == "between_tools")
-            || (request.model == HAIKU_5_5 && mode == "disabled");
+            || (model == SONNET_5_5 && mode == "between_tools")
+            || (model == HAIKU_5_5 && mode == "disabled");
         if !allowed {
             return Err(AnthropicError::invalid_input(
                 "This model requires adaptive thinking (Sonnet 5.5 also accepts between_tools; Haiku 5.5 also accepts disabled)",

@@ -941,6 +941,9 @@ impl MessageRequest {
     }
 
     /// Set a request parameter that this SDK does not model.
+    ///
+    /// Sending fails if the parameter has a field of its own, because the extra
+    /// would silently replace it.
     pub fn with_extra(mut self, name: impl Into<String>, value: serde_json::Value) -> Self {
         self.extra.insert(name.into(), value);
         self

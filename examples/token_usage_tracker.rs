@@ -40,6 +40,9 @@ struct TokenUsageTracker {
     pricing: HashMap<String, ModelPricing>,
 }
 
+/// Models that the comparison calls. Each needs a price below.
+const COMPARED_MODELS: [&str; 2] = [models::HAIKU_5_5, models::SONNET_5_6];
+
 impl TokenUsageTracker {
     fn new() -> Self {
         let mut pricing = HashMap::new();
@@ -99,7 +102,13 @@ impl TokenUsageTracker {
         }
     }
 
+    /// Record one call. Panics for a model without a price, which would
+    /// otherwise count as free in the totals.
     fn track_usage(&mut self, model: &str, input_tokens: u32, output_tokens: u32) {
+        assert!(
+            self.pricing.contains_key(model),
+            "add a price for {model} to the table"
+        );
         self.total_input_tokens += input_tokens as u64;
         self.total_output_tokens += output_tokens as u64;
         self.api_calls += 1;
@@ -285,7 +294,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     println!("\n📝 Test 4: Compare Token Usage Across Models");
     let test_prompt = "Explain quantum computing in one sentence.";
 
-    for model in &[models::HAIKU_5_5, models::SONNET_5_5] {
+    for model in COMPARED_MODELS {
         println!("\nTesting {}", model);
 
         // Count tokens
@@ -299,7 +308,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
                 // Actually run the request
                 let request = MessageBuilder::new()
-                    .model(*model)
+                    .model(model)
                     .max_tokens(100)
                     .user(test_prompt)
                     .build();
@@ -430,5 +439,21 @@ impl SessionTracker {
 
     pub fn print_session_summary(&self) {
         self.tracker.print_summary();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_model_the_example_calls_has_a_price() {
+        let mut tracker = TokenUsageTracker::new();
+        let others = [models::HAIKU_5_5, models::OPUS_5_6];
+        for (index, model) in COMPARED_MODELS.into_iter().chain(others).enumerate() {
+            let before = tracker.calculate_total_cost();
+            tracker.track_usage(model, 1_000, 1_000);
+            assert!(tracker.calculate_total_cost() > before, "{index}: {model}");
+        }
     }
 }

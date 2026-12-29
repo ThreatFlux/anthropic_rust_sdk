@@ -438,3 +438,47 @@ fn newest_models_reject_forced_tools_and_disabled_thinking_locally() {
         );
     }
 }
+
+/// The same answer for an ID and its dated snapshot.
+#[test]
+fn dated_snapshots_follow_the_rules_of_their_model() {
+    use threatflux_anthropic_sdk::builders::message_builder::validate_model_options;
+    use threatflux_anthropic_sdk::models::{
+        common::{Tool, ToolChoice},
+        message::{MessageRequest, ThinkingConfig},
+    };
+    let base = |model: &str| MessageRequest::new().model(model).add_user_message("Hi");
+    let sampled = |model: &str| validate_model_options(&base(model).temperature(0.5)).is_ok();
+    let forced = |model: &str| {
+        let tool = Tool::new(
+            "get_weather",
+            "Weather",
+            serde_json::json!({"type": "object"}),
+        );
+        let mut request = base(model);
+        request.tools = Some(vec![tool]);
+        request.tool_choice = Some(ToolChoice::Any);
+        validate_model_options(&request).is_ok()
+    };
+    let without_thinking = |model: &str| {
+        let mut request = base(model);
+        request.thinking = Some(ThinkingConfig::disabled());
+        validate_model_options(&request).is_ok()
+    };
+    for (model, expected) in [
+        (models::OPUS_5_6, [false, false, false]),
+        (models::SONNET_5_5, [false, false, false]),
+        (models::HAIKU_5_5, [false, true, true]),
+        (models::HAIKU_4_5, [true, true, true]),
+        ("claude-future-9", [true, true, true]),
+    ] {
+        for id in [model.to_owned(), format!("{model}-20261221")] {
+            let id = id.as_str();
+            assert_eq!(
+                [sampled(id), forced(id), without_thinking(id)],
+                expected,
+                "{id}"
+            );
+        }
+    }
+}

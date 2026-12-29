@@ -423,7 +423,7 @@ pub mod models {
     }
 
     /// Drop a trailing `-YYYYMMDD` snapshot date.
-    fn undated(model: &str) -> &str {
+    pub(crate) fn undated(model: &str) -> &str {
         match model.rsplit_once('-') {
             Some((name, date)) if date.len() == 8 && date.bytes().all(|b| b.is_ascii_digit()) => {
                 name

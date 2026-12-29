@@ -157,7 +157,8 @@ impl HttpClient {
     ///
     /// The configured timeout bounds the wait for the response head and for
     /// each read of the body, and starts again whenever data arrives. A
-    /// `deadline` additionally ends the request, body included, after that long.
+    /// `deadline` replaces it: the request, body included, may take that long
+    /// however the time is spread.
     pub async fn request_stream_with_deadline(
         &self,
         method: HttpMethod,
@@ -166,8 +167,13 @@ impl HttpClient {
         headers: HeaderMap,
         deadline: Option<Duration>,
     ) -> Result<reqwest::Response> {
-        let request_builder =
-            Self::build_request_builder(&self.stream_client, method, url, headers, deadline);
+        // `stream_client` limits every read. The timeout of `client` covers the
+        // whole request instead, and the deadline overrides it.
+        let client = match deadline {
+            Some(_) => &self.client,
+            None => &self.stream_client,
+        };
+        let request_builder = Self::build_request_builder(client, method, url, headers, deadline);
         let request_builder = if let Some(body) = body {
             request_builder.json(&body)
         } else {

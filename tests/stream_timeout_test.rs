@@ -23,6 +23,10 @@ fn frame(event: &Value) -> Vec<u8> {
 /// Serve one message stream that sends a frame every [`STEP`], then either ends
 /// it or goes quiet while holding the connection open.
 async fn slow_server(text_frames: usize, finish: bool) -> String {
+    serve(text_frames, finish, STEP).await
+}
+
+async fn serve(text_frames: usize, finish: bool, step: Duration) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let uri = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move {
@@ -53,7 +57,7 @@ async fn slow_server(text_frames: usize, finish: bool) -> String {
             if socket.write_all(&frame(event)).await.is_err() {
                 return;
             }
-            sleep(STEP).await;
+            sleep(step).await;
         }
         if !finish {
             sleep(Duration::from_secs(30)).await;
@@ -120,4 +124,20 @@ async fn a_request_timeout_is_a_deadline_for_the_whole_stream() {
         failed |= event.is_err();
     }
     assert!(failed);
+}
+
+/// The gaps between frames are longer than the configured second.
+#[tokio::test]
+async fn a_longer_request_timeout_replaces_the_configured_one() {
+    let uri = serve(0, true, Duration::from_millis(1300)).await;
+    let options = RequestOptions::new().with_timeout(Duration::from_secs(20));
+    let message = client(&uri)
+        .messages()
+        .create_stream(request(), Some(options))
+        .await
+        .unwrap()
+        .collect_message()
+        .await
+        .unwrap();
+    assert_eq!(message.usage.output_tokens, 2);
 }

@@ -13,7 +13,9 @@ use crate::{
     streaming::message_stream::MessageStream,
     types::{HttpMethod, RequestOptions},
 };
-use serde_json::Value;
+use serde::de::DeserializeOwned;
+use serde_json::{json, Value};
+use std::collections::HashMap;
 
 /// Validate known request content while preserving explicitly supplied future blocks.
 fn validate_content(messages: &[Message]) -> Result<()> {
@@ -53,10 +55,36 @@ fn validate_version_content(messages: &[Message]) -> Result<()> {
     Ok(())
 }
 
+/// Refuse extra parameters that have a field of their own.
+///
+/// They would overwrite the field in the request body after it was checked.
+/// `extra_of` gives the extras of a request, which tell a name that has a field
+/// from one that has none.
+fn reject_modeled_extras<T: DeserializeOwned>(
+    extra: &HashMap<String, Value>,
+    extra_of: fn(&T) -> &HashMap<String, Value>,
+) -> Result<()> {
+    for name in extra.keys() {
+        let mut probe = json!({"model": "", "max_tokens": 0, "messages": []});
+        probe[name] = Value::Null;
+        // `user_profile_id` is a field that goes out as a header.
+        let unknown = name != "user_profile_id"
+            && serde_json::from_value::<T>(probe)
+                .is_ok_and(|request| extra_of(&request).contains_key(name));
+        if !unknown {
+            return Err(AnthropicError::invalid_input(format!(
+                "`{name}` has a field on the request; set that instead of an extra parameter"
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Bring a message request into the form the selected API version accepts.
 ///
 /// Shared by Messages and Message Batches.
 pub(crate) fn resolve_request(request: &mut MessageRequest, version: &ApiVersion) -> Result<()> {
+    reject_modeled_extras(&request.extra, |request: &MessageRequest| &request.extra)?;
     validate_content(&request.messages)?;
     request.resolve_output_format()?;
     if *version != ApiVersion::V2026_10_21 {
@@ -110,6 +138,7 @@ impl MessagesApi {
         mut request: TokenCountRequest,
         options: Option<RequestOptions>,
     ) -> Result<(Value, Option<RequestOptions>)> {
+        reject_modeled_extras(&request.extra, |request: &TokenCountRequest| &request.extra)?;
         validate_content(&request.messages)?;
         if self.client.api_version(options.as_ref()) == ApiVersion::V2026_10_21 {
             validate_version_content(&request.messages)?;

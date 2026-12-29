@@ -2,7 +2,10 @@
 
 use serde_json::{json, Value};
 use threatflux_anthropic_sdk::{
-    models::{common::ContentBlock, message::OutputFormat, MessageBatchCreateRequest},
+    models::{
+        batch::BatchRequestItem, common::ContentBlock, message::OutputFormat,
+        MessageBatchCreateRequest,
+    },
     streaming::message_stream::MessageStream,
     ApiVersion, BillTo, BillingPolicy, ClearAt, Client, CompactionConfig, Config, Message,
     MessageRequest, OutputConfig, OutputEffort, RequestOptions, Resumption, ResumptionState,
@@ -295,4 +298,59 @@ async fn a_block_cut_off_at_a_limit_is_kept_apart_from_the_content() {
 fn schema_enforcement_failed_is_a_known_stop_reason() {
     let reason: StopReason = serde_json::from_value(json!("schema_enforcement_failed")).unwrap();
     assert_eq!(reason, StopReason::SchemaEnforcementFailed);
+}
+
+/// An extra that shares a field's name would replace the checked value.
+#[tokio::test]
+async fn extras_cannot_replace_a_field() {
+    let server = MockServer::start().await;
+    let client = client(&server, ApiVersion::default());
+    for name in [
+        "stream",
+        "temperature",
+        "model",
+        "thinking",
+        "user_profile_id",
+    ] {
+        let request = request().with_extra(name, json!(false));
+        let batch = MessageBatchCreateRequest::new()
+            .add_request_item(BatchRequestItem::new("one", request.clone()));
+        let errors = [
+            client.messages().create(request.clone(), None).await.err(),
+            client.messages().create_stream(request, None).await.err(),
+            client.message_batches().create(batch, None).await.err(),
+        ];
+        for error in errors {
+            let text = error.expect(name).to_string();
+            assert!(text.contains(&format!("`{name}` has a field")), "{text}");
+        }
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_new_parameter_reaches_messages_and_batches() {
+    let server = MockServer::start().await;
+    Mock::given(any())
+        .respond_with(ResponseTemplate::new(400))
+        .mount(&server)
+        .await;
+    let client = client(&server, ApiVersion::default());
+    let request = request().with_extra("future_parameter", json!({"level": 2}));
+    let batch = MessageBatchCreateRequest::new()
+        .add_request_item(BatchRequestItem::new("one", request.clone()));
+    let _ = client.messages().create(request, None).await;
+    let _ = client.message_batches().create(batch, None).await;
+    let bodies: Vec<serde_json::Value> = server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .map(|request| request.body_json().unwrap())
+        .collect();
+    assert_eq!(bodies[0]["future_parameter"], json!({"level": 2}));
+    assert_eq!(
+        bodies[1]["requests"][0]["params"]["future_parameter"],
+        json!({"level": 2})
+    );
 }
