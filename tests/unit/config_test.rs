@@ -180,8 +180,9 @@ mod config_tests {
         let config = Config::new("secret-api-key").unwrap();
         let debug_str = format!("{:?}", config);
 
-        // Debug should contain the API key (no redaction in this implementation)
-        assert!(debug_str.contains("secret-api-key"));
+        // A logged configuration must not leak the key
+        assert!(!debug_str.contains("secret-api-key"));
+        assert!(debug_str.contains("redacted"));
     }
 
     #[test]
