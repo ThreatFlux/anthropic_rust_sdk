@@ -113,7 +113,6 @@ pub use models::{
     ContentBlockDelta,
     Credential,
     CredentialCreateRequest,
-    CredentialKind,
     CredentialListResponse,
     Deployment,
     DeploymentCreateRequest,

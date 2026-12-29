@@ -1,29 +1,143 @@
-//! Managed Agents — Memory Stores & Memories API implementation (beta: managed-agents-2026-04-01)
+//! Memory stores, memories and their history.
 
 use crate::{
-    api::managed_agents::with_managed_agents_beta,
-    api::utils::build_token_page_path,
-    client::Client,
+    api::resource::{route, with_query, Resource},
+    client::{beta_headers, Client},
     error::Result,
-    models::managed_agents::memory::{
-        Memory, MemoryCreateRequest, MemoryListResponse, MemoryRedactRequest, MemoryStore,
-        MemoryStoreCreateRequest, MemoryStoreListResponse, MemoryStoreUpdateRequest,
-        MemoryUpdateRequest, MemoryVersion, MemoryVersionListResponse,
+    models::managed_agents::{
+        DeletedMemory, DeletedMemoryStore, Memory, MemoryCreateParams, MemoryCreateRequest,
+        MemoryDeleteParams, MemoryGetParams, MemoryListItem, MemoryListParams, MemoryStore,
+        MemoryStoreCreateRequest, MemoryStoreListParams, MemoryStoreUpdateRequest,
+        MemoryUpdateParams, MemoryUpdateRequest, MemoryVersion, MemoryVersionGetParams,
+        MemoryVersionListParams,
     },
-    types::{HttpMethod, Pagination, RequestOptions},
+    types::{HttpMethod, PageStream, PaginationLimits, RequestOptions, TokenPage},
 };
 
-/// API client for the Managed Agents — Memory Stores endpoints
-/// (`/v1/memory_stores`).
+/// API client for memories (`/v1/memory_stores/{memory_store_id}/memories`).
+#[derive(Clone)]
+pub struct MemoriesApi {
+    resource: Resource,
+    memory_store_id: String,
+}
+
+impl MemoriesApi {
+    /// Create a client for the memory store with the given ID.
+    pub fn new(client: Client, memory_store_id: impl Into<String>) -> Self {
+        Self {
+            resource: Resource::workspace(client, &[beta_headers::AGENT_MEMORY]),
+            memory_store_id: memory_store_id.into(),
+        }
+    }
+
+    /// Create a memory.
+    pub async fn create(
+        &self,
+        request: MemoryCreateRequest,
+        params: Option<MemoryCreateParams>,
+        options: Option<RequestOptions>,
+    ) -> Result<Memory> {
+        let path = route("/memory_stores/{}/memories", &[&self.memory_store_id])?;
+        let path = with_query(&path, params.as_ref())?;
+        self.resource
+            .send(HttpMethod::Post, &path, &request, options)
+            .await
+    }
+
+    /// Get a memory.
+    pub async fn get(
+        &self,
+        memory_id: &str,
+        params: Option<MemoryGetParams>,
+        options: Option<RequestOptions>,
+    ) -> Result<Memory> {
+        let path = route(
+            "/memory_stores/{}/memories/{}",
+            &[&self.memory_store_id, memory_id],
+        )?;
+        let path = with_query(&path, params.as_ref())?;
+        self.resource.request(HttpMethod::Get, &path, options).await
+    }
+
+    /// Update a memory. Fields left out of the request keep their value.
+    pub async fn update(
+        &self,
+        memory_id: &str,
+        request: MemoryUpdateRequest,
+        params: Option<MemoryUpdateParams>,
+        options: Option<RequestOptions>,
+    ) -> Result<Memory> {
+        let path = route(
+            "/memory_stores/{}/memories/{}",
+            &[&self.memory_store_id, memory_id],
+        )?;
+        let path = with_query(&path, params.as_ref())?;
+        self.resource
+            .send(HttpMethod::Post, &path, &request, options)
+            .await
+    }
+
+    /// List memories, one page at a time.
+    pub async fn list(
+        &self,
+        params: Option<MemoryListParams>,
+        options: Option<RequestOptions>,
+    ) -> Result<TokenPage<MemoryListItem>> {
+        let path = route("/memory_stores/{}/memories", &[&self.memory_store_id])?;
+        self.resource.list(&path, params.as_ref(), options).await
+    }
+
+    /// Walk every page of memories, within the given limits.
+    pub fn pages(
+        &self,
+        params: MemoryListParams,
+        limits: PaginationLimits,
+        options: Option<RequestOptions>,
+    ) -> Result<PageStream<MemoryListItem>> {
+        let path = route("/memory_stores/{}/memories", &[&self.memory_store_id])?;
+        self.resource.pages(path, params, limits, options)
+    }
+
+    /// Delete a memory.
+    pub async fn delete(
+        &self,
+        memory_id: &str,
+        params: Option<MemoryDeleteParams>,
+        options: Option<RequestOptions>,
+    ) -> Result<DeletedMemory> {
+        let path = route(
+            "/memory_stores/{}/memories/{}",
+            &[&self.memory_store_id, memory_id],
+        )?;
+        let path = with_query(&path, params.as_ref())?;
+        self.resource
+            .request(HttpMethod::Delete, &path, options)
+            .await
+    }
+}
+
+/// API client for memory stores (`/v1/memory_stores`).
 #[derive(Clone)]
 pub struct MemoryStoresApi {
-    client: Client,
+    resource: Resource,
 }
 
 impl MemoryStoresApi {
-    /// Create a new Memory Stores API client.
+    /// Create a client.
     pub fn new(client: Client) -> Self {
-        Self { client }
+        Self {
+            resource: Resource::workspace(client, &[beta_headers::AGENT_MEMORY]),
+        }
+    }
+
+    /// A store's memories.
+    pub fn memories(&self, memory_store_id: impl Into<String>) -> MemoriesApi {
+        MemoriesApi::new(self.resource.client().clone(), memory_store_id)
+    }
+
+    /// The history of a store's memories.
+    pub fn versions(&self, memory_store_id: impl Into<String>) -> MemoryVersionsApi {
+        MemoryVersionsApi::new(self.resource.client().clone(), memory_store_id)
     }
 
     /// Create a memory store.
@@ -32,250 +146,151 @@ impl MemoryStoresApi {
         request: MemoryStoreCreateRequest,
         options: Option<RequestOptions>,
     ) -> Result<MemoryStore> {
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                "/memory_stores",
-                Some(body),
-                with_managed_agents_beta(options),
-            )
+        self.resource
+            .send(HttpMethod::Post, "/memory_stores", &request, options)
             .await
     }
 
-    /// List memory stores (cursor-style pagination).
-    pub async fn list(
-        &self,
-        pagination: Option<Pagination>,
-        options: Option<RequestOptions>,
-    ) -> Result<MemoryStoreListResponse> {
-        let path = build_token_page_path("/memory_stores", pagination.as_ref())?;
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await
-    }
-
-    /// Retrieve a memory store by id.
+    /// Get a memory store.
     pub async fn get(
         &self,
-        store_id: &str,
+        memory_store_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<MemoryStore> {
-        let path = format!("/memory_stores/{}", store_id);
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await
+        let path = route("/memory_stores/{}", &[memory_store_id])?;
+        self.resource.request(HttpMethod::Get, &path, options).await
     }
 
-    /// Update a memory store.
+    /// Update a memory store. Fields left out of the request keep their value.
     pub async fn update(
         &self,
-        store_id: &str,
+        memory_store_id: &str,
         request: MemoryStoreUpdateRequest,
         options: Option<RequestOptions>,
     ) -> Result<MemoryStore> {
-        let path = format!("/memory_stores/{}", store_id);
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                &path,
-                Some(body),
-                with_managed_agents_beta(options),
-            )
+        let path = route("/memory_stores/{}", &[memory_store_id])?;
+        self.resource
+            .send(HttpMethod::Post, &path, &request, options)
             .await
+    }
+
+    /// List memory stores, one page at a time.
+    pub async fn list(
+        &self,
+        params: Option<MemoryStoreListParams>,
+        options: Option<RequestOptions>,
+    ) -> Result<TokenPage<MemoryStore>> {
+        self.resource
+            .list("/memory_stores", params.as_ref(), options)
+            .await
+    }
+
+    /// Walk every page of memory stores, within the given limits.
+    pub fn pages(
+        &self,
+        params: MemoryStoreListParams,
+        limits: PaginationLimits,
+        options: Option<RequestOptions>,
+    ) -> Result<PageStream<MemoryStore>> {
+        self.resource
+            .pages("/memory_stores".to_owned(), params, limits, options)
     }
 
     /// Delete a memory store.
-    pub async fn delete(&self, store_id: &str, options: Option<RequestOptions>) -> Result<()> {
-        let path = format!("/memory_stores/{}", store_id);
-        let _: serde_json::Value = self
-            .client
-            .request(
-                HttpMethod::Delete,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await?;
-        Ok(())
+    pub async fn delete(
+        &self,
+        memory_store_id: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<DeletedMemoryStore> {
+        let path = route("/memory_stores/{}", &[memory_store_id])?;
+        self.resource
+            .request(HttpMethod::Delete, &path, options)
+            .await
     }
 
-    /// Access the memories sub-resource for a store.
-    pub fn memories(&self, store_id: &str) -> MemoriesApi {
-        MemoriesApi::new(self.client.clone(), store_id.to_string())
+    /// Archive a memory store.
+    pub async fn archive(
+        &self,
+        memory_store_id: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<MemoryStore> {
+        let path = route("/memory_stores/{}/archive", &[memory_store_id])?;
+        self.resource
+            .request(HttpMethod::Post, &path, options)
+            .await
     }
 }
 
-/// API client for the Managed Agents — Memories endpoints
-/// (`/v1/memory_stores/{store_id}/memories`).
+/// API client for memory versions (`/v1/memory_stores/{memory_store_id}/memory_versions`).
 #[derive(Clone)]
-pub struct MemoriesApi {
-    client: Client,
-    store_id: String,
+pub struct MemoryVersionsApi {
+    resource: Resource,
+    memory_store_id: String,
 }
 
-impl MemoriesApi {
-    /// Create a new Memories API client scoped to a memory store.
-    pub fn new(client: Client, store_id: String) -> Self {
-        Self { client, store_id }
+impl MemoryVersionsApi {
+    /// Create a client for the memory store with the given ID.
+    pub fn new(client: Client, memory_store_id: impl Into<String>) -> Self {
+        Self {
+            resource: Resource::workspace(client, &[beta_headers::AGENT_MEMORY]),
+            memory_store_id: memory_store_id.into(),
+        }
     }
 
-    /// Create a memory entry.
-    pub async fn create(
+    /// Get a memory version.
+    pub async fn get(
         &self,
-        request: MemoryCreateRequest,
-        options: Option<RequestOptions>,
-    ) -> Result<Memory> {
-        let path = format!("/memory_stores/{}/memories", self.store_id);
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                &path,
-                Some(body),
-                with_managed_agents_beta(options),
-            )
-            .await
-    }
-
-    /// List memory entries (cursor-style pagination).
-    pub async fn list(
-        &self,
-        pagination: Option<Pagination>,
-        options: Option<RequestOptions>,
-    ) -> Result<MemoryListResponse> {
-        let base = format!("/memory_stores/{}/memories", self.store_id);
-        let path = build_token_page_path(&base, pagination.as_ref())?;
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await
-    }
-
-    /// Retrieve a memory entry by id.
-    pub async fn get(&self, memory_id: &str, options: Option<RequestOptions>) -> Result<Memory> {
-        let path = format!("/memory_stores/{}/memories/{}", self.store_id, memory_id);
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await
-    }
-
-    /// Update a memory entry.
-    pub async fn update(
-        &self,
-        memory_id: &str,
-        request: MemoryUpdateRequest,
-        options: Option<RequestOptions>,
-    ) -> Result<Memory> {
-        let path = format!("/memory_stores/{}/memories/{}", self.store_id, memory_id);
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                &path,
-                Some(body),
-                with_managed_agents_beta(options),
-            )
-            .await
-    }
-
-    /// Delete a memory entry.
-    pub async fn delete(&self, memory_id: &str, options: Option<RequestOptions>) -> Result<()> {
-        let path = format!("/memory_stores/{}/memories/{}", self.store_id, memory_id);
-        let _: serde_json::Value = self
-            .client
-            .request(
-                HttpMethod::Delete,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await?;
-        Ok(())
-    }
-
-    /// Redact a memory entry.
-    pub async fn redact(
-        &self,
-        memory_id: &str,
-        request: MemoryRedactRequest,
-        options: Option<RequestOptions>,
-    ) -> Result<Memory> {
-        let path = format!(
-            "/memory_stores/{}/memories/{}/redact",
-            self.store_id, memory_id
-        );
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                &path,
-                Some(body),
-                with_managed_agents_beta(options),
-            )
-            .await
-    }
-
-    /// List versions of a memory entry (cursor-style pagination).
-    pub async fn list_versions(
-        &self,
-        memory_id: &str,
-        pagination: Option<Pagination>,
-        options: Option<RequestOptions>,
-    ) -> Result<MemoryVersionListResponse> {
-        let base = format!(
-            "/memory_stores/{}/memories/{}/versions",
-            self.store_id, memory_id
-        );
-        let path = build_token_page_path(&base, pagination.as_ref())?;
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await
-    }
-
-    /// Retrieve a specific version of a memory entry.
-    pub async fn get_version(
-        &self,
-        memory_id: &str,
-        version_id: &str,
+        memory_version_id: &str,
+        params: Option<MemoryVersionGetParams>,
         options: Option<RequestOptions>,
     ) -> Result<MemoryVersion> {
-        let path = format!(
-            "/memory_stores/{}/memories/{}/versions/{}",
-            self.store_id, memory_id, version_id
-        );
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
+        let path = route(
+            "/memory_stores/{}/memory_versions/{}",
+            &[&self.memory_store_id, memory_version_id],
+        )?;
+        let path = with_query(&path, params.as_ref())?;
+        self.resource.request(HttpMethod::Get, &path, options).await
+    }
+
+    /// List memory versions, one page at a time.
+    pub async fn list(
+        &self,
+        params: Option<MemoryVersionListParams>,
+        options: Option<RequestOptions>,
+    ) -> Result<TokenPage<MemoryVersion>> {
+        let path = route(
+            "/memory_stores/{}/memory_versions",
+            &[&self.memory_store_id],
+        )?;
+        self.resource.list(&path, params.as_ref(), options).await
+    }
+
+    /// Walk every page of memory versions, within the given limits.
+    pub fn pages(
+        &self,
+        params: MemoryVersionListParams,
+        limits: PaginationLimits,
+        options: Option<RequestOptions>,
+    ) -> Result<PageStream<MemoryVersion>> {
+        let path = route(
+            "/memory_stores/{}/memory_versions",
+            &[&self.memory_store_id],
+        )?;
+        self.resource.pages(path, params, limits, options)
+    }
+
+    /// Remove the content of a version for good. The record of the change stays.
+    pub async fn redact(
+        &self,
+        memory_version_id: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<MemoryVersion> {
+        let path = route(
+            "/memory_stores/{}/memory_versions/{}/redact",
+            &[&self.memory_store_id, memory_version_id],
+        )?;
+        self.resource
+            .request(HttpMethod::Post, &path, options)
             .await
     }
 }

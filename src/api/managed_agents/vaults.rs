@@ -1,27 +1,158 @@
-//! Managed Agents — Vaults & Credentials API implementation (beta: managed-agents-2026-04-01)
+//! Vaults and the credentials in them.
 
 use crate::{
-    api::managed_agents::with_managed_agents_beta,
-    api::utils::build_token_page_path,
-    client::Client,
+    api::resource::{route, Resource},
+    client::{beta_headers, Client},
     error::Result,
-    models::managed_agents::vault::{
-        Credential, CredentialCreateRequest, CredentialListResponse, CredentialUpdateRequest,
-        Vault, VaultCreateRequest, VaultListResponse, VaultUpdateRequest,
+    models::managed_agents::{
+        Credential, CredentialCreateRequest, CredentialListParams, CredentialUpdateRequest,
+        CredentialValidation, DeletedCredential, DeletedVault, Vault, VaultCreateRequest,
+        VaultListParams, VaultUpdateRequest,
     },
-    types::{HttpMethod, Pagination, RequestOptions},
+    types::{HttpMethod, PageStream, PaginationLimits, RequestOptions, TokenPage},
 };
 
-/// API client for the Managed Agents — Vaults endpoints (`/v1/vaults`).
+/// API client for credentials (`/v1/vaults/{vault_id}/credentials`).
+#[derive(Clone)]
+pub struct CredentialsApi {
+    resource: Resource,
+    vault_id: String,
+}
+
+impl CredentialsApi {
+    /// Create a client for the vault with the given ID.
+    pub fn new(client: Client, vault_id: impl Into<String>) -> Self {
+        Self {
+            resource: Resource::workspace(client, &[beta_headers::MANAGED_AGENTS]),
+            vault_id: vault_id.into(),
+        }
+    }
+
+    /// Create a credential.
+    pub async fn create(
+        &self,
+        request: CredentialCreateRequest,
+        options: Option<RequestOptions>,
+    ) -> Result<Credential> {
+        let path = route("/vaults/{}/credentials", &[&self.vault_id])?;
+        self.resource
+            .send(HttpMethod::Post, &path, &request, options)
+            .await
+    }
+
+    /// Get a credential.
+    pub async fn get(
+        &self,
+        credential_id: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<Credential> {
+        let path = route(
+            "/vaults/{}/credentials/{}",
+            &[&self.vault_id, credential_id],
+        )?;
+        self.resource.request(HttpMethod::Get, &path, options).await
+    }
+
+    /// Update a credential. Fields left out of the request keep their value.
+    pub async fn update(
+        &self,
+        credential_id: &str,
+        request: CredentialUpdateRequest,
+        options: Option<RequestOptions>,
+    ) -> Result<Credential> {
+        let path = route(
+            "/vaults/{}/credentials/{}",
+            &[&self.vault_id, credential_id],
+        )?;
+        self.resource
+            .send(HttpMethod::Post, &path, &request, options)
+            .await
+    }
+
+    /// List credentials, one page at a time.
+    pub async fn list(
+        &self,
+        params: Option<CredentialListParams>,
+        options: Option<RequestOptions>,
+    ) -> Result<TokenPage<Credential>> {
+        let path = route("/vaults/{}/credentials", &[&self.vault_id])?;
+        self.resource.list(&path, params.as_ref(), options).await
+    }
+
+    /// Walk every page of credentials, within the given limits.
+    pub fn pages(
+        &self,
+        params: CredentialListParams,
+        limits: PaginationLimits,
+        options: Option<RequestOptions>,
+    ) -> Result<PageStream<Credential>> {
+        let path = route("/vaults/{}/credentials", &[&self.vault_id])?;
+        self.resource.pages(path, params, limits, options)
+    }
+
+    /// Delete a credential.
+    pub async fn delete(
+        &self,
+        credential_id: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<DeletedCredential> {
+        let path = route(
+            "/vaults/{}/credentials/{}",
+            &[&self.vault_id, credential_id],
+        )?;
+        self.resource
+            .request(HttpMethod::Delete, &path, options)
+            .await
+    }
+
+    /// Archive a credential.
+    pub async fn archive(
+        &self,
+        credential_id: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<Credential> {
+        let path = route(
+            "/vaults/{}/credentials/{}/archive",
+            &[&self.vault_id, credential_id],
+        )?;
+        self.resource
+            .request(HttpMethod::Post, &path, options)
+            .await
+    }
+
+    /// Check a credential against its MCP server.
+    pub async fn mcp_oauth_validate(
+        &self,
+        credential_id: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<CredentialValidation> {
+        let path = route(
+            "/vaults/{}/credentials/{}/mcp_oauth_validate",
+            &[&self.vault_id, credential_id],
+        )?;
+        self.resource
+            .request(HttpMethod::Post, &path, options)
+            .await
+    }
+}
+
+/// API client for vaults (`/v1/vaults`).
 #[derive(Clone)]
 pub struct VaultsApi {
-    client: Client,
+    resource: Resource,
 }
 
 impl VaultsApi {
-    /// Create a new Vaults API client.
+    /// Create a client.
     pub fn new(client: Client) -> Self {
-        Self { client }
+        Self {
+            resource: Resource::workspace(client, &[beta_headers::MANAGED_AGENTS]),
+        }
+    }
+
+    /// A vault's credentials.
+    pub fn credentials(&self, vault_id: impl Into<String>) -> CredentialsApi {
+        CredentialsApi::new(self.resource.client().clone(), vault_id)
     }
 
     /// Create a vault.
@@ -30,185 +161,69 @@ impl VaultsApi {
         request: VaultCreateRequest,
         options: Option<RequestOptions>,
     ) -> Result<Vault> {
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                "/vaults",
-                Some(body),
-                with_managed_agents_beta(options),
-            )
+        self.resource
+            .send(HttpMethod::Post, "/vaults", &request, options)
             .await
     }
 
-    /// List vaults (cursor-style pagination).
-    pub async fn list(
-        &self,
-        pagination: Option<Pagination>,
-        options: Option<RequestOptions>,
-    ) -> Result<VaultListResponse> {
-        let path = build_token_page_path("/vaults", pagination.as_ref())?;
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await
-    }
-
-    /// Retrieve a vault by id.
+    /// Get a vault.
     pub async fn get(&self, vault_id: &str, options: Option<RequestOptions>) -> Result<Vault> {
-        let path = format!("/vaults/{}", vault_id);
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await
+        let path = route("/vaults/{}", &[vault_id])?;
+        self.resource.request(HttpMethod::Get, &path, options).await
     }
 
-    /// Update a vault.
+    /// Update a vault. Fields left out of the request keep their value.
     pub async fn update(
         &self,
         vault_id: &str,
         request: VaultUpdateRequest,
         options: Option<RequestOptions>,
     ) -> Result<Vault> {
-        let path = format!("/vaults/{}", vault_id);
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                &path,
-                Some(body),
-                with_managed_agents_beta(options),
-            )
+        let path = route("/vaults/{}", &[vault_id])?;
+        self.resource
+            .send(HttpMethod::Post, &path, &request, options)
             .await
+    }
+
+    /// List vaults, one page at a time.
+    pub async fn list(
+        &self,
+        params: Option<VaultListParams>,
+        options: Option<RequestOptions>,
+    ) -> Result<TokenPage<Vault>> {
+        self.resource
+            .list("/vaults", params.as_ref(), options)
+            .await
+    }
+
+    /// Walk every page of vaults, within the given limits.
+    pub fn pages(
+        &self,
+        params: VaultListParams,
+        limits: PaginationLimits,
+        options: Option<RequestOptions>,
+    ) -> Result<PageStream<Vault>> {
+        self.resource
+            .pages("/vaults".to_owned(), params, limits, options)
     }
 
     /// Delete a vault.
-    pub async fn delete(&self, vault_id: &str, options: Option<RequestOptions>) -> Result<()> {
-        let path = format!("/vaults/{}", vault_id);
-        let _: serde_json::Value = self
-            .client
-            .request(
-                HttpMethod::Delete,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await?;
-        Ok(())
-    }
-
-    /// Access the credentials sub-resource for a vault.
-    pub fn credentials(&self, vault_id: &str) -> CredentialsApi {
-        CredentialsApi::new(self.client.clone(), vault_id.to_string())
-    }
-}
-
-/// API client for the Managed Agents — Credentials endpoints
-/// (`/v1/vaults/{vault_id}/credentials`).
-#[derive(Clone)]
-pub struct CredentialsApi {
-    client: Client,
-    vault_id: String,
-}
-
-impl CredentialsApi {
-    /// Create a new Credentials API client scoped to a vault.
-    pub fn new(client: Client, vault_id: String) -> Self {
-        Self { client, vault_id }
-    }
-
-    /// Create a credential in the vault.
-    pub async fn create(
+    pub async fn delete(
         &self,
-        request: CredentialCreateRequest,
+        vault_id: &str,
         options: Option<RequestOptions>,
-    ) -> Result<Credential> {
-        let path = format!("/vaults/{}/credentials", self.vault_id);
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                &path,
-                Some(body),
-                with_managed_agents_beta(options),
-            )
+    ) -> Result<DeletedVault> {
+        let path = route("/vaults/{}", &[vault_id])?;
+        self.resource
+            .request(HttpMethod::Delete, &path, options)
             .await
     }
 
-    /// List credentials in the vault (cursor-style pagination).
-    pub async fn list(
-        &self,
-        pagination: Option<Pagination>,
-        options: Option<RequestOptions>,
-    ) -> Result<CredentialListResponse> {
-        let base = format!("/vaults/{}/credentials", self.vault_id);
-        let path = build_token_page_path(&base, pagination.as_ref())?;
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
+    /// Archive a vault.
+    pub async fn archive(&self, vault_id: &str, options: Option<RequestOptions>) -> Result<Vault> {
+        let path = route("/vaults/{}/archive", &[vault_id])?;
+        self.resource
+            .request(HttpMethod::Post, &path, options)
             .await
-    }
-
-    /// Retrieve a credential by id.
-    pub async fn get(
-        &self,
-        credential_id: &str,
-        options: Option<RequestOptions>,
-    ) -> Result<Credential> {
-        let path = format!("/vaults/{}/credentials/{}", self.vault_id, credential_id);
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await
-    }
-
-    /// Update a credential.
-    pub async fn update(
-        &self,
-        credential_id: &str,
-        request: CredentialUpdateRequest,
-        options: Option<RequestOptions>,
-    ) -> Result<Credential> {
-        let path = format!("/vaults/{}/credentials/{}", self.vault_id, credential_id);
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                &path,
-                Some(body),
-                with_managed_agents_beta(options),
-            )
-            .await
-    }
-
-    /// Delete a credential.
-    pub async fn delete(&self, credential_id: &str, options: Option<RequestOptions>) -> Result<()> {
-        let path = format!("/vaults/{}/credentials/{}", self.vault_id, credential_id);
-        let _: serde_json::Value = self
-            .client
-            .request(
-                HttpMethod::Delete,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await?;
-        Ok(())
     }
 }

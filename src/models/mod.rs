@@ -11,6 +11,7 @@ pub mod file;
 pub mod managed_agents;
 pub mod message;
 pub mod model;
+pub mod secret;
 pub mod skill;
 pub mod tunnel;
 pub mod user_profile;
@@ -49,19 +50,19 @@ pub use file::{
     FileUploadRequest, FileUploadResponse,
 };
 pub use managed_agents::{
-    Agent, AgentCreateRequest, AgentListResponse, AgentModel, AgentSkillRef, AgentTool,
-    AgentUpdateRequest, Credential, CredentialCreateRequest, CredentialKind,
+    Agent, AgentCreateRequest, AgentListResponse, AgentModel, AgentSkill, AgentTool,
+    AgentUpdateRequest, Credential, CredentialAuth, CredentialAuthParams, CredentialCreateRequest,
     CredentialListResponse, CredentialUpdateRequest, Deployment, DeploymentCreateRequest,
     DeploymentListResponse, DeploymentRun, DeploymentRunListResponse, DeploymentSchedule,
     DeploymentUpdateRequest, Environment, EnvironmentConfig, EnvironmentCreateRequest,
     EnvironmentListResponse, EnvironmentUpdateRequest, McpServer, Memory, MemoryCreateRequest,
-    MemoryListResponse, MemoryRedactRequest, MemoryStore, MemoryStoreCreateRequest,
-    MemoryStoreListResponse, MemoryStoreUpdateRequest, MemoryUpdateRequest, MemoryVersion,
-    MemoryVersionListResponse, Multiagent, MultiagentMember, NetworkingConfig, SendEvent, Session,
-    SessionAgentRef, SessionCreateRequest, SessionEvent, SessionEventListResponse,
-    SessionEventMeta, SessionListResponse, SessionResource, SessionResourceListResponse,
-    SessionResourceSpec, SessionResourceUpdateRequest, SessionStatus, SessionStopReason,
-    SessionUpdateRequest, Vault, VaultCreateRequest, VaultListResponse, VaultUpdateRequest,
+    MemoryListResponse, MemoryStore, MemoryStoreCreateRequest, MemoryStoreListResponse,
+    MemoryStoreUpdateRequest, MemoryUpdateRequest, MemoryVersion, MemoryVersionListResponse,
+    Multiagent, MultiagentParams, NetworkingConfig, SendEvent, Session, SessionAgentRef,
+    SessionCreateRequest, SessionEvent, SessionEventListResponse, SessionListResponse,
+    SessionResource, SessionResourceListResponse, SessionResourceParams,
+    SessionResourceUpdateRequest, SessionStatus, SessionStopReason, SessionUpdateRequest, Vault,
+    VaultCreateRequest, VaultListResponse, VaultUpdateRequest,
 };
 pub use message::{
     BillTo, BillingPolicy, ClearAt, CompactionConfig, ContentBlockDelta, Fallback,

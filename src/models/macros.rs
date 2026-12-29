@@ -67,4 +67,172 @@ macro_rules! open_string_enum {
     };
 }
 
-pub(crate) use open_string_enum;
+/// Declare a type that callers build and send.
+///
+/// Fields come in up to three sections. `required` fields are the arguments of
+/// `new`. `optional` fields are `Option<T>`, left out of the request when
+/// `None`. `clearable` fields belong to update requests and are
+/// [`FieldUpdate<T>`](crate::models::message::FieldUpdate), because leaving a
+/// field out keeps its value while `null` clears it. Every field outside
+/// `required` gets a setter of the same name.
+///
+/// `type "agent";` ahead of the sections makes `new` add that
+/// constant `type` field. Fields that the SDK does not model go in `extra`.
+macro_rules! request_struct {
+    (
+        $(#[$meta:meta])*
+        pub struct $name:ident {
+            $(type $tag:literal;)?
+            required { $( $(#[$rmeta:meta])* $r:ident : $rt:ty ),+ $(,)? }
+            $(optional { $( $(#[$ometa:meta])* $o:ident : $ot:ty ),+ $(,)? })?
+            $(clearable { $( $(#[$cmeta:meta])* $c:ident : $ct:ty ),+ $(,)? })?
+        }
+    ) => {
+        request_struct!(@define
+            [$(#[$meta])*] $name
+            [$( $(#[$rmeta])* $r : $rt, )+]
+            [$($( $(#[$ometa])* $o : $ot, )+)?]
+            [$($( $(#[$cmeta])* $c : $ct, )+)?]
+        );
+
+        impl $name {
+            /// Create a value from its required fields.
+            #[allow(clippy::too_many_arguments)]
+            pub fn new($( $r: impl Into<$rt> ),+) -> Self {
+                #[allow(unused_mut)]
+                let mut extra = std::collections::HashMap::new();
+                $( extra.insert("type".to_owned(), $tag.into()); )?
+                Self {
+                    $( $r: $r.into(), )+
+                    $($( $o: None, )+)?
+                    $($( $c: crate::models::message::FieldUpdate::Missing, )+)?
+                    extra,
+                }
+            }
+        }
+    };
+    (
+        $(#[$meta:meta])*
+        pub struct $name:ident {
+            $(type $tag:literal;)?
+            $(optional { $( $(#[$ometa:meta])* $o:ident : $ot:ty ),+ $(,)? })?
+            $(clearable { $( $(#[$cmeta:meta])* $c:ident : $ct:ty ),+ $(,)? })?
+        }
+    ) => {
+        request_struct!(@define
+            [$(#[$meta])*] $name
+            []
+            [$($( $(#[$ometa])* $o : $ot, )+)?]
+            [$($( $(#[$cmeta])* $c : $ct, )+)?]
+        );
+
+        impl $name {
+            /// Create a value with every optional field left out.
+            pub fn new() -> Self {
+                #[allow(unused_mut)]
+                let mut extra = std::collections::HashMap::new();
+                $( extra.insert("type".to_owned(), $tag.into()); )?
+                Self {
+                    $($( $o: None, )+)?
+                    $($( $c: crate::models::message::FieldUpdate::Missing, )+)?
+                    extra,
+                }
+            }
+        }
+
+        impl Default for $name {
+            fn default() -> Self {
+                Self::new()
+            }
+        }
+    };
+    (@define
+        [$(#[$meta:meta])*] $name:ident
+        [$( $(#[$rmeta:meta])* $r:ident : $rt:ty, )*]
+        [$( $(#[$ometa:meta])* $o:ident : $ot:ty, )*]
+        [$( $(#[$cmeta:meta])* $c:ident : $ct:ty, )*]
+    ) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+        #[non_exhaustive]
+        pub struct $name {
+            $( $(#[$rmeta])* pub $r: $rt, )*
+            $(
+                $(#[$ometa])*
+                #[serde(default, skip_serializing_if = "Option::is_none")]
+                pub $o: Option<$ot>,
+            )*
+            $(
+                $(#[$cmeta])*
+                #[serde(
+                    default,
+                    skip_serializing_if = "crate::models::message::FieldUpdate::is_missing"
+                )]
+                pub $c: crate::models::message::FieldUpdate<$ct>,
+            )*
+            /// Fields this SDK does not model, sent as they are
+            #[serde(flatten, default)]
+            pub extra: std::collections::HashMap<String, serde_json::Value>,
+        }
+
+        impl $name {
+            $(
+                #[doc = concat!("Set `", stringify!($o), "`.")]
+                pub fn $o(mut self, $o: impl Into<$ot>) -> Self {
+                    self.$o = Some($o.into());
+                    self
+                }
+            )*
+            $(
+                #[doc = concat!("Set `", stringify!($c), "`. Assign `FieldUpdate::Null` to clear it.")]
+                pub fn $c(mut self, $c: impl Into<$ct>) -> Self {
+                    self.$c = crate::models::message::FieldUpdate::Value($c.into());
+                    self
+                }
+            )*
+
+            /// Set a field that this SDK does not model.
+            pub fn with_extra(
+                mut self,
+                name: impl Into<String>,
+                value: impl Into<serde_json::Value>,
+            ) -> Self {
+                self.extra.insert(name.into(), value.into());
+                self
+            }
+        }
+    };
+}
+
+/// Declare a type that the API returns.
+///
+/// `optional` fields are `Option<T>` and read both `null` and a missing field
+/// as `None`. Other fields, the constant `type` included, stay in `extra`, so
+/// that writing the value back loses nothing. In tests, build one with
+/// `serde_json::from_value`.
+macro_rules! response_struct {
+    (
+        $(#[$meta:meta])*
+        pub struct $name:ident {
+            $(required { $( $(#[$rmeta:meta])* $r:ident : $rt:ty ),+ $(,)? })?
+            $(optional { $( $(#[$ometa:meta])* $o:ident : $ot:ty ),+ $(,)? })?
+        }
+    ) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+        #[non_exhaustive]
+        pub struct $name {
+            $($( $(#[$rmeta])* pub $r: $rt, )+)?
+            $($(
+                $(#[$ometa])*
+                #[serde(default, skip_serializing_if = "Option::is_none")]
+                pub $o: Option<$ot>,
+            )+)?
+            /// Fields this SDK does not model, kept as received
+            #[serde(flatten, default)]
+            pub extra: std::collections::HashMap<String, serde_json::Value>,
+        }
+    };
+}
+
+pub(crate) use {open_string_enum, request_struct, response_struct};

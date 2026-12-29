@@ -8,6 +8,7 @@ pub mod managed_agents;
 pub mod message_batches;
 pub mod messages;
 pub mod models;
+pub(crate) mod resource;
 pub mod skills;
 pub mod tunnels;
 pub mod user_profiles;
@@ -19,9 +20,9 @@ pub use completions::CompletionsApi;
 pub use dreams::DreamsApi;
 pub use files::FilesApi;
 pub use managed_agents::{
-    AgentsApi, CredentialsApi, DeploymentRunsApi, DeploymentsApi, EnvironmentsApi, MemoriesApi,
-    MemoryStoresApi, SessionEventsApi, SessionResourcesApi, SessionThreadsApi, SessionsApi,
-    VaultsApi,
+    AgentVersionsApi, AgentsApi, CredentialsApi, DeploymentRunsApi, DeploymentsApi,
+    EnvironmentWorkApi, EnvironmentsApi, MemoriesApi, MemoryStoresApi, MemoryVersionsApi,
+    SessionEventsApi, SessionResourcesApi, SessionThreadsApi, SessionsApi, VaultsApi,
 };
 pub use message_batches::MessageBatchesApi;
 pub use messages::MessagesApi;

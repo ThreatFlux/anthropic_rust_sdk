@@ -1,0 +1,10 @@
+//! Every typed method against the request and response that the API reference
+//! documents for it.
+//!
+//! `fixtures/reference` holds the examples of
+//! <https://platform.claude.com/docs/en/api> as of 2026-12-29.
+
+#[path = "reference_test/harness.rs"]
+mod harness;
+#[path = "reference_test/managed_agents.rs"]
+mod managed_agents;

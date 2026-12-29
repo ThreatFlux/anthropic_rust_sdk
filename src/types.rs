@@ -396,6 +396,9 @@ pub struct TokenPage<T> {
     /// Token for the next page; absent or null on the last page
     #[serde(default)]
     pub next_page: Option<String>,
+    /// Token for the previous page, on the lists that can be read backwards
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prev_page: Option<String>,
     /// Other page-level fields, kept as received
     #[serde(flatten, default)]
     pub extra: HashMap<String, serde_json::Value>,
@@ -407,6 +410,7 @@ impl<T> TokenPage<T> {
         Self {
             data,
             next_page,
+            prev_page: None,
             extra: HashMap::new(),
         }
     }
