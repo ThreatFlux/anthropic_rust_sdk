@@ -14,7 +14,7 @@ mod config_tests {
     fn test_config_new_valid_key() {
         let config = Config::new("valid-api-key").unwrap();
         assert_eq!(config.api_key, "valid-api-key");
-        assert_eq!(config.timeout, Duration::from_secs(60));
+        assert_eq!(config.timeout, Duration::from_secs(600));
         assert_eq!(config.max_retries, 3);
         assert_eq!(config.default_model, "claude-haiku-5-5");
         // `Url::parse` normalizes a host-only URL by appending the root path,
@@ -102,7 +102,7 @@ mod config_tests {
 
         let config = Config::from_env().unwrap(); // Should use defaults for invalid values
         assert_eq!(config.max_retries, 3); // default value
-        assert_eq!(config.timeout, Duration::from_secs(60)); // default value
+        assert_eq!(config.timeout, Duration::from_secs(600)); // default value
 
         std::env::remove_var("ANTHROPIC_API_KEY");
         std::env::remove_var("ANTHROPIC_MAX_RETRIES");
@@ -228,7 +228,7 @@ mod config_tests {
         // Default host-only URL is normalized with a trailing slash by `Url::parse`.
         assert_eq!(config.base_url.as_str(), "https://api.anthropic.com/"); // default
         assert_eq!(config.max_retries, 3); // default
-        assert_eq!(config.timeout, Duration::from_secs(60)); // default
+        assert_eq!(config.timeout, Duration::from_secs(600)); // default
 
         std::env::remove_var("ANTHROPIC_API_KEY");
     }
@@ -239,7 +239,7 @@ mod config_tests {
         assert!(!config.api_key.is_empty());
         // Host-only URL is normalized with a trailing slash by `Url::parse`.
         assert_eq!(config.base_url.as_str(), "https://api.anthropic.com/");
-        assert_eq!(config.timeout, Duration::from_secs(60));
+        assert_eq!(config.timeout, Duration::from_secs(600));
         assert_eq!(config.max_retries, 3);
         assert_eq!(config.default_model, "claude-haiku-5-5");
         assert!(config.enable_rate_limiting);

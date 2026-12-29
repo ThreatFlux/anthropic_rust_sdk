@@ -191,7 +191,7 @@ availability may be account-specific, schemas may change, and the appropriate
 | `ANTHROPIC_API_KEY` | Required | Standard API credential. |
 | `ANTHROPIC_ADMIN_KEY` | Unset | Admin credential used by `client.admin()`. |
 | `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | API origin or compatible proxy base; the SDK appends `/v1`. |
-| `ANTHROPIC_TIMEOUT` | `60` | Per-attempt request timeout in seconds. |
+| `ANTHROPIC_TIMEOUT` | `600` | Per-attempt request timeout in seconds. For a stream, the longest wait between reads. |
 | `ANTHROPIC_MAX_RETRIES` | `3` | Retry attempts after the initial non-streaming request. |
 | `ANTHROPIC_DEFAULT_MODEL` | SDK default | Stored in `Config.default_model`; pass it to a builder to apply the override. |
 | `ANTHROPIC_ENABLE_RATE_LIMITING` | `true` | Stored rate-limiter setting; see the operational caveat below. |

@@ -16,6 +16,10 @@ use url::Url;
 /// values; see [`models::supports_sampling_parameters`].
 pub const DEFAULT_MODEL: &str = models::HAIKU_5_5;
 
+/// Default request timeout: 10 minutes, the longest the API recommends for a
+/// request that is not streamed.
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(600);
+
 /// Available Claude models.
 ///
 /// Model ids are passed as plain strings, so any id can be used; these constants
@@ -344,7 +348,9 @@ pub struct Config {
     pub admin_key: Option<String>,
     /// Base URL for the API
     pub base_url: Url,
-    /// Request timeout duration
+    /// Request timeout. A request that is not streamed must finish within it. A
+    /// streamed one must not go quiet for longer than it, however long the whole
+    /// response takes.
     pub timeout: Duration,
     /// Maximum number of retry attempts
     pub max_retries: u32,
@@ -370,7 +376,7 @@ impl Config {
             api_key,
             admin_key: None,
             base_url: Self::default_base_url()?,
-            timeout: Duration::from_secs(60),
+            timeout: DEFAULT_TIMEOUT,
             max_retries: 3,
             user_agent: Self::default_user_agent(),
             default_model: DEFAULT_MODEL.to_string(),
@@ -399,7 +405,7 @@ impl Config {
             .ok()
             .and_then(|t| t.parse().ok())
             .map(Duration::from_secs)
-            .unwrap_or(Duration::from_secs(60));
+            .unwrap_or(DEFAULT_TIMEOUT);
 
         let max_retries = std::env::var("ANTHROPIC_MAX_RETRIES")
             .ok()
@@ -520,7 +526,7 @@ impl Default for Config {
             api_key: "sk-ant-api03-placeholder".to_string(), // Placeholder key for default config
             admin_key: None,
             base_url: Url::parse("https://api.anthropic.com").unwrap(),
-            timeout: Duration::from_secs(60),
+            timeout: DEFAULT_TIMEOUT,
             max_retries: 3,
             user_agent: Self::default_user_agent(),
             default_model: DEFAULT_MODEL.to_string(),

@@ -10,10 +10,16 @@ use serde::de::DeserializeOwned;
 use std::{sync::Arc, time::Duration};
 use url::Url;
 
+/// Longest wait for a TCP and TLS connection when the configured timeout is longer.
+const MAX_CONNECT_TIMEOUT: Duration = Duration::from_secs(60);
+
 /// HTTP client wrapper for making API requests
 #[derive(Clone)]
 pub struct HttpClient {
     client: Client,
+    /// Used for streamed bodies. Reqwest's total timeout runs until the body
+    /// ends, so this client bounds the wait between reads instead.
+    stream_client: Client,
     #[allow(dead_code)]
     config: Arc<Config>,
 }
@@ -21,9 +27,30 @@ pub struct HttpClient {
 impl HttpClient {
     /// Create a new HTTP client
     pub fn new(config: Arc<Config>) -> Self {
-        let mut builder = ClientBuilder::new()
-            .timeout(config.timeout)
-            .user_agent(&config.user_agent);
+        let connect_timeout = config.timeout.min(MAX_CONNECT_TIMEOUT);
+        let client = Self::build_client(&config, |builder| {
+            builder
+                .connect_timeout(connect_timeout)
+                .timeout(config.timeout)
+        });
+        let stream_client = Self::build_client(&config, |builder| {
+            builder
+                .connect_timeout(connect_timeout)
+                .read_timeout(config.timeout)
+        });
+
+        Self {
+            client,
+            stream_client,
+            config,
+        }
+    }
+
+    fn build_client(
+        config: &Config,
+        timeouts: impl FnOnce(ClientBuilder) -> ClientBuilder,
+    ) -> Client {
+        let mut builder = timeouts(ClientBuilder::new().user_agent(&config.user_agent));
 
         // Configure TLS
         #[cfg(feature = "native-tls")]
@@ -36,28 +63,30 @@ impl HttpClient {
             builder = builder.use_rustls_tls();
         }
 
-        let client = builder.build().expect("Failed to create HTTP client");
-
-        Self { client, config }
+        builder.build().expect("Failed to create HTTP client")
     }
 
     /// Helper method to build request with common configuration
     fn build_request_builder(
-        &self,
+        client: &Client,
         method: HttpMethod,
         url: &Url,
         headers: HeaderMap,
-        timeout: Duration,
+        timeout: Option<Duration>,
     ) -> reqwest::RequestBuilder {
         let request_builder = match method {
-            HttpMethod::Get => self.client.get(url.clone()),
-            HttpMethod::Post => self.client.post(url.clone()),
-            HttpMethod::Put => self.client.put(url.clone()),
-            HttpMethod::Patch => self.client.patch(url.clone()),
-            HttpMethod::Delete => self.client.delete(url.clone()),
-        };
+            HttpMethod::Get => client.get(url.clone()),
+            HttpMethod::Post => client.post(url.clone()),
+            HttpMethod::Put => client.put(url.clone()),
+            HttpMethod::Patch => client.patch(url.clone()),
+            HttpMethod::Delete => client.delete(url.clone()),
+        }
+        .headers(headers);
 
-        request_builder.headers(headers).timeout(timeout)
+        match timeout {
+            Some(timeout) => request_builder.timeout(timeout),
+            None => request_builder,
+        }
     }
 
     /// Make an HTTP request and parse the JSON response
@@ -72,7 +101,8 @@ impl HttpClient {
     where
         T: DeserializeOwned,
     {
-        let request_builder = self.build_request_builder(method, url, headers, timeout);
+        let request_builder =
+            Self::build_request_builder(&self.client, method, url, headers, Some(timeout));
         let request_builder = if let Some(body) = body {
             request_builder.json(&body)
         } else {
@@ -83,7 +113,11 @@ impl HttpClient {
         self.handle_response(response).await
     }
 
-    /// Make a streaming HTTP request
+    /// Make a streaming HTTP request with a deadline for the whole response,
+    /// body included.
+    ///
+    /// Use [`HttpClient::request_stream_with_deadline`] with `None` for a stream
+    /// that may run for as long as data keeps arriving.
     pub async fn request_stream(
         &self,
         method: HttpMethod,
@@ -92,7 +126,25 @@ impl HttpClient {
         headers: HeaderMap,
         timeout: Duration,
     ) -> Result<reqwest::Response> {
-        let request_builder = self.build_request_builder(method, url, headers, timeout);
+        self.request_stream_with_deadline(method, url, body, headers, Some(timeout))
+            .await
+    }
+
+    /// Make a streaming HTTP request.
+    ///
+    /// The configured timeout bounds the wait for the response head and for
+    /// each read of the body, and starts again whenever data arrives. A
+    /// `deadline` additionally ends the request, body included, after that long.
+    pub async fn request_stream_with_deadline(
+        &self,
+        method: HttpMethod,
+        url: &Url,
+        body: Option<serde_json::Value>,
+        headers: HeaderMap,
+        deadline: Option<Duration>,
+    ) -> Result<reqwest::Response> {
+        let request_builder =
+            Self::build_request_builder(&self.stream_client, method, url, headers, deadline);
         let request_builder = if let Some(body) = body {
             request_builder.json(&body)
         } else {
@@ -124,7 +176,8 @@ impl HttpClient {
             ));
         }
 
-        let request_builder = self.build_request_builder(method, url, headers, timeout);
+        let request_builder =
+            Self::build_request_builder(&self.client, method, url, headers, Some(timeout));
         let request_builder = request_builder.multipart(form);
 
         let response = request_builder.send().await.map_err(AnthropicError::Http)?;

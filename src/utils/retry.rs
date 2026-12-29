@@ -86,7 +86,11 @@ impl RetryClient {
     /// Create a new retry client
     pub fn new(config: Arc<Config>) -> Self {
         let http_client = HttpClient::new(config.clone());
+        Self::with_http_client(config, http_client)
+    }
 
+    /// Create a retry client that shares an existing connection pool
+    pub(crate) fn with_http_client(config: Arc<Config>, http_client: HttpClient) -> Self {
         Self {
             http_client,
             config,

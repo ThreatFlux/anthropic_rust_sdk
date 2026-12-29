@@ -30,7 +30,9 @@ impl HttpMethod {
 pub struct RequestOptions {
     /// Custom headers to include in the request
     pub headers: HashMap<String, String>,
-    /// Override the default timeout for this request
+    /// Deadline for this request, response body included. It replaces the
+    /// configured timeout. On a streamed response it ends the stream when it
+    /// passes, even while data is arriving.
     pub timeout: Option<std::time::Duration>,
     /// Disable retries for this request
     pub no_retry: bool,

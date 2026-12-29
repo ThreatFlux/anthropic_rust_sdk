@@ -38,7 +38,7 @@ mod legacy_config_tests {
     fn test_config_creation() {
         let config = Config::new("test-key").unwrap();
         assert_eq!(config.api_key, "test-key");
-        assert_eq!(config.timeout, Duration::from_secs(60));
+        assert_eq!(config.timeout, Duration::from_secs(600));
         assert_eq!(config.max_retries, 3);
     }
 

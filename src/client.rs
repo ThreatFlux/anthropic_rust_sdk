@@ -105,7 +105,7 @@ impl Client {
 
         let config = Arc::new(config);
         let http_client = HttpClient::new(config.clone());
-        let retry_client = RetryClient::new(config.clone());
+        let retry_client = RetryClient::with_http_client(config.clone(), http_client.clone());
 
         Ok(Self {
             config,
@@ -300,7 +300,12 @@ impl Client {
             .await
     }
 
-    /// Make a streaming request
+    /// Make a streaming request.
+    ///
+    /// [`Config::timeout`](crate::Config::timeout) bounds the wait for the
+    /// response head and for each read of the body, not the whole stream, so a
+    /// long response is not cut off while data keeps arriving. Set
+    /// [`RequestOptions::timeout`] to put a deadline on the whole response.
     pub async fn request_stream(
         &self,
         method: HttpMethod,
@@ -310,13 +315,10 @@ impl Client {
     ) -> Result<reqwest::Response> {
         let url = self.build_url(path)?;
         let headers = self.build_headers(&options)?;
-        let timeout = options
-            .as_ref()
-            .and_then(|o| o.timeout)
-            .unwrap_or(self.config.timeout);
+        let deadline = options.as_ref().and_then(|o| o.timeout);
 
         self.http_client
-            .request_stream(method, &url, body, headers, timeout)
+            .request_stream_with_deadline(method, &url, body, headers, deadline)
             .await
     }
 

@@ -36,7 +36,7 @@ tests, not live requests.
 | `ANTHROPIC_API_KEY` | Required | Standard API credential. Values beginning with `sk-ant-` are sent as `x-api-key`; other values are sent as a bearer token. |
 | `ANTHROPIC_ADMIN_KEY` | Unset | Separate credential used for all calls made through `client.admin()?`. |
 | `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | Base origin. The client appends `/v1` and the resource path. |
-| `ANTHROPIC_TIMEOUT` | `60` | Per-attempt timeout in seconds. Invalid numeric values fall back to the default. |
+| `ANTHROPIC_TIMEOUT` | `600` | Per-attempt timeout in seconds. For a stream, the longest wait between reads. Invalid numeric values fall back to the default. |
 | `ANTHROPIC_MAX_RETRIES` | `3` | Additional attempts for eligible non-streaming failures. Invalid numeric values fall back to the default. |
 | `ANTHROPIC_DEFAULT_MODEL` | `DEFAULT_MODEL` | Stored in `Config.default_model`; it is not injected automatically into an independently created `MessageBuilder`. |
 | `ANTHROPIC_ENABLE_RATE_LIMITING` | `true` | Stored in `Config`; the core client does not currently wire this value into request dispatch. |
@@ -138,8 +138,13 @@ responses.
 
 ## Timeouts and polling
 
-- `Config.timeout` and `RequestOptions::with_timeout` cover an individual HTTP
-  attempt.
+- `Config.timeout` covers one HTTP attempt. The default is 10 minutes. A
+  request that is not streamed must finish within it.
+- On a streamed response (message streams, session event streams, batch results
+  and file downloads) `Config.timeout` is the longest wait for the response head
+  and for each read of the body. The stream itself can run for longer.
+- `RequestOptions::with_timeout` is a deadline for the whole response, streamed
+  or not. Use it to cap a stream.
 - Batch `wait_for_completion` and session `wait_until_idle` accept their own
   polling interval and total polling timeout.
 - A polling timeout does not cancel the remote operation.
