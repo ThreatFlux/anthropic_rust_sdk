@@ -3,7 +3,7 @@
 use super::*;
 use threatflux_anthropic_sdk::models::{
     dream::{Dream, DreamCreateRequest, DreamInput, DreamOutputBehavior, DreamStatus},
-    DreamListParams,
+    DreamListParams, TunnelToken,
 };
 
 fn dream(status: &str) -> Value {
@@ -92,4 +92,44 @@ fn a_dream_can_update_the_store_it_reads() {
         serde_json::to_value(request).unwrap(),
         json!({"inputs":[],"model":"claude-opus-5-6","output_behavior":{"type":"update_existing","memory_store_id":"memstore_1"}})
     );
+}
+
+#[tokio::test]
+async fn certificate_pages_keep_the_archived_filter() {
+    let server = MockServer::start().await;
+    let certificate = json!({"id":"tcrt_1","type":"tunnel_certificate","created_at":"2026-12-01T00:00:00Z","fingerprint":"ab","tunnel_id":"tnl_1"});
+    mount_pages(&server, "/v1/tunnels/tnl_1/certificates", certificate).await;
+    let certificates = client(&server)
+        .tunnels()
+        .certificates("tnl_1")
+        .pages(
+            Pagination::new().with_limit(1),
+            Some(true),
+            PaginationLimits::default(),
+            None,
+        )
+        .unwrap()
+        .collect_items()
+        .await
+        .unwrap();
+    assert_eq!(certificates.len(), 2);
+    assert_eq!(
+        queries(&server).await,
+        [
+            pairs(&[("limit", "1"), ("include_archived", "true")]),
+            pairs(&[
+                ("limit", "1"),
+                ("page", "page_2"),
+                ("include_archived", "true")
+            ]),
+        ]
+    );
+}
+
+#[test]
+fn a_tunnel_token_stays_out_of_debug_output() {
+    let json = json!({"id":"tok_1","type":"tunnel_token","tunnel_token":"hunter2"});
+    let token: TunnelToken = serde_json::from_value(json).unwrap();
+    assert_eq!(token.tunnel_token.expose_secret(), "hunter2");
+    assert!(!format!("{token:?}").contains("hunter2"));
 }

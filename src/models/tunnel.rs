@@ -1,47 +1,74 @@
 //! MCP Tunnels API models (research preview: mcp-tunnels-2026-06-22).
 
+use super::{macros::response_struct, secret::SecretString};
 use crate::types::{Pagination, TokenPage};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
-/// An MCP tunnel.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Tunnel {
-    pub id: String,
-    #[serde(default)]
-    pub archived_at: Option<String>,
-    pub created_at: String,
-    #[serde(default)]
-    pub display_name: Option<String>,
-    pub domain: String,
-    #[serde(rename = "type")]
-    pub object_type: String,
-    #[serde(flatten, default)]
-    pub extra: HashMap<String, serde_json::Value>,
+response_struct! {
+    /// An MCP tunnel.
+    #[derive(Eq)]
+    pub struct Tunnel {
+        required {
+            /// ID
+            id: String,
+            /// When it was created
+            created_at: Timestamp,
+            /// Hostname whose subdomains are routed through the tunnel
+            domain: String,
+            /// Object type, `tunnel`
+            #[serde(rename = "type")]
+            object_type: String,
+        }
+        optional {
+            /// When it was archived
+            archived_at: Timestamp,
+            /// Name shown to people
+            display_name: String,
+        }
+    }
 }
 
-/// A tunnel connector token. Treat the token as a credential.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TunnelToken {
-    pub id: String,
-    pub tunnel_token: String,
-    #[serde(rename = "type")]
-    pub object_type: String,
+response_struct! {
+    /// A tunnel connector token.
+    #[derive(Eq)]
+    pub struct TunnelToken {
+        required {
+            /// ID of this token value, which changes on rotation
+            id: String,
+            /// The token that a connector runs the tunnel with
+            tunnel_token: SecretString,
+            /// Object type, `tunnel_token`
+            #[serde(rename = "type")]
+            object_type: String,
+        }
+    }
 }
 
-/// A public CA certificate registered on a tunnel.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TunnelCertificate {
-    pub id: String,
-    #[serde(default)]
-    pub archived_at: Option<String>,
-    pub created_at: String,
-    #[serde(default)]
-    pub expires_at: Option<String>,
-    pub fingerprint: String,
-    pub tunnel_id: String,
-    #[serde(rename = "type")]
-    pub object_type: String,
+response_struct! {
+    /// A public CA certificate registered on a tunnel.
+    #[derive(Eq)]
+    pub struct TunnelCertificate {
+        required {
+            /// ID
+            id: String,
+            /// When it was registered
+            created_at: Timestamp,
+            /// SHA-256 of the DER encoding, in lowercase hex
+            fingerprint: String,
+            /// The tunnel it belongs to
+            tunnel_id: String,
+            /// Object type, `tunnel_certificate`
+            #[serde(rename = "type")]
+            object_type: String,
+        }
+        optional {
+            /// When it was archived
+            archived_at: Timestamp,
+            /// When it expires, if it does
+            expires_at: Timestamp,
+        }
+    }
 }
 
 /// Request body for creating a tunnel.
@@ -70,6 +97,12 @@ pub struct TunnelRotateTokenRequest {
 }
 
 impl TunnelRotateTokenRequest {
+    /// Create a request without a reason.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Record why the token is rotated, for the audit log.
     pub fn reason(mut self, reason: impl Into<String>) -> Self {
         self.reason = Some(reason.into());
         self
