@@ -35,20 +35,22 @@ impl Gate {
         self.stop.lock().expect("gate poisoned").stopped
     }
 
-    /// Close the gate. The first cause is the one that the run reports.
+    /// Close the gate. The first failure is the one that the run reports.
     pub(super) fn close(&self, failure: RunFailure) {
-        self.close_with(Cause::Failure(failure));
-    }
-
-    pub(super) fn close_after_panic(&self, panic: Box<dyn Any + Send>) {
-        self.close_with(Cause::Panic(panic));
-    }
-
-    fn close_with(&self, cause: Cause) {
         let mut stop = self.stop.lock().expect("gate poisoned");
         if !stop.stopped {
             stop.stopped = true;
-            stop.cause = Some(cause);
+            stop.cause = Some(Cause::Failure(failure));
+        }
+    }
+
+    /// Close the gate. A panic always reaches the caller, so it takes the place
+    /// of a failure, even of one that the run has taken already.
+    pub(super) fn close_after_panic(&self, panic: Box<dyn Any + Send>) {
+        let mut stop = self.stop.lock().expect("gate poisoned");
+        stop.stopped = true;
+        if !matches!(stop.cause, Some(Cause::Panic(_))) {
+            stop.cause = Some(Cause::Panic(panic));
         }
     }
 

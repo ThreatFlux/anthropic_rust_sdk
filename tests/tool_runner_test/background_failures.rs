@@ -1,6 +1,9 @@
 use super::{background::*, *};
 use threatflux_anthropic_sdk::{tool_runner::ToolRunnerResult, Result};
-use tokio::{sync::Notify, task::JoinError};
+use tokio::{
+    sync::{Barrier, Notify},
+    task::JoinError,
+};
 
 /// How the background call of `run_with_late_call` ends.
 #[derive(Clone, Copy, PartialEq)]
@@ -208,6 +211,48 @@ async fn a_panic_in_a_background_call_reaches_the_caller_before_another_call_sta
     let panic = ended.unwrap_err().into_panic();
     assert_eq!(panic.downcast_ref(), Some(&"the build panicked"));
     assert_eq!(lookups.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_panic_after_another_failure_still_reaches_the_caller() {
+    let server = MockServer::start().await;
+    let calls = (1..=3).map(|n| tool_call(&n.to_string(), "build", json!({"value": n})));
+    let first = response(calls.collect(), Some("tool_use"));
+    // The second request opens the barrier for the two calls that fit.
+    let barrier = Arc::new(Barrier::new(3));
+    let (requested, turn) = (barrier.clone(), AtomicUsize::new(0));
+    Mock::given(method("POST"))
+        .respond_with(move |_: &Request| {
+            if turn.fetch_add(1, Ordering::SeqCst) == 0 {
+                return ok(first.clone());
+            }
+            let requested = requested.clone();
+            tokio::spawn(async move { requested.wait().await });
+            ok(text("done")).set_delay(Duration::from_millis(500))
+        })
+        .mount(&server)
+        .await;
+    let starts = Arc::new(AtomicUsize::new(0));
+    let started = starts.clone();
+    let registry = build_registry(move |input: Input| {
+        started.fetch_add(1, Ordering::SeqCst);
+        let barrier = barrier.clone();
+        async move {
+            barrier.wait().await;
+            if input.value == 1 {
+                return End::Error.reach();
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            End::Panic.reach()
+        }
+    });
+    let mut options = ToolRunnerOptions::default();
+    options.max_parallel_calls = 2;
+    let runner = runner(&server, registry, options);
+    let ended = tokio::spawn(async move { runner.run(request(), None).await }).await;
+    let panic = ended.unwrap_err().into_panic();
+    assert_eq!(panic.downcast_ref(), Some(&"the build panicked"));
+    assert_eq!(starts.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]
