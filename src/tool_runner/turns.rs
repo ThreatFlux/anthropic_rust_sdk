@@ -96,14 +96,8 @@ impl ToolRunner {
             Some(Duration::ZERO)
         };
         self.approve_calls(&prepared).await?;
-        self.execute_calls(
-            prepared,
-            request.tool_choice.as_ref(),
-            result,
-            started,
-            &mut state.background,
-        )
-        .await?;
+        self.execute_calls(prepared, result, started, &mut state.background)
+            .await?;
         state.background.deliver(result, limit).await
     }
 

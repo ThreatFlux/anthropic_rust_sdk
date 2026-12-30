@@ -61,17 +61,11 @@ impl ToolRunner {
     pub(super) async fn execute_calls(
         &self,
         prepared: PreparedCalls,
-        choice: Option<&ToolChoice>,
         result: &mut ToolRunnerResult,
         started: &StartedCalls,
         background: &mut BackgroundCalls,
     ) -> RunResult<()> {
         self.check_cancelled()?;
-        let parallel = if choice.and_then(ToolChoice::disable_parallel_tool_use) == Some(true) {
-            1
-        } else {
-            self.options.max_parallel_calls
-        };
         let mut completed = CompletedTurn::default();
         let mut foreground = Vec::with_capacity(prepared.len());
         for (index, (call, tool)) in prepared.into_iter().enumerate() {
@@ -86,7 +80,7 @@ impl ToolRunner {
             .map(|(index, call, tool)| {
                 self.execute_one(index, call, tool, started.clone(), background.slots.clone())
             })
-            .buffer_unordered(parallel);
+            .buffer_unordered(background.parallel);
         tokio::pin!(execution);
         while let Some((index, id, outcome)) = execution.next().await {
             let block = outcome?;

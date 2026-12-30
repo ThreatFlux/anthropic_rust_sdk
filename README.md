@@ -388,7 +388,8 @@ fn runner(client: Client) -> Result<ToolRunner> {
 
 - The runner adds the `wait` tool to the request and answers its calls.
 - Raise both timeouts above the time that the tool takes. Allow at least two
-  parallel calls, or no other tool runs meanwhile.
+  parallel calls and leave parallel tool use on in the tool choice, or no other
+  tool runs meanwhile.
 - The model must support async tools; not every model does.
 - Nothing is approved for you. Check a risky call in
   `ToolRunner::with_execution_hook`, which runs before the callbacks of a turn.

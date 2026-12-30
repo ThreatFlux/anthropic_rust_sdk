@@ -13,7 +13,10 @@ pub(super) const WAIT_TOOL: &str = "wait";
 pub(super) struct BackgroundCalls {
     /// Whether the request offers a tool that runs in the background.
     pub(super) enabled: bool,
-    /// Shared by all callbacks of the run, so `max_parallel_calls` bounds both kinds.
+    /// How many callbacks may run at once: `max_parallel_calls`, or one if the
+    /// request turns off parallel tool use.
+    pub(super) parallel: usize,
+    /// One for each of `parallel`, shared by both kinds of callbacks of the run.
     pub(super) slots: Arc<Semaphore>,
     tasks: JoinSet<ExecutedCall>,
     /// ID and tool name of each call without a final result in the transcript.
@@ -31,11 +34,15 @@ impl BackgroundCalls {
             .iter()
             .find(|tool| is_wait_tool(tool))
             .and_then(|tool| seconds(tool.extra.get("max_wait_seconds")));
+        let choice = request.tool_choice.as_ref();
+        let parallel = match choice.and_then(ToolChoice::disable_parallel_tool_use) {
+            Some(true) => 1,
+            _ => max_parallel_calls.min(Semaphore::MAX_PERMITS),
+        };
         Self {
             enabled,
-            slots: Arc::new(Semaphore::new(
-                max_parallel_calls.min(Semaphore::MAX_PERMITS),
-            )),
+            parallel,
+            slots: Arc::new(Semaphore::new(parallel)),
             tasks: JoinSet::new(),
             open: Vec::new(),
             waits: Vec::new(),

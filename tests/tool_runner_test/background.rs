@@ -394,6 +394,68 @@ async fn background_calls_share_the_parallel_limit() {
     );
 }
 
+/// Runs one turn with these calls and returns how many callbacks ran at once.
+async fn peak(calls: &[(&str, &str)], limit: usize, disable: Option<bool>) -> usize {
+    let server = MockServer::start().await;
+    let blocks = calls
+        .iter()
+        .map(|(id, name)| tool_call(id, name, json!({"value": 1})))
+        .collect();
+    let first = ResponseTemplate::new(200).set_body_json(response(blocks, Some("tool_use")));
+    let later = ResponseTemplate::new(200).set_body_json(text("done"));
+    Mock::given(method("POST"))
+        .respond_with(first)
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(later)
+        .mount(&server)
+        .await;
+
+    let active = Arc::new(AtomicUsize::new(0));
+    let peak = Arc::new(AtomicUsize::new(0));
+    let highest = peak.clone();
+    let callback = move |_: Input| {
+        let (active, highest) = (active.clone(), highest.clone());
+        async move {
+            let now = active.fetch_add(1, Ordering::SeqCst) + 1;
+            highest.fetch_max(now, Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            active.fetch_sub(1, Ordering::SeqCst);
+            Ok(ToolResultContent::Text("built".into()))
+        }
+    };
+    let mut registry = build_registry(callback.clone());
+    registry
+        .register_typed::<Input, _, _>(tool("lookup"), callback)
+        .unwrap();
+    let mut options = ToolRunnerOptions::default();
+    options.max_parallel_calls = limit;
+    let mut request = request();
+    request.tool_choice = disable.map(|disable| {
+        ToolChoice::Auto
+            .with_disable_parallel_tool_use(disable)
+            .unwrap()
+    });
+    let result = runner(&server, registry, options).run(request, None).await;
+    assert_eq!(result.termination, ToolRunnerTermination::EndTurn);
+    assert_eq!(result.completed_calls.len(), calls.len());
+    peak.load(Ordering::SeqCst)
+}
+
+#[tokio::test]
+async fn disabling_parallel_tool_use_covers_background_calls() {
+    let background = [("a", "build"), ("b", "build"), ("c", "build")];
+    let mixed = [("a", "build"), ("b", "lookup")];
+    for calls in [&background[..], &mixed[..]] {
+        assert_eq!(peak(calls, 1, None).await, 1);
+        assert_eq!(peak(calls, 2, None).await, 2);
+        assert_eq!(peak(calls, 2, Some(false)).await, 2);
+        assert_eq!(peak(calls, 2, Some(true)).await, 1);
+    }
+}
+
 #[tokio::test]
 async fn a_call_made_by_code_is_answered_once_with_its_result() {
     let server = MockServer::start().await;

@@ -102,6 +102,7 @@ impl ToolRegistry {
     /// All limits of [`ToolRunnerOptions`] apply. Usually `call_timeout` and
     /// `overall_timeout` have to be longer than the tool takes, and
     /// `max_parallel_calls` has to be at least 2 for another tool to run meanwhile.
+    /// None does if the tool choice disables parallel tool use.
     /// Not every model supports async tools.
     ///
     /// ```rust

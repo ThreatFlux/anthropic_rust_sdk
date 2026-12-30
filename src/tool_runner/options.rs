@@ -49,7 +49,8 @@ pub struct ToolRunnerOptions {
     /// Maximum serialized tool-result content bytes per call.
     pub max_result_bytes: usize,
     /// Maximum concurrently executing callbacks, including those of background
-    /// tools; defaults to one.
+    /// tools; defaults to one. A tool choice that disables parallel tool use
+    /// lowers it to one.
     pub max_parallel_calls: usize,
     /// Callback failure handling; defaults to returning a partial result.
     pub callback_errors: CallbackErrorPolicy,
