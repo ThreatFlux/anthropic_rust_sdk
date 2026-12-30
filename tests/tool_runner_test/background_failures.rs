@@ -98,26 +98,25 @@ async fn no_call_starts_after_a_background_call_ended_the_run() {
     }
 }
 
-/// Whatever else ends the run, the caller learns that the build failed first.
-#[tokio::test]
-async fn a_background_error_outlives_another_end_of_the_run() {
-    let cut = response(
-        vec![json!({"type":"text","text":"The"})],
-        Some("max_tokens"),
-    );
+/// What the second request can meet while the build fails.
+fn other_ends() -> [(&'static str, ResponseTemplate); 6] {
+    let cut = vec![json!({"type":"text","text":"The"})];
     let refused = json!({"type":"error","error":{"type":"invalid_request_error","message":"no"}});
-    let cases = [
-        ("max_tokens", ok(cut)),
-        (
-            "transport",
-            ResponseTemplate::new(400).set_body_json(refused),
-        ),
+    let refused = ResponseTemplate::new(400).set_body_json(refused);
+    [
+        ("max_tokens", ok(response(cut, Some("max_tokens")))),
+        ("transport", refused),
         ("invalid call", ok(call("b", "unknown"))),
         ("wait", ok(wait("w", json!({})))),
         ("timeout", ok(text("done"))),
         ("cancelled", ok(text("done"))),
-    ];
-    for (case, second) in cases {
+    ]
+}
+
+/// Whatever else ends the run, the caller learns that the build failed first.
+#[tokio::test]
+async fn a_background_error_outlives_another_end_of_the_run() {
+    for (case, second) in other_ends() {
         let mut options = ToolRunnerOptions::default();
         if case == "timeout" {
             options.overall_timeout = Duration::from_millis(300);
