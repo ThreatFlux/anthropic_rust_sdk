@@ -98,6 +98,10 @@ fn client_for_new_version() -> Result<Client> {
 To try the version on one call, set the header in its options with
 `with_header("anthropic-version", "2026-10-21")`. The local checks follow it.
 
+A later `with_header` replaces an earlier one, whatever the case of the name. If
+you fill `RequestOptions::headers` yourself, two entries that differ only in case
+must have the same value. Otherwise the SDK refuses the request.
+
 Version `2026-10-21` has no `temperature`, `top_p` or `top_k` for any model. It
 also refuses document blocks directly in assistant messages and citations on text
 blocks in user messages. The SDK returns `InvalidInput` for these, in Messages

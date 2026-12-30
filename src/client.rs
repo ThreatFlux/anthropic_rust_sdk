@@ -201,15 +201,12 @@ impl Client {
 
     /// The API version a request will use: a header set on its options, or the
     /// configured version.
-    pub(crate) fn api_version(&self, options: Option<&RequestOptions>) -> ApiVersion {
-        options
-            .iter()
-            .flat_map(|options| &options.headers)
-            .find(|(name, _)| name.eq_ignore_ascii_case("anthropic-version"))
-            .map_or_else(
-                || self.config.api_version.clone(),
-                |(_, value)| ApiVersion::from(value.as_str()),
-            )
+    pub(crate) fn api_version(&self, options: Option<&RequestOptions>) -> Result<ApiVersion> {
+        let header = match options {
+            Some(options) => options.header("anthropic-version")?,
+            None => None,
+        };
+        Ok(header.map_or_else(|| self.config.api_version.clone(), ApiVersion::from))
     }
 
     /// Rate limits from the latest response that reported them.
@@ -556,7 +553,7 @@ impl Client {
             }
 
             // Add custom headers from options
-            for (key, value) in &options.headers {
+            for (key, value) in options.checked_headers()? {
                 let header_name = reqwest::header::HeaderName::from_bytes(key.as_bytes())
                     .map_err(|e| Self::config_error("Invalid header name", e))?;
                 headers.insert(

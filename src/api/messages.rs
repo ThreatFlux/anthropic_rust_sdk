@@ -122,13 +122,11 @@ impl MessagesApi {
         mut request: MessageRequest,
         options: Option<RequestOptions>,
     ) -> Result<(Value, Option<RequestOptions>)> {
-        resolve_request(&mut request, &self.client.api_version(options.as_ref()))?;
+        resolve_request(&mut request, &self.client.api_version(options.as_ref())?)?;
         let user_profile_id = request.user_profile_id.take();
         let mut options = options.unwrap_or_default();
         if let Some(user_profile_id) = user_profile_id {
-            options
-                .headers
-                .insert("anthropic-user-profile-id".to_string(), user_profile_id);
+            options.set_header("anthropic-user-profile-id", user_profile_id);
         }
         Ok((serde_json::to_value(request)?, Some(options)))
     }
@@ -140,15 +138,13 @@ impl MessagesApi {
     ) -> Result<(Value, Option<RequestOptions>)> {
         reject_modeled_extras(&request.extra, |request: &TokenCountRequest| &request.extra)?;
         validate_content(&request.messages)?;
-        if self.client.api_version(options.as_ref()) == ApiVersion::V2026_10_21 {
+        if self.client.api_version(options.as_ref())? == ApiVersion::V2026_10_21 {
             validate_version_content(&request.messages)?;
         }
         let user_profile_id = request.user_profile_id.take();
         let mut options = options.unwrap_or_default();
         if let Some(user_profile_id) = user_profile_id {
-            options
-                .headers
-                .insert("anthropic-user-profile-id".to_string(), user_profile_id);
+            options.set_header("anthropic-user-profile-id", user_profile_id);
         }
         Ok((serde_json::to_value(request)?, Some(options)))
     }

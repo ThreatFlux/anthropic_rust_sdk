@@ -103,6 +103,11 @@ All of these are **silent**:
 - When the waits of one request would pass five minutes in total, the error is
   returned at once.
 
+`RequestOptions::with_header` now replaces an earlier header whatever the case of
+its name. A request fails with `InvalidInput` if the public `headers` map holds
+two values for one header under names that differ only in case. Before, either
+value could be sent.
+
 `Config` has a new `api_version` field. A struct literal must set it;
 `Config::new` and the setters are unchanged. `Debug` no longer prints the keys.
 

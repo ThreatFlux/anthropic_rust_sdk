@@ -1,5 +1,6 @@
 //! Common types and utilities
 
+use crate::error::AnthropicError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -28,7 +29,9 @@ impl HttpMethod {
 /// Request options for customizing API calls
 #[derive(Debug, Clone, Default)]
 pub struct RequestOptions {
-    /// Custom headers to include in the request
+    /// Custom headers to include in the request. The case of a name doesn't
+    /// matter to HTTP, so a request is refused if two entries differ only in the
+    /// case of the name and have different values.
     pub headers: HashMap<String, String>,
     /// Deadline for this request, response body included. It replaces the
     /// configured timeout. On a streamed response it ends the stream when it
@@ -58,10 +61,41 @@ impl RequestOptions {
         Self::default()
     }
 
-    /// Add a custom header
+    /// Add a custom header. It replaces one that was set before, whatever the
+    /// case of the name.
     pub fn with_header(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
-        self.headers.insert(key.into(), value.into());
+        self.set_header(key, value);
         self
+    }
+
+    pub(crate) fn set_header(&mut self, key: impl Into<String>, value: impl Into<String>) {
+        let key = key.into();
+        self.headers
+            .retain(|name, _| !name.eq_ignore_ascii_case(&key));
+        self.headers.insert(key, value.into());
+    }
+
+    /// The custom headers, to be sent. A header with two values is refused, since
+    /// the order of the map would decide which one counts.
+    pub(crate) fn checked_headers(&self) -> crate::Result<&HashMap<String, String>> {
+        let mut seen = HashMap::with_capacity(self.headers.len());
+        for (name, value) in &self.headers {
+            let earlier = seen.insert(name.to_ascii_lowercase(), value);
+            if earlier.is_some_and(|earlier| earlier != value) {
+                return Err(AnthropicError::invalid_input(format!(
+                    "the header {} is set to two values",
+                    name.to_ascii_lowercase()
+                )));
+            }
+        }
+        Ok(&self.headers)
+    }
+
+    /// The value of a header, after the same check as when it is sent.
+    pub(crate) fn header(&self, name: &str) -> crate::Result<Option<&str>> {
+        let mut headers = self.checked_headers()?.iter();
+        let found = headers.find(|(key, _)| key.eq_ignore_ascii_case(name));
+        Ok(found.map(|(_, value)| value.trim()))
     }
 
     /// Select the workspace that the request acts on, by ID.
