@@ -60,8 +60,13 @@ impl BackgroundCalls {
         self.enabled && call.name == WAIT_TOOL
     }
 
-    pub(super) fn add_wait(&mut self, call: ToolCall) {
-        self.waits.push(call);
+    /// Keep the `wait` calls of the latest response. The next message answers
+    /// them, or `close` does if the run ends first.
+    pub(super) fn take_waits(&mut self, calls: Vec<ToolCall>) {
+        self.waits = calls
+            .into_iter()
+            .filter(|call| self.is_wait(call))
+            .collect();
     }
 
     pub(super) fn has_open_calls(&self) -> bool {

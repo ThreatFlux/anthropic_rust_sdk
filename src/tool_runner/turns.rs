@@ -81,6 +81,8 @@ impl ToolRunner {
             // An empty turn in the history can keep the model from reporting a late result.
             result.messages.pop();
         }
+        // Before anything can end the run, so that no `wait` stays unanswered.
+        state.background.take_waits(client_calls(&response));
         // A callback may have ended the run while the request was under way.
         state.background.gate.check()?;
         if let Some(termination) = response_termination(response.stop_reason.as_ref()) {
@@ -169,7 +171,6 @@ impl ToolRunner {
             validate_call_allowed(&call, choice, state)
                 .map_err(|error| (ToolRunnerTermination::InvalidToolCall, Some(error)))?;
             if state.background.is_wait(&call) {
-                state.background.add_wait(call);
                 continue;
             }
             let tool = self

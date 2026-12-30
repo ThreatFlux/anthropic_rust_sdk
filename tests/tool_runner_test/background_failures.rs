@@ -113,6 +113,7 @@ async fn a_background_error_outlives_another_end_of_the_run() {
             ResponseTemplate::new(400).set_body_json(refused),
         ),
         ("invalid call", ok(call("b", "unknown"))),
+        ("wait", ok(wait("w", json!({})))),
         ("timeout", ok(text("done"))),
         ("cancelled", ok(text("done"))),
     ];
@@ -141,11 +142,50 @@ async fn a_background_error_outlives_another_end_of_the_run() {
         let error = result.error.as_ref().expect(case).to_string();
         assert!(error.contains("private callback detail"), "{case}: {error}");
         let received = match case {
-            "max_tokens" | "invalid call" => 2,
+            "max_tokens" | "invalid call" | "wait" => 2,
             _ => 1,
         };
         assert_eq!(result.responses.len(), received, "{case}");
-        assert_eq!(last_message(&result), json!([stopped("a")]), "{case}");
+        let history = match case {
+            "wait" => json!([tool_result("w", "A result arrived."), stopped("a")]),
+            _ => json!([stopped("a")]),
+        };
+        assert_eq!(last_message(&result), history, "{case}");
+    }
+}
+
+#[tokio::test]
+async fn a_wait_is_answered_whatever_ends_the_run() {
+    let waiting = || tool_call("w", "wait", json!({}));
+    let beside = |name| {
+        let other = tool_call("b", name, json!({"value": 1}));
+        response(vec![other, waiting()], Some("tool_use"))
+    };
+    let cases = [
+        (
+            response(vec![waiting()], Some("max_tokens")),
+            ToolRunnerTermination::MaxTokens,
+        ),
+        (beside("build"), ToolRunnerTermination::CallLimit),
+        (beside("unknown"), ToolRunnerTermination::InvalidToolCall),
+    ];
+    for (second, termination) in cases {
+        let server = MockServer::start().await;
+        sequence(&server, vec![call("a", "build"), second]).await;
+        let registry = build_registry(|_| futures::future::pending());
+        let mut options = ToolRunnerOptions::default();
+        if termination == ToolRunnerTermination::CallLimit {
+            options.max_tool_calls = 1;
+        }
+        let result = runner(&server, registry, options)
+            .run(request(), None)
+            .await;
+        assert_eq!(result.termination, termination);
+        assert_eq!(result.started_calls, ["a"]);
+        assert_eq!(
+            last_message(&result),
+            json!([tool_result("w", "A result arrived."), stopped("a")])
+        );
     }
 }
 
