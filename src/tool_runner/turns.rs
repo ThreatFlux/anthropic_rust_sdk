@@ -49,8 +49,8 @@ impl ToolRunner {
         state: &mut TurnState,
     ) -> ToolRunnerTermination {
         for _ in 0..self.options.max_turns {
-            if self.cancellation.is_cancelled() {
-                return ToolRunnerTermination::Cancelled;
+            if let Err(failure) = self.check_stopped(&state.background.gate) {
+                return result.stop(failure);
             }
             request.messages = result.messages.clone();
             if let Err(failure) = self
@@ -95,7 +95,8 @@ impl ToolRunner {
         } else {
             Some(Duration::ZERO)
         };
-        self.approve_calls(&prepared).await?;
+        self.approve_calls(&prepared, &state.background.gate)
+            .await?;
         self.execute_calls(prepared, result, started, &mut state.background)
             .await?;
         state.background.deliver(result, limit).await

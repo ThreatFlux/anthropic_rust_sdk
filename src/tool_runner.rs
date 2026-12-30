@@ -35,6 +35,7 @@ use tokio::sync::watch;
 mod background;
 mod cancellation;
 mod execution;
+mod gate;
 mod options;
 mod registry;
 mod result;
@@ -42,6 +43,7 @@ mod turns;
 
 use background::BackgroundCalls;
 pub use cancellation::ToolRunnerCancellation;
+use gate::Gate;
 pub use options::{CallbackErrorPolicy, CompactionReplayPolicy, ToolCall, ToolRunnerOptions};
 use registry::RegisteredTool;
 pub use registry::ToolRegistry;

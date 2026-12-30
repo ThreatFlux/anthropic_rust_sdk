@@ -1,0 +1,65 @@
+use super::*;
+use std::any::Any;
+use tokio::sync::Semaphore;
+
+enum Cause {
+    Failure(RunFailure),
+    Panic(Box<dyn Any + Send>),
+}
+
+#[derive(Default)]
+struct Stop {
+    stopped: bool,
+    /// Why, until the run has taken it.
+    cause: Option<Cause>,
+}
+
+/// What every callback of a run passes before it starts.
+///
+/// A callback that ends the run closes the gate while it still holds its slot,
+/// so no callback that waits for the slot can start after it.
+#[derive(Clone)]
+pub(super) struct Gate {
+    pub(super) slots: Arc<Semaphore>,
+    stop: Arc<Mutex<Stop>>,
+}
+impl Gate {
+    pub(super) fn new(parallel: usize) -> Self {
+        Self {
+            slots: Arc::new(Semaphore::new(parallel)),
+            stop: Arc::default(),
+        }
+    }
+
+    pub(super) fn is_closed(&self) -> bool {
+        self.stop.lock().expect("gate poisoned").stopped
+    }
+
+    /// Close the gate. The first cause is the one that the run reports.
+    pub(super) fn close(&self, failure: RunFailure) {
+        self.close_with(Cause::Failure(failure));
+    }
+
+    pub(super) fn close_after_panic(&self, panic: Box<dyn Any + Send>) {
+        self.close_with(Cause::Panic(panic));
+    }
+
+    fn close_with(&self, cause: Cause) {
+        let mut stop = self.stop.lock().expect("gate poisoned");
+        if !stop.stopped {
+            stop.stopped = true;
+            stop.cause = Some(cause);
+        }
+    }
+
+    /// Fail with the cause if the gate is closed. A panic in a callback reaches
+    /// the caller here.
+    pub(super) fn check(&self) -> RunResult<()> {
+        let cause = self.stop.lock().expect("gate poisoned").cause.take();
+        match cause {
+            None => Ok(()),
+            Some(Cause::Failure(failure)) => Err(failure),
+            Some(Cause::Panic(panic)) => std::panic::resume_unwind(panic),
+        }
+    }
+}

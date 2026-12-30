@@ -1,8 +1,8 @@
 use super::*;
-use tokio::sync::Semaphore;
+use std::panic::AssertUnwindSafe;
 
-type CallOutcome = RunResult<ContentBlock>;
-pub(super) type ExecutedCall = (usize, String, CallOutcome);
+/// Index, ID and result of a call. Without a result the gate knows why.
+pub(super) type ExecutedCall = (usize, String, Option<ContentBlock>);
 
 #[derive(Default)]
 struct CompletedTurn {
@@ -36,11 +36,15 @@ impl CompletedTurn {
 }
 
 impl ToolRunner {
-    pub(super) async fn approve_calls(&self, prepared: &PreparedCalls) -> RunResult<()> {
-        self.check_cancelled()?;
+    pub(super) async fn approve_calls(
+        &self,
+        prepared: &PreparedCalls,
+        gate: &Gate,
+    ) -> RunResult<()> {
+        self.check_stopped(gate)?;
         if let Some(hook) = &self.hook {
             for (call, _) in prepared {
-                self.check_cancelled()?;
+                self.check_stopped(gate)?;
                 let approval = tokio::time::timeout(self.options.call_timeout, hook(call.clone()))
                     .await
                     .unwrap_or_else(|_| Err(AnthropicError::timeout(self.options.call_timeout)));
@@ -58,6 +62,11 @@ impl ToolRunner {
         Ok(())
     }
 
+    pub(super) fn check_stopped(&self, gate: &Gate) -> RunResult<()> {
+        self.check_cancelled()?;
+        gate.check()
+    }
+
     pub(super) async fn execute_calls(
         &self,
         prepared: PreparedCalls,
@@ -65,7 +74,7 @@ impl ToolRunner {
         started: &StartedCalls,
         background: &mut BackgroundCalls,
     ) -> RunResult<()> {
-        self.check_cancelled()?;
+        self.check_stopped(&background.gate)?;
         let mut completed = CompletedTurn::default();
         let mut foreground = Vec::with_capacity(prepared.len());
         // Refuse a note that is too long before any callback of the turn starts.
@@ -85,12 +94,14 @@ impl ToolRunner {
         }
         let execution = futures::stream::iter(foreground)
             .map(|(index, call, tool)| {
-                self.execute_one(index, call, tool, started.clone(), background.slots.clone())
+                self.execute_one(index, call, tool, started.clone(), background.gate.clone())
             })
             .buffer_unordered(background.parallel);
         tokio::pin!(execution);
-        while let Some((index, id, outcome)) = execution.next().await {
-            let block = outcome?;
+        while let Some((index, id, block)) = execution.next().await {
+            let Some(block) = block else {
+                return background.gate.check();
+            };
             completed.record(result, index, id, block);
             self.check_cancelled()?;
         }
@@ -103,22 +114,35 @@ impl ToolRunner {
         call: ToolCall,
         tool: RegisteredTool,
         started: StartedCalls,
-        slots: Arc<Semaphore>,
+        gate: Gate,
     ) -> ExecutedCall {
-        let _slot = slots.acquire().await.expect("slots are never closed");
+        // Held until the gate knows about a failure.
+        let _slot = gate.slots.acquire().await.expect("slots are never closed");
         if let Err(cancellation) = self.check_cancelled() {
-            return (index, call.id, Err(cancellation));
+            gate.close(cancellation);
+        }
+        if gate.is_closed() {
+            return (index, call.id, None);
         }
         started
             .lock()
             .expect("tool-start ledger poisoned")
             .push(call.id.clone());
-        let outcome = tokio::time::timeout(self.options.call_timeout, (tool.callback)(call.input))
-            .await
-            .unwrap_or_else(|_| Err(AnthropicError::timeout(self.options.call_timeout)));
+        let limit = self.options.call_timeout;
+        let callback = async move { (tool.callback)(call.input).await };
+        let ended = tokio::time::timeout(limit, AssertUnwindSafe(callback).catch_unwind()).await;
+        let outcome = match ended {
+            Ok(Ok(outcome)) => outcome,
+            Ok(Err(panic)) => {
+                gate.close_after_panic(panic);
+                return (index, call.id, None);
+            }
+            Err(_) => Err(AnthropicError::timeout(limit)),
+        };
         let block = self
             .make_result_block(outcome)
-            .map_err(|(termination, error)| (termination, Some(error)));
+            .map_err(|(termination, error)| gate.close((termination, Some(error))))
+            .ok();
         (index, call.id, block)
     }
 
