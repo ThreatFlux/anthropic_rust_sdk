@@ -26,6 +26,13 @@ impl HttpMethod {
     }
 }
 
+/// Remove the spaces and tabs around a header value, which HTTP does not count
+/// as part of it. The SDK sends the value without them, so that a check here
+/// reads what the server reads.
+pub(crate) fn trim_header_value(value: &str) -> &str {
+    value.trim_matches([' ', '\t'])
+}
+
 /// Request options for customizing API calls
 #[derive(Debug, Clone, Default)]
 pub struct RequestOptions {
@@ -75,11 +82,13 @@ impl RequestOptions {
         self.headers.insert(key, value.into());
     }
 
-    /// The custom headers, to be sent. A header with two values is refused, since
-    /// the order of the map would decide which one counts.
-    pub(crate) fn checked_headers(&self) -> crate::Result<&HashMap<String, String>> {
+    /// The custom headers as they are sent. A header with two values is refused,
+    /// since the order of the map would decide which one counts.
+    pub(crate) fn checked_headers(&self) -> crate::Result<Vec<(&str, &str)>> {
         let mut seen = HashMap::with_capacity(self.headers.len());
+        let mut headers = Vec::with_capacity(self.headers.len());
         for (name, value) in &self.headers {
+            let value = trim_header_value(value);
             let earlier = seen.insert(name.to_ascii_lowercase(), value);
             if earlier.is_some_and(|earlier| earlier != value) {
                 return Err(AnthropicError::invalid_input(format!(
@@ -87,15 +96,16 @@ impl RequestOptions {
                     name.to_ascii_lowercase()
                 )));
             }
+            headers.push((name.as_str(), value));
         }
-        Ok(&self.headers)
+        Ok(headers)
     }
 
-    /// The value of a header, after the same check as when it is sent.
+    /// The value of a header, exactly as it is sent.
     pub(crate) fn header(&self, name: &str) -> crate::Result<Option<&str>> {
-        let mut headers = self.checked_headers()?.iter();
+        let mut headers = self.checked_headers()?.into_iter();
         let found = headers.find(|(key, _)| key.eq_ignore_ascii_case(name));
-        Ok(found.map(|(_, value)| value.trim()))
+        Ok(found.map(|(_, value)| value))
     }
 
     /// Select the workspace that the request acts on, by ID.

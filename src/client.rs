@@ -143,7 +143,7 @@ use crate::{
     },
     config::{ApiVersion, Config},
     error::{AnthropicError, Result},
-    types::{HttpMethod, RequestOptions},
+    types::{trim_header_value, HttpMethod, RequestOptions},
     utils::{
         http::{HttpClient, RateLimits},
         retry::RetryClient,
@@ -199,14 +199,18 @@ impl Client {
         &self.config
     }
 
-    /// The API version a request will use: a header set on its options, or the
+    /// The API version a request sends: a header set on its options, or the
     /// configured version.
+    ///
+    /// Both are read from their text, so a known version is recognized however
+    /// the configuration spells it.
     pub(crate) fn api_version(&self, options: Option<&RequestOptions>) -> Result<ApiVersion> {
         let header = match options {
             Some(options) => options.header("anthropic-version")?,
             None => None,
         };
-        Ok(header.map_or_else(|| self.config.api_version.clone(), ApiVersion::from))
+        let configured = trim_header_value(self.config.api_version.as_str());
+        Ok(ApiVersion::from(header.unwrap_or(configured)))
     }
 
     /// Rate limits from the latest response that reported them.
@@ -499,7 +503,7 @@ impl Client {
         // Add API version header
         headers.insert(
             "anthropic-version",
-            HeaderValue::from_str(self.config.api_version.as_str())
+            HeaderValue::from_str(self.api_version(options.as_ref())?.as_str())
                 .map_err(|e| Self::config_error("Invalid API version", e))?,
         );
 

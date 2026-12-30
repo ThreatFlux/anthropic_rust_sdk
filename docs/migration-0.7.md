@@ -106,7 +106,8 @@ All of these are **silent**:
 `RequestOptions::with_header` now replaces an earlier header whatever the case of
 its name. A request fails with `InvalidInput` if the public `headers` map holds
 two values for one header under names that differ only in case. Before, either
-value could be sent.
+value could be sent. Spaces and tabs around a custom header value are no longer
+sent.
 
 `Config` has a new `api_version` field. A struct literal must set it;
 `Config::new` and the setters are unchanged. `Debug` no longer prints the keys.
