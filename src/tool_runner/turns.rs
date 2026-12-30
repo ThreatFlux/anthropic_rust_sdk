@@ -81,6 +81,8 @@ impl ToolRunner {
             // An empty turn in the history can keep the model from reporting a late result.
             result.messages.pop();
         }
+        // A callback may have ended the run while the request was under way.
+        state.background.gate.check()?;
         if let Some(termination) = response_termination(response.stop_reason.as_ref()) {
             if termination == ToolRunnerTermination::EndTurn && state.background.has_open_calls() {
                 self.check_replay(&response)?;

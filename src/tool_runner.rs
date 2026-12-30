@@ -156,12 +156,13 @@ impl ToolRunner {
         }
         let calls = BackgroundCalls::new(&request, background, &self.options);
         let mut state = TurnState::new(&request, calls);
-        result.termination = tokio::select! {
+        let termination = tokio::select! {
             biased;
             () = self.cancellation.cancelled() => ToolRunnerTermination::Cancelled,
             () = tokio::time::sleep_until(deadline) => ToolRunnerTermination::OverallTimeout,
             termination = self.run_loop(request, options, streaming, &mut result, &started, &mut state) => termination,
         };
+        result.termination = state.background.gate.settle(&mut result, termination);
         state.background.close(&mut result).await;
         result.started_calls = started.lock().expect("tool-start ledger poisoned").clone();
         result

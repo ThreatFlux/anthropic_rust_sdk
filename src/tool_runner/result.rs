@@ -68,7 +68,9 @@ pub struct ToolRunnerResult {
     pub started_calls: Vec<String>,
     /// IDs whose callbacks completed successfully or produced sanitized errors.
     pub completed_calls: Vec<String>,
-    /// Stop cause.
+    /// Stop cause. If a background callback had already ended the run, that is the
+    /// cause, whatever came of a request under way. Only `Cancelled` goes first,
+    /// and then `error` still holds the callback's error.
     pub termination: ToolRunnerTermination,
     /// A local failure, never automatically copied into prompts or logs.
     pub error: Option<AnthropicError>,

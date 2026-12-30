@@ -52,6 +52,24 @@ impl Gate {
         }
     }
 
+    /// How the run ended. A callback may have ended it while the run was busy
+    /// with something else, like a request that then failed or ran out of time.
+    /// Only a cancellation keeps its termination, since the caller asked for it.
+    pub(super) fn settle(
+        &self,
+        result: &mut ToolRunnerResult,
+        termination: ToolRunnerTermination,
+    ) -> ToolRunnerTermination {
+        match self.check() {
+            Ok(()) => termination,
+            Err((_, error)) if termination == ToolRunnerTermination::Cancelled => {
+                result.error = error;
+                termination
+            }
+            Err(failure) => result.stop(failure),
+        }
+    }
+
     /// Fail with the cause if the gate is closed. A panic in a callback reaches
     /// the caller here.
     pub(super) fn check(&self) -> RunResult<()> {

@@ -19,6 +19,10 @@ impl End {
     }
 }
 
+fn ok(body: Value) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(body)
+}
+
 /// `build` runs in the background and ends while the second request is under
 /// way. The response to that request then calls `lookup`.
 async fn run_with_late_call(
@@ -26,23 +30,33 @@ async fn run_with_late_call(
     policy: CallbackErrorPolicy,
     lookups: Arc<AtomicUsize>,
 ) -> std::result::Result<ToolRunnerResult, JoinError> {
+    let mut options = ToolRunnerOptions::default();
+    options.callback_errors = policy;
+    let cancellation = ToolRunnerCancellation::new();
+    run_with_second(ok(call("b", "lookup")), end, options, lookups, cancellation).await
+}
+
+async fn run_with_second(
+    second: ResponseTemplate,
+    end: End,
+    mut options: ToolRunnerOptions,
+    lookups: Arc<AtomicUsize>,
+    cancellation: ToolRunnerCancellation,
+) -> std::result::Result<ToolRunnerResult, JoinError> {
     let server = MockServer::start().await;
     let requested = Arc::new(Notify::new());
-    let (second, turn) = (requested.clone(), AtomicUsize::new(0));
+    let (notify, turn) = (requested.clone(), AtomicUsize::new(0));
     Mock::given(method("POST"))
         .respond_with(move |_: &Request| {
-            let body = match turn.fetch_add(1, Ordering::SeqCst) {
-                0 => call("a", "build"),
+            match turn.fetch_add(1, Ordering::SeqCst) {
+                0 => ok(call("a", "build")),
                 1 => {
-                    second.notify_one();
-                    call("b", "lookup")
+                    notify.notify_one();
+                    // Leaves the build the time to end before the response is there.
+                    second.clone().set_delay(Duration::from_millis(500))
                 }
-                _ => text("done"),
-            };
-            // Leaves the build the time to end before the runner has the response.
-            ResponseTemplate::new(200)
-                .set_body_json(body)
-                .set_delay(Duration::from_millis(200))
+                _ => ok(text("done")),
+            }
         })
         .mount(&server)
         .await;
@@ -59,10 +73,8 @@ async fn run_with_late_call(
             async { Ok(ToolResultContent::Text("found".into())) }
         })
         .unwrap();
-    let mut options = ToolRunnerOptions::default();
     options.max_result_bytes = 100;
-    options.callback_errors = policy;
-    let runner = runner(&server, registry, options);
+    let runner = runner(&server, registry, options).with_cancellation(cancellation);
     tokio::spawn(async move { runner.run(request(), None).await }).await
 }
 
@@ -83,6 +95,57 @@ async fn no_call_starts_after_a_background_call_ended_the_run() {
         assert_eq!(lookups.load(Ordering::SeqCst), 0);
         assert!(result.completed_calls.is_empty());
         assert_eq!(last_message(&result), json!([stopped("a")]));
+    }
+}
+
+/// Whatever else ends the run, the caller learns that the build failed first.
+#[tokio::test]
+async fn a_background_error_outlives_another_end_of_the_run() {
+    let cut = response(
+        vec![json!({"type":"text","text":"The"})],
+        Some("max_tokens"),
+    );
+    let refused = json!({"type":"error","error":{"type":"invalid_request_error","message":"no"}});
+    let cases = [
+        ("max_tokens", ok(cut)),
+        (
+            "transport",
+            ResponseTemplate::new(400).set_body_json(refused),
+        ),
+        ("invalid call", ok(call("b", "unknown"))),
+        ("timeout", ok(text("done"))),
+        ("cancelled", ok(text("done"))),
+    ];
+    for (case, second) in cases {
+        let mut options = ToolRunnerOptions::default();
+        if case == "timeout" {
+            options.overall_timeout = Duration::from_millis(300);
+        }
+        let cancellation = ToolRunnerCancellation::new();
+        if case == "cancelled" {
+            let token = cancellation.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                token.cancel();
+            });
+        }
+        let lookups = Arc::default();
+        let result = run_with_second(second, End::Error, options, lookups, cancellation)
+            .await
+            .unwrap();
+        let expected = match case {
+            "cancelled" => ToolRunnerTermination::Cancelled,
+            _ => ToolRunnerTermination::CallbackFailed,
+        };
+        assert_eq!(result.termination, expected, "{case}");
+        let error = result.error.as_ref().expect(case).to_string();
+        assert!(error.contains("private callback detail"), "{case}: {error}");
+        let received = match case {
+            "max_tokens" | "invalid call" => 2,
+            _ => 1,
+        };
+        assert_eq!(result.responses.len(), received, "{case}");
+        assert_eq!(last_message(&result), json!([stopped("a")]), "{case}");
     }
 }
 
