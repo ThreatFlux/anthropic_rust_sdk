@@ -24,9 +24,14 @@ pub(super) struct BackgroundCalls {
     /// The latest response's `wait` calls, until they are answered.
     waits: Vec<ToolCall>,
     max_wait: Option<Duration>,
+    max_result_bytes: usize,
 }
 impl BackgroundCalls {
-    pub(super) fn new(request: &MessageRequest, enabled: bool, max_parallel_calls: usize) -> Self {
+    pub(super) fn new(
+        request: &MessageRequest,
+        enabled: bool,
+        options: &ToolRunnerOptions,
+    ) -> Self {
         let max_wait = request
             .tools
             .as_deref()
@@ -37,7 +42,7 @@ impl BackgroundCalls {
         let choice = request.tool_choice.as_ref();
         let parallel = match choice.and_then(ToolChoice::disable_parallel_tool_use) {
             Some(true) => 1,
-            _ => max_parallel_calls.min(Semaphore::MAX_PERMITS),
+            _ => options.max_parallel_calls.min(Semaphore::MAX_PERMITS),
         };
         Self {
             enabled,
@@ -47,6 +52,7 @@ impl BackgroundCalls {
             open: Vec::new(),
             waits: Vec::new(),
             max_wait,
+            max_result_bytes: options.max_result_bytes,
         }
     }
 
@@ -62,6 +68,15 @@ impl BackgroundCalls {
         !self.open.is_empty()
     }
 
+    pub(super) fn check_running_note(&self, call: &ToolCall) -> RunResult<()> {
+        self.check_size(running_note(call))
+    }
+
+    fn check_size(&self, note: String) -> RunResult<()> {
+        execution::check_result_size(&ToolResultContent::Text(note), self.max_result_bytes)
+            .map_err(|(termination, error)| (termination, Some(error)))
+    }
+
     /// Start a callback and return the block that answers its call for now.
     pub(super) fn start(
         &mut self,
@@ -72,10 +87,7 @@ impl BackgroundCalls {
     ) -> ContentBlock {
         let running = ContentBlock::tool_result_with_status(
             &call.id,
-            format!(
-                "{} is running in the background. Its result will follow.",
-                call.name
-            ),
+            running_note(&call),
             ToolResultStatus::Running,
         );
         self.open.push((call.id.clone(), call.name.clone()));
@@ -124,11 +136,16 @@ impl BackgroundCalls {
                 Err(error) => failure = failure.or(Some(error)),
             }
         }
+        let answer = self.wait_answer(!late.is_empty(), held.elapsed());
+        if failure.is_none() && !self.waits.is_empty() {
+            failure = self.check_size(answer.clone()).err();
+        }
         if let Some(failure) = failure {
+            // `close` answers the `wait` calls.
             add_results(&mut result.messages, late);
             return Err(failure);
         }
-        self.add_late_results(result, late, held.elapsed());
+        self.add_late_results(result, late, &answer);
         Ok(())
     }
 
@@ -149,7 +166,8 @@ impl BackgroundCalls {
                 ToolResultStatus::Failed,
             )
         }));
-        self.add_late_results(result, late, Duration::ZERO);
+        let answer = self.wait_answer(!late.is_empty(), Duration::ZERO);
+        self.add_late_results(result, late, &answer);
     }
 
     fn finish(
@@ -163,25 +181,35 @@ impl BackgroundCalls {
         execution::attach_tool_id(block, id)
     }
 
-    fn add_late_results(
-        &mut self,
-        result: &mut ToolRunnerResult,
-        late: Vec<ContentBlock>,
-        held: Duration,
-    ) {
-        let answer = if !late.is_empty() {
+    fn wait_answer(&self, result_arrived: bool, held: Duration) -> String {
+        if result_arrived {
             "A result arrived.".to_owned()
         } else if self.has_open_calls() {
             format!("No news. The wait ended after {} seconds.", held.as_secs())
         } else {
             "No call is running.".to_owned()
-        };
+        }
+    }
+
+    fn add_late_results(
+        &mut self,
+        result: &mut ToolRunnerResult,
+        late: Vec<ContentBlock>,
+        answer: &str,
+    ) {
         let answers = self
             .waits
             .drain(..)
-            .map(|call| ContentBlock::tool_result(call.id, Some(answer.clone())));
+            .map(|call| ContentBlock::tool_result(call.id, Some(answer.to_owned())));
         add_results(&mut result.messages, answers.chain(late).collect());
     }
+}
+
+fn running_note(call: &ToolCall) -> String {
+    format!(
+        "{} is running in the background. Its result will follow.",
+        call.name
+    )
 }
 
 pub(super) fn is_wait_tool(tool: &Tool) -> bool {

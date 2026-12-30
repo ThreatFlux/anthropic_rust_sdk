@@ -68,8 +68,15 @@ impl ToolRunner {
         self.check_cancelled()?;
         let mut completed = CompletedTurn::default();
         let mut foreground = Vec::with_capacity(prepared.len());
+        // Refuse a note that is too long before any callback of the turn starts.
+        for (call, _) in prepared
+            .iter()
+            .filter(|(call, tool)| in_background(call, tool))
+        {
+            background.check_running_note(call)?;
+        }
         for (index, (call, tool)) in prepared.into_iter().enumerate() {
-            if tool.background && call.direct {
+            if in_background(&call, &tool) {
                 let running = background.start(self, call, tool, started.clone());
                 completed.place(result, index, running);
             } else {
@@ -132,18 +139,7 @@ impl ToolRunner {
             }
             Err(error) => return Err((ToolRunnerTermination::CallbackFailed, error)),
         };
-        let bytes = serde_json::to_vec(&content).map_err(|error| {
-            (
-                ToolRunnerTermination::UnsupportedReplay,
-                AnthropicError::from(error),
-            )
-        })?;
-        if bytes.len() > self.options.max_result_bytes {
-            return Err((
-                ToolRunnerTermination::ResultLimit,
-                AnthropicError::invalid_input("tool result exceeds configured byte limit"),
-            ));
-        }
+        check_result_size(&content, self.options.max_result_bytes)?;
         let block = ContentBlock::ToolResult {
             tool_use_id: "pending".into(),
             content: Some(content),
@@ -154,6 +150,32 @@ impl ToolRunner {
             .checked_replay(&Role::User, self.options.unknown_content)
             .map_err(|error| (ToolRunnerTermination::UnsupportedReplay, error))
     }
+}
+
+/// Code that the model runs cannot take an early answer, so its calls are not
+/// run in the background.
+fn in_background(call: &ToolCall, tool: &RegisteredTool) -> bool {
+    tool.background && call.direct
+}
+
+/// Apply `max_result_bytes` to the content of one result for the model.
+pub(super) fn check_result_size(
+    content: &ToolResultContent,
+    max_bytes: usize,
+) -> std::result::Result<(), (ToolRunnerTermination, AnthropicError)> {
+    let bytes = serde_json::to_vec(content).map_err(|error| {
+        (
+            ToolRunnerTermination::UnsupportedReplay,
+            AnthropicError::from(error),
+        )
+    })?;
+    if bytes.len() > max_bytes {
+        return Err((
+            ToolRunnerTermination::ResultLimit,
+            AnthropicError::invalid_input("tool result exceeds configured byte limit"),
+        ));
+    }
+    Ok(())
 }
 
 pub(super) fn attach_tool_id(mut block: ContentBlock, id: String) -> ContentBlock {

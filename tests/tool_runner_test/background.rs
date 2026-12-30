@@ -1,4 +1,5 @@
 use super::*;
+use threatflux_anthropic_sdk::tool_runner::ToolRunnerResult;
 use tokio::sync::Notify;
 
 /// `build` runs in the background until the gate opens; `lookup` opens it.
@@ -87,7 +88,7 @@ fn last(request: &Value) -> &Value {
     &request["messages"].as_array().unwrap().last().unwrap()["content"]
 }
 
-fn last_message(result: &threatflux_anthropic_sdk::tool_runner::ToolRunnerResult) -> Value {
+fn last_message(result: &ToolRunnerResult) -> Value {
     serde_json::to_value(&result.messages.last().unwrap().content).unwrap()
 }
 
@@ -335,7 +336,7 @@ async fn budgets_apply_to_background_calls() {
                 futures::future::pending::<()>().await;
             }
             tokio::time::sleep(Duration::from_millis(200)).await;
-            Ok(ToolResultContent::Text("built".into()))
+            Ok(ToolResultContent::Text("built".repeat(100)))
         });
         let mut options = ToolRunnerOptions::default();
         let expected = match budget {
@@ -344,7 +345,7 @@ async fn budgets_apply_to_background_calls() {
                 ToolRunnerTermination::CallLimit
             }
             "bytes" => {
-                options.max_result_bytes = 1;
+                options.max_result_bytes = 100;
                 ToolRunnerTermination::ResultLimit
             }
             _ => {
@@ -392,6 +393,61 @@ async fn background_calls_share_the_parallel_limit() {
         last(&wire(&server).await[1]),
         &json!([running("a"), running("b"), running("c")])
     );
+}
+
+/// Runs `responses` with a limit of `max` bytes and checks that every result
+/// that was sent keeps to it.
+async fn run_within(max: usize, responses: Vec<Value>) -> ToolRunnerResult {
+    let server = MockServer::start().await;
+    sequence(&server, responses).await;
+    let registry = build_registry(|_| async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        Ok(ToolResultContent::Text("built".into()))
+    });
+    let mut options = ToolRunnerOptions::default();
+    options.max_result_bytes = max;
+    let result = runner(&server, registry, options)
+        .run(request(), None)
+        .await;
+    for request in wire(&server).await {
+        let messages = request["messages"].as_array().unwrap();
+        for block in messages
+            .iter()
+            .filter_map(|m| m["content"].as_array())
+            .flatten()
+        {
+            if block["type"] == "tool_result" {
+                let size = block["content"].to_string().len();
+                assert!(size <= max, "{size} bytes sent: {block}");
+            }
+        }
+    }
+    result
+}
+
+#[tokio::test]
+async fn the_result_limit_covers_the_notes_of_the_runner() {
+    let note = running("a")["content"].to_string().len();
+    for max in [8, note - 1] {
+        let result = run_within(max, vec![call("a", "build")]).await;
+        assert_eq!(result.termination, ToolRunnerTermination::ResultLimit);
+        assert!(result.error.is_some());
+        // The callback has not run, so nothing happened that the model misses.
+        assert!(result.started_calls.is_empty());
+    }
+    let turns = vec![call("a", "build"), wait("w", json!({})), text("done")];
+    let result = run_within(note, turns).await;
+    assert_eq!(result.termination, ToolRunnerTermination::EndTurn);
+    assert_eq!(result.completed_calls, ["a"]);
+
+    let answer = "No call is running.";
+    let result = run_within(answer.len() + 1, vec![wait("w", json!({}))]).await;
+    assert_eq!(result.termination, ToolRunnerTermination::ResultLimit);
+    // The history is still complete.
+    assert_eq!(last_message(&result), json!([tool_result("w", answer)]));
+    let turns = vec![wait("w", json!({})), text("done")];
+    let result = run_within(answer.len() + 2, turns).await;
+    assert_eq!(result.termination, ToolRunnerTermination::EndTurn);
 }
 
 /// Runs one turn with these calls and returns how many callbacks ran at once.

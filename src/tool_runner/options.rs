@@ -46,7 +46,10 @@ pub struct ToolRunnerOptions {
     pub call_timeout: Duration,
     /// Deadline for all HTTP, hook, and callback work.
     pub overall_timeout: Duration,
-    /// Maximum serialized tool-result content bytes per call.
+    /// Maximum serialized content bytes of each tool result sent to the model,
+    /// including the runner's own notes that a background call is running or that
+    /// a `wait` ended. Notes that only close the history of a run that stopped
+    /// early are not sent and do not count.
     pub max_result_bytes: usize,
     /// Maximum concurrently executing callbacks, including those of background
     /// tools; defaults to one. A tool choice that disables parallel tool use
