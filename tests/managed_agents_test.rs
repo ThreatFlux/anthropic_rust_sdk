@@ -453,3 +453,42 @@ async fn an_update_without_initial_events_leaves_them_out() {
     let body: Value = only_request(&server).await.body_json().unwrap();
     assert_eq!(body, json!({"name": "Daily"}));
 }
+
+#[tokio::test]
+async fn a_walk_refuses_a_page_among_the_extras() {
+    let (server, client) = server(json!({"data": [], "next_page": "p2"})).await;
+    let params = SessionListParams::new().with_extra("page", "p1");
+    let walk = client
+        .sessions()
+        .pages(params, PaginationLimits::default(), None);
+    let error = walk.err().expect("refused before the first request");
+    assert!(error.to_string().contains("`page` has a field"), "{error}");
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_walk_keeps_other_extras_on_every_page() {
+    let server = MockServer::start().await;
+    for (page, next) in [("p1", json!("p2")), ("p2", json!(null))] {
+        Mock::given(query_param("page", page))
+            .and(query_param("future_filter", "on"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(json!({"data": [], "next_page": next})),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let params = SessionListParams::new()
+        .page("p1")
+        .with_extra("future_filter", "on");
+    let pages: Vec<_> = client(&server)
+        .sessions()
+        .pages(params, PaginationLimits::default(), None)
+        .unwrap()
+        .collect()
+        .await;
+    assert_eq!(pages.len(), 2);
+    assert!(pages.iter().all(Result::is_ok), "{pages:?}");
+    server.verify().await;
+}

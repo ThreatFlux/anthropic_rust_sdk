@@ -9,6 +9,7 @@ use crate::{
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
+use std::collections::HashMap;
 
 /// A group of endpoints that share a key and a set of beta features.
 #[derive(Clone)]
@@ -106,6 +107,12 @@ impl Resource {
         P: PageParams,
         T: DeserializeOwned + Send + 'static,
     {
+        // It would replace the cursor on every request, and fetch one page forever.
+        if params.extra().contains_key("page") {
+            return Err(AnthropicError::invalid_input(
+                "`page` has a field of its own; set that to choose the first page",
+            ));
+        }
         let first = params.page_mut().take();
         let resource = self.clone();
         paginate(limits, first, move |cursor| {
@@ -130,6 +137,9 @@ impl Resource {
 /// List parameters with a `page` token.
 pub(crate) trait PageParams: Serialize + Send + 'static {
     fn page_mut(&mut self) -> &mut Option<String>;
+
+    /// Parameters that the SDK does not model.
+    fn extra(&self) -> &HashMap<String, Value>;
 }
 
 /// Implement [`PageParams`] for list parameters.
@@ -142,6 +152,10 @@ macro_rules! page_params {
             impl crate::api::resource::PageParams for $name {
                 fn page_mut(&mut self) -> &mut Option<String> {
                     &mut self.page
+                }
+
+                fn extra(&self) -> &std::collections::HashMap<String, serde_json::Value> {
+                    &self.extra
                 }
             }
         )*
