@@ -141,3 +141,24 @@ async fn a_longer_request_timeout_replaces_the_configured_one() {
         .unwrap();
     assert_eq!(message.usage.output_tokens, 2);
 }
+
+/// The server accepts the connection and never answers the TLS handshake,
+/// which counts as connecting.
+#[tokio::test]
+async fn a_request_timeout_also_covers_a_slow_connection() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let uri = format!("https://{}", listener.local_addr().unwrap());
+    let wait = |options: RequestOptions| {
+        let client = client(&uri);
+        async move {
+            let started = Instant::now();
+            let options = options.no_retry();
+            assert!(client.models().get("m", Some(options)).await.is_err());
+            started.elapsed()
+        }
+    };
+    let longer = RequestOptions::new().with_timeout(Duration::from_millis(2500));
+    let (longer, configured) = tokio::join!(wait(longer), wait(RequestOptions::new()));
+    assert!(longer >= Duration::from_millis(2400), "{longer:?}");
+    assert!(configured < Duration::from_millis(2000), "{configured:?}");
+}

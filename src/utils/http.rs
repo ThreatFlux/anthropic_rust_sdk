@@ -29,15 +29,17 @@ pub struct HttpClient {
 impl HttpClient {
     /// Create a new HTTP client
     pub fn new(config: Arc<Config>) -> Self {
-        let connect_timeout = config.timeout.min(MAX_CONNECT_TIMEOUT);
+        // A request can set a longer timeout than the configured one, so that
+        // must not limit the connection here. The total timeout still does.
         let client = Self::build_client(&config, |builder| {
             builder
-                .connect_timeout(connect_timeout)
+                .connect_timeout(MAX_CONNECT_TIMEOUT)
                 .timeout(config.timeout)
         });
+        // No total timeout here, so a short configured one has to apply.
         let stream_client = Self::build_client(&config, |builder| {
             builder
-                .connect_timeout(connect_timeout)
+                .connect_timeout(config.timeout.min(MAX_CONNECT_TIMEOUT))
                 .read_timeout(config.timeout)
         });
 
