@@ -1,5 +1,8 @@
 use super::*;
-use std::{any::Any, sync::PoisonError};
+use std::{
+    any::Any,
+    sync::{MutexGuard, PoisonError},
+};
 use tokio::{sync::Semaphore, time::Instant};
 
 enum Cause {
@@ -55,7 +58,7 @@ impl Gate {
     pub(super) fn admit(&self, id: &str) -> bool {
         // Everything is checked under the lock, since waiting for it takes time. A
         // call so either started before the gate closed or not at all.
-        let mut stop = self.stop.lock().expect("gate poisoned");
+        let mut stop = self.lock();
         if self.cancellation.is_cancelled() {
             stop.close((ToolRunnerTermination::Cancelled, None));
         } else if Instant::now() >= self.deadline {
@@ -69,14 +72,28 @@ impl Gate {
 
     /// The calls that started so far.
     pub(super) fn started_calls(&self) -> Vec<String> {
-        self.stop.lock().expect("gate poisoned").started.clone()
+        self.lock().started.clone()
     }
 
     /// Let no more callbacks start. The caller knows why.
     pub(super) fn shut(&self) {
-        // Runs in a drop, so it must not panic.
-        let mut stop = self.stop.lock().unwrap_or_else(PoisonError::into_inner);
-        stop.stopped = true;
+        self.lock().stopped = true;
+    }
+
+    /// Some of the callers run in a drop, so this must not panic.
+    fn lock(&self) -> MutexGuard<'_, Stop> {
+        self.stop.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Pass on the panic of a callback that was dropped along with the run.
+    pub(super) fn resume_panic(&self) {
+        if std::thread::panicking() {
+            return;
+        }
+        let cause = self.lock().cause.take();
+        if let Some(Cause::Panic(panic)) = cause {
+            std::panic::resume_unwind(panic);
+        }
     }
 
     /// Shut the gate when the returned guard is dropped before `disarm`.
@@ -86,13 +103,13 @@ impl Gate {
 
     /// Close the gate, unless something else closed it before.
     pub(super) fn close(&self, failure: RunFailure) {
-        self.stop.lock().expect("gate poisoned").close(failure);
+        self.lock().close(failure);
     }
 
     /// Close the gate. A panic always reaches the caller, so it takes the place
     /// of a failure, even of one that the run has taken already.
     pub(super) fn close_after_panic(&self, panic: Box<dyn Any + Send>) {
-        let mut stop = self.stop.lock().expect("gate poisoned");
+        let mut stop = self.lock();
         stop.stopped = true;
         if !matches!(stop.cause, Some(Cause::Panic(_))) {
             stop.cause = Some(Cause::Panic(panic));
@@ -121,7 +138,7 @@ impl Gate {
     /// Fail with the cause if the gate is closed. A panic in a callback reaches
     /// the caller here.
     pub(super) fn check(&self) -> RunResult<()> {
-        let cause = self.stop.lock().expect("gate poisoned").cause.take();
+        let cause = self.lock().cause.take();
         match cause {
             None => Ok(()),
             Some(Cause::Failure(failure)) => Err(failure),

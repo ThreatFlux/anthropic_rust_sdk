@@ -230,6 +230,7 @@ impl Drop for BackgroundCalls {
     /// Before the tasks are aborted one by one, and the first one frees its slot.
     fn drop(&mut self) {
         self.gate.shut();
+        self.gate.resume_panic();
     }
 }
 

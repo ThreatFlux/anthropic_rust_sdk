@@ -85,3 +85,78 @@ async fn a_panic_while_a_stopped_callback_is_dropped_reaches_the_caller() {
         assert_eq!(starts, 1, "{case}");
     }
 }
+
+/// What the first of two foreground callbacks does while the second is pending.
+/// Both hold something that panics when it is dropped.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum First {
+    Panics,
+    Fails,
+    StaysPending,
+    /// As above, but the caller drops the run instead of waiting for its timeout.
+    IsDropped,
+}
+
+/// The two callbacks wait for each other before the first one acts.
+fn pair_registry(first: First) -> ToolRegistry {
+    let both = Arc::new(tokio::sync::Barrier::new(2));
+    let mut registry = ToolRegistry::new();
+    registry
+        .register_typed::<Input, _, _>(tool("work"), move |input| {
+            let both = both.clone();
+            async move {
+                if input.value == 1 && first == First::Panics {
+                    both.wait().await;
+                    panic!("the work panicked");
+                }
+                let held = PanicsOnDrop;
+                both.wait().await;
+                if input.value == 1 && first == First::Fails {
+                    // Only the second callback panics.
+                    std::mem::forget(held);
+                    return Err(AnthropicError::invalid_input("private callback detail"));
+                }
+                futures::future::pending().await
+            }
+        })
+        .unwrap();
+    registry
+}
+
+/// Without care a second panic ends the whole process, and this test with it.
+#[tokio::test]
+async fn a_second_callback_that_panics_when_dropped_does_not_end_the_process() {
+    for first in [
+        First::Panics,
+        First::Fails,
+        First::StaysPending,
+        First::IsDropped,
+    ] {
+        let server = MockServer::start().await;
+        let calls = [1, 2].map(|n| tool_call(&n.to_string(), "work", json!({"value": n})));
+        sequence(&server, vec![response(calls.into(), Some("tool_use"))]).await;
+        let mut options = ToolRunnerOptions::default();
+        options.max_parallel_calls = 2;
+        options.overall_timeout = Duration::from_millis(500);
+        if first == First::IsDropped {
+            options.overall_timeout = Duration::from_secs(60);
+        }
+        let runner = runner(&server, pair_registry(first), options);
+        let run = tokio::spawn(async move {
+            let run = runner.run(request(), None);
+            match first {
+                First::IsDropped => {
+                    let limit = Duration::from_millis(500);
+                    tokio::time::timeout(limit, run).await.is_ok()
+                }
+                _ => run.await.error.is_none(),
+            }
+        });
+        let panic = run.await.expect_err("the panic").into_panic();
+        let expected = match first {
+            First::Panics => "the work panicked",
+            _ => "the cleanup panicked",
+        };
+        assert_eq!(panic.downcast_ref(), Some(&expected), "{first:?}");
+    }
+}

@@ -33,6 +33,7 @@ use std::{
 use tokio::sync::watch;
 
 mod background;
+mod callback;
 mod cancellation;
 mod execution;
 mod gate;
