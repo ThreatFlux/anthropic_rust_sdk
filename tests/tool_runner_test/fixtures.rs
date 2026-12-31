@@ -94,3 +94,16 @@ pub(super) fn assert_every_call_is_answered(result: &ToolRunnerResult, case: &st
         }
     }
 }
+
+/// Wait until `count` reaches `expected`, plus a moment for the other tasks.
+///
+/// A fixed delay would end some runs too early on a slow machine.
+pub(super) async fn reached(count: &AtomicUsize, expected: usize) {
+    while count.load(Ordering::SeqCst) < expected {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+}
+
+/// An overall timeout that leaves a slow machine the time to start the callbacks.
+pub(super) const LATE_DEADLINE: Duration = Duration::from_secs(4);

@@ -79,13 +79,13 @@ fn run_until(end: End, slots: usize) -> (Option<ToolRunnerResult>, usize) {
         let mut options = ToolRunnerOptions::default();
         options.max_parallel_calls = slots;
         if end == End::Deadline {
-            options.overall_timeout = Duration::from_secs(1);
+            options.overall_timeout = LATE_DEADLINE;
         }
         let cancellation = ToolRunnerCancellation::new();
         if end == End::Cancelled {
-            let token = cancellation.clone();
+            let (token, counters) = (cancellation.clone(), counters.clone());
             tokio::spawn(async move {
-                tokio::time::sleep(Duration::from_secs(1)).await;
+                reached(&counters.lookups, slots).await;
                 token.cancel();
             });
         }
@@ -94,7 +94,10 @@ fn run_until(end: End, slots: usize) -> (Option<ToolRunnerResult>, usize) {
             .with_execution_hook(keep_worker_busy(&counters, slots));
         let run = runner.run(request(), None);
         match end {
-            End::Dropped => tokio::time::timeout(Duration::from_secs(1), run).await.ok(),
+            End::Dropped => tokio::select! {
+                result = run => Some(result),
+                () = reached(&counters.lookups, slots) => None,
+            },
             _ => Some(run.await),
         }
     });

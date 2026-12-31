@@ -45,16 +45,15 @@ async fn run_until(end: End, background: bool) -> (Option<String>, usize) {
         .unwrap();
 
     let mut options = ToolRunnerOptions::default();
-    let limit = Duration::from_millis(500);
     let cancellation = ToolRunnerCancellation::new();
     match end {
         End::TurnLimit => options.max_turns = 1,
-        End::OverallTimeout => options.overall_timeout = limit,
-        End::CallTimeout => options.call_timeout = limit,
+        End::OverallTimeout => options.overall_timeout = LATE_DEADLINE,
+        End::CallTimeout => options.call_timeout = Duration::from_millis(500),
         End::Cancelled => {
-            let token = cancellation.clone();
+            let (token, starts) = (cancellation.clone(), starts.clone());
             tokio::spawn(async move {
-                tokio::time::sleep(limit).await;
+                reached(&starts, 1).await;
                 token.cancel();
             });
         }
@@ -98,11 +97,12 @@ enum First {
 }
 
 /// The two callbacks wait for each other before the first one acts.
-fn pair_registry(first: First) -> ToolRegistry {
+fn pair_registry(first: First, starts: Arc<AtomicUsize>) -> ToolRegistry {
     let both = Arc::new(tokio::sync::Barrier::new(2));
     let mut registry = ToolRegistry::new();
     registry
         .register_typed::<Input, _, _>(tool("work"), move |input| {
+            starts.fetch_add(1, Ordering::SeqCst);
             let both = both.clone();
             async move {
                 if input.value == 1 && first == First::Panics {
@@ -135,20 +135,21 @@ async fn a_second_callback_that_panics_when_dropped_does_not_end_the_process() {
         let server = MockServer::start().await;
         let calls = [1, 2].map(|n| tool_call(&n.to_string(), "work", json!({"value": n})));
         sequence(&server, vec![response(calls.into(), Some("tool_use"))]).await;
+        let starts = Arc::new(AtomicUsize::new(0));
         let mut options = ToolRunnerOptions::default();
         options.max_parallel_calls = 2;
-        options.overall_timeout = Duration::from_millis(500);
+        options.overall_timeout = LATE_DEADLINE;
         if first == First::IsDropped {
             options.overall_timeout = Duration::from_secs(60);
         }
-        let runner = runner(&server, pair_registry(first), options);
+        let runner = runner(&server, pair_registry(first, starts.clone()), options);
         let run = tokio::spawn(async move {
             let run = runner.run(request(), None);
             match first {
-                First::IsDropped => {
-                    let limit = Duration::from_millis(500);
-                    tokio::time::timeout(limit, run).await.is_ok()
-                }
+                First::IsDropped => tokio::select! {
+                    _ = run => true,
+                    () = reached(&starts, 2) => false,
+                },
                 _ => run.await.error.is_none(),
             }
         });

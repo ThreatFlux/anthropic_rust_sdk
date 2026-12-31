@@ -308,7 +308,7 @@ async fn a_queued_background_call_is_told_apart_from_a_running_one() {
         let mut options = ToolRunnerOptions::default();
         options.max_turns = if later_turn { 2 } else { 1 };
         // The lookup of the later turn waits for the slot too.
-        options.overall_timeout = Duration::from_millis(500);
+        options.overall_timeout = LATE_DEADLINE;
         let result = runner(&server, registry, options)
             .run(request(), None)
             .await;
