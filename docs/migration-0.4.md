@@ -1,10 +1,8 @@
 # Migrating to the 0.4 API
 
-This source implements the [reviewed gap plan](sdk-gap-implementation-plan.md) and
-[design issue #60](https://github.com/ThreatFlux/anthropic_rust_sdk/issues/60).
-The changes require a 0.4 release because Rust enum matches, public struct
-literals, and several field types change. Release Please cut them as v0.4.0
-(pull request #62).
+This guide covers the breaking changes from 0.3 to 0.4. Rust enum matches, public
+struct literals, and several field types change. Install 0.4.1 or later: 0.4.0 was
+not published to crates.io.
 
 ## Content, stop reasons, and replay
 
@@ -132,22 +130,12 @@ Console. Workload tokens cannot create or promote an admin-role service
 account. Broader-scope rule changes and issuer restrictions are enforced by
 the service; API callers can modify only developer/inference workspace rules.
 
-## Release and validation
-
-The compatibility fixes and additions are delivered together as an atomic
-0.4 migration; no 0.3.1 backport or release was published. The implementation
-commit specifies `Release-As: 0.4.0`, and Release Please's pre-1.0 settings
-treat breaking changes as minor bumps. The competing auto-release helper is
-manual and creates a release PR, so it cannot independently tag a partial
-migration after CI completes. Preserve the release footer when squash merging.
-See [Release Please's version override](https://github.com/googleapis/release-please#how-do-i-change-the-version-number).
+## What was checked
 
 Wire contracts and model rules were checked against the official Python SDK
-at `18f25547f20cf5f01da69ac611e700e3bc9ebf21` and current documentation on
-2026-10-03. Offline fixtures, mock HTTP, controlled chunk delivery, and callback
-tests establish the implemented behavior. Live eligibility, billing, OAuth
-permissions and beta availability require separate opt-in smoke tests with
-dedicated credentials; offline validation does not establish live-service parity.
+at `18f25547f20cf5f01da69ac611e700e3bc9ebf21` and the documentation of
+2026-10-03, with offline fixtures and mock HTTP. Live eligibility, billing, OAuth
+permissions and beta availability were not tested.
 
 Primary references: [streaming](https://platform.claude.com/docs/en/build-with-claude/streaming),
 [Opus migration](https://platform.claude.com/docs/en/models/opus-5-5/migration-guide),

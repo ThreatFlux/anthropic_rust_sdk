@@ -13,7 +13,7 @@ use threatflux_anthropic_sdk::{
     builders::MessageBuilder, config::models, models::message::StreamEvent, Client,
 };
 
-/// Token pricing per million tokens (as of 2025)
+/// Token pricing per million tokens
 #[derive(Debug, Clone)]
 struct ModelPricing {
     input_per_million: f64,

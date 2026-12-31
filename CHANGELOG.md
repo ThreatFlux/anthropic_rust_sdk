@@ -113,7 +113,7 @@ not against the live service.
 - **Breaking:** public timestamp and calendar-date fields and API parameters use
   the SDK's re-exported Jiff `Timestamp` and `Date`. RFC3339, calendar-only and
   explicit UTC query formats are preserved; see the
-  [migration guide](docs/maintained-time-migration.md).
+  [migration guide](docs/migration-0.6.md).
 - Rate-limit reset conversion is fallible: unrepresentable reset values are
   ignored without fabricating the current time. Backoff caps and explicit
   numeric Retry-After priority remain unchanged. No chrono advisory exception
@@ -310,7 +310,7 @@ not against the live service.
 - TLS/SSL support for all API communications
 - Input validation and sanitization
 
-## [0.1.0] - 2024-08-29
+## 0.1.0 - 2025-08-29
 
 ### Added
 - Initial public release
@@ -338,5 +338,4 @@ not against the live service.
 - Code examples for all major features
 - Contributing guidelines
 
-[Unreleased]: https://github.com/ThreatFlux/anthropic_rust_sdk/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/ThreatFlux/anthropic_rust_sdk/releases/tag/v0.1.0
+[Unreleased]: https://github.com/ThreatFlux/anthropic_rust_sdk/compare/v0.6.3...HEAD

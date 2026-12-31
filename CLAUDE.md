@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Threatflux is an unofficial Rust SDK for the Anthropic API, with async support, streaming, and clients for Messages, Models, Batches, Files, Skills, Managed Agents, User Profiles, administration, analytics and selected previews. `docs/api-coverage.md` lists what is covered and what is not.
+`threatflux-anthropic-sdk` is an unofficial Rust SDK for the Anthropic API, with async support, streaming, and clients for Messages, Models, Batches, Files, Skills, Managed Agents, User Profiles, administration, analytics and selected previews. `docs/api-coverage.md` lists what is covered and what is not.
 
 ## Common Development Commands
 
@@ -13,14 +13,15 @@ Threatflux is an unofficial Rust SDK for the Anthropic API, with async support, 
 # Build the project
 cargo build
 
-# Run all tests (no API key required; they use mock servers)
-cargo test
+# Run all tests. Unset ANTHROPIC_API_KEY and ANTHROPIC_ADMIN_KEY first: some tests
+# in integration_suite and e2e_test call the live API whenever a key is set.
+cargo test --all-features
 
 # Run the tests inside the library only
 cargo test --lib
 
-# Run integration tests with real API (requires API key)
-cargo test --features real_api_tests
+# Run the real API tests (requires ANTHROPIC_API_KEY; skipped without the variable)
+RUN_REAL_API_TESTS=true cargo test --features real_api_tests --test real_api_suite
 
 # Run a specific test
 cargo test test_name -- --nocapture
@@ -34,11 +35,17 @@ cargo check
 
 ### Code Quality
 ```bash
+# Mirror of .github/workflows/ci.yml; run before a commit
+make ci
+
 # Format code
 cargo fmt
 
 # Run clippy linter
-cargo clippy -- -D warnings
+cargo clippy --all-targets --all-features -- -D warnings
+
+# Check the README, quickstart and local links
+python3 scripts/check_docs.py
 
 # Check for security vulnerabilities
 cargo audit
@@ -50,17 +57,25 @@ cargo doc --open
 ### Running Examples
 ```bash
 # Requires ANTHROPIC_API_KEY environment variable
+cargo run --example quickstart
 cargo run --example basic_message
 cargo run --example streaming_message
 cargo run --example batch_processing
 cargo run --example claude_4_features
 cargo run --example token_usage_tracker
+cargo run --example current_resources
 
 # Also requires ANTHROPIC_AGENT_ID and ANTHROPIC_ENVIRONMENT_ID
 cargo run --example managed_agent_session
 
 # Also requires ANTHROPIC_ADMIN_KEY
 cargo run --example analytics_cost_report
+
+# Requires only ANTHROPIC_AUTH_TOKEN, with the API and admin key variables unset
+cargo run --example oauth_admin
+
+# Requires no key
+cargo run --example sdk_migration
 ```
 
 ## Architecture Overview
@@ -120,7 +135,7 @@ Keys can be loaded from `.env` file or environment.
 
 - **Unit Tests**: Mock HTTP responses using mockito/wiremock
 - **Integration Tests**: Test against mock servers
-- **Real API Tests**: Optional tests against live API (feature-gated with `real_api_tests`)
+- **Real API Tests**: Optional tests against live API (feature-gated with `real_api_tests`, and skipped unless `RUN_REAL_API_TESTS=true`)
 - **Reference Tests**: `tests/reference_test.rs` plays the examples of the published API reference, stored in `tests/fixtures/reference/`, and checks the request and that the types read the whole response
 - Test files follow the pattern: `tests/unit/*_test.rs`, `tests/integration/*_test.rs`
 

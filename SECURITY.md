@@ -49,8 +49,8 @@ official channels unless the SDK itself causes the issue.
 ## Operational guidance
 
 - Load credentials from a secret manager or protected environment variables.
-- Never log `Config`: its `Debug` representation currently includes credential
-  fields.
+- Do not log `Config`. Its `Debug` output leaves the keys out only since 0.7; in
+  0.6.3 and earlier it includes them. The key fields are public either way.
 - Treat `ANTHROPIC_ADMIN_KEY` as a separate, high-privilege secret.
 - Use a custom `ANTHROPIC_BASE_URL` only when the destination is trusted; the
   client sends credentials to that host.

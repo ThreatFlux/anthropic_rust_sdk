@@ -33,8 +33,8 @@ tests, not live requests.
 
 | Variable | Default | Behavior |
 | --- | --- | --- |
-| `ANTHROPIC_API_KEY` | Required | Standard API credential. Values beginning with `sk-ant-` are sent as `x-api-key`; other values are sent as a bearer token. |
-| `ANTHROPIC_ADMIN_KEY` | Unset | Separate credential used for all calls made through `client.admin()?`. |
+| `ANTHROPIC_API_KEY` | Required | Standard API credential. Values beginning with `sk-ant-` are sent as `x-api-key`; other values, and OAuth tokens beginning with `sk-ant-oat01-`, are sent as a bearer token. |
+| `ANTHROPIC_ADMIN_KEY` | Unset | Separate credential used for all calls made through `client.admin()?` and `client.compliance_review()`. |
 | `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | Base origin. The client appends `/v1` and the resource path. |
 | `ANTHROPIC_TIMEOUT` | `600` | Per-attempt timeout in seconds. For a stream, the longest wait between reads. Invalid numeric values fall back to the default. |
 | `ANTHROPIC_MAX_RETRIES` | `3` | Additional attempts for eligible non-streaming failures. Invalid numeric values fall back to the default. |
@@ -45,6 +45,17 @@ tests, not live requests.
 The environment parser accepts any value Rust can parse for the numeric and
 boolean fields. Validate deployment configuration before starting if silently
 falling back would be undesirable.
+
+The OAuth administration client does not use `Config` or a `.env` file. Its
+constructors read other variables, and return an error when `ANTHROPIC_API_KEY`
+or `ANTHROPIC_ADMIN_KEY` is set:
+
+- `OAuthAdminClient::from_env()` needs `ANTHROPIC_AUTH_TOKEN` and accepts
+  `ANTHROPIC_BASE_URL`.
+- `FederationConfig::from_env()` needs `ANTHROPIC_ORGANIZATION_ID`,
+  `ANTHROPIC_SERVICE_ACCOUNT_ID`, `ANTHROPIC_FEDERATION_RULE_ID` and one of
+  `ANTHROPIC_IDENTITY_TOKEN` and `ANTHROPIC_IDENTITY_TOKEN_FILE`. It accepts
+  `ANTHROPIC_WORKSPACE_ID`, and refuses `ANTHROPIC_AUTH_TOKEN` too.
 
 ## Model selection
 
@@ -171,8 +182,8 @@ operations, decide whether duplicate effects are acceptable. Use
 itself.
 
 Uploads (Files, Skills and plugins) are sent once, because their form cannot be
-replayed. Streaming calls bypass the retry client. The SDK does not reconnect, resume, or
-replay a partially consumed stream.
+replayed. Streaming calls bypass the retry client. The SDK does not reconnect,
+resume, or replay a partially consumed stream.
 
 ## Rate limiting and concurrency
 
@@ -247,8 +258,9 @@ repeat. That helper classifies the failure, not the endpoint.
 
 - Never commit `.env` files, credentials, authorization headers, or captured
   production payloads.
-- `Config` derives `Debug` and includes its credential fields. Do not log a
-  `Config` value or expose it in panic/error telemetry.
+- The `Debug` output of `Config` leaves the keys out since 0.7. In 0.6.3 and
+  earlier it includes them, so do not log a `Config` value there or expose it in
+  panic/error telemetry.
 - Keep the admin key separate from the standard API key and grant only the
   permissions the application requires.
 - Custom tracing subscribers and HTTP diagnostics must redact secrets and
@@ -304,8 +316,9 @@ rules would otherwise allow an upgrade.
 
 ## Live-test safety
 
-The `real_api_tests` Cargo feature can enable calls to the live service. Before
-running it:
+The `real_api_tests` Cargo feature together with `RUN_REAL_API_TESTS=true` enables
+calls to the live service. Some other tests in this repository call it whenever
+`ANTHROPIC_API_KEY` is set. Before running them:
 
 1. Use a dedicated, least-privilege test credential.
 2. Confirm the selected model and account limits.

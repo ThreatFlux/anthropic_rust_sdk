@@ -1,7 +1,5 @@
 # API coverage and maturity
 
-> Source snapshot: 2026-12-29, including the unreleased 0.7 migration.
-
 This page records the high-level clients and operations visible in this source
 tree. It does not certify live-service parity, account eligibility, or support
 for every optional request and response field. Anthropic can change endpoints,
@@ -138,8 +136,8 @@ the beta header that its endpoints need.
 - The Compliance API beyond compliance review.
 - Progress updates from background tools in the tool runner.
 
-See the [0.7](migration-0.7.md) and [0.4](migration-0.4.md) migration guides for
-source compatibility and the offline/live validation boundary.
+See the [0.7](migration-0.7.md), [0.6](migration-0.6.md) and
+[0.4](migration-0.4.md) migration guides for source compatibility.
 
 ## Reporting a mismatch
 

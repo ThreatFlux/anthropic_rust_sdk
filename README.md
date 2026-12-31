@@ -17,6 +17,26 @@ describes the `main` branch; the [crates.io release](https://crates.io/crates/th
 can differ. Anthropic's [API documentation](https://platform.claude.com/docs/en/api/overview)
 is authoritative for service behavior and availability.
 
+## Contents
+
+- [Why use it](#why-use-it)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Quickstart](#quickstart)
+- [Cargo features](#cargo-features)
+- [API surface](#api-surface)
+- [Configuration](#configuration)
+- [Models and beta features](#models-and-beta-features)
+- [Administration and analytics](#administration-and-analytics)
+- [Examples](#examples)
+- [Errors](#errors)
+- [Rate limits](#rate-limits)
+- [Upgrading](#upgrading)
+- [Documentation](#documentation)
+- [Development](#development)
+- [Security](#security)
+- [Support and license](#support-and-license)
+
 ## Why use it
 
 - Async-first API built on Tokio and Reqwest.
@@ -25,24 +45,6 @@ is authoritative for service behavior and availability.
 - Configurable timeouts, retries, base URL, and TLS backend.
 - Source-level clients for core, administrative, and selected preview APIs.
 - Compile-checked examples and rustdoc with warnings denied in CI.
-
-The 0.4 API adds lossless content replay, strict streaming collection,
-current Skills, bounded pagination and batch result streams, an optional tool
-runner, and explicit OAuth administration. Read the [0.4 migration guide](docs/migration-0.4.md)
-for public API changes and the [coverage notes](docs/api-coverage.md) for limits.
-The v0.4.0 GitHub release was not published to crates.io; install 0.4.1 or
-later from crates.io for the 0.4 API.
-
-The next breaking release, 0.7, rebuilds Managed Agents, User Profiles, Dreams
-and Tunnels from the published API reference, adds organization and analytics
-clients, and changes error, timeout and retry behavior. Read the
-[0.7 migration guide](docs/migration-0.7.md) before you upgrade: a few changes
-still compile but behave differently.
-
-Starting with 0.5, `DEFAULT_MODEL` is Claude Haiku 5.5 (`claude-haiku-5-5`)
-instead of Claude Sonnet 4.6. Requests that rely on the default now go to
-Haiku 5.5; set the model explicitly where a pipeline needs a more capable one.
-See [Models and beta features](#models-and-beta-features).
 
 ## Requirements
 
@@ -61,7 +63,8 @@ cargo add tokio --features macros,rt-multi-thread
 ```
 
 The Cargo package name uses hyphens; Rust imports use underscores:
-`threatflux_anthropic_sdk`.
+`threatflux_anthropic_sdk`. The `anthropic-rust-sdk` crate on crates.io is a
+different project.
 
 To test unreleased `main` code, use a Git dependency explicitly:
 
@@ -79,7 +82,9 @@ Each [GitHub release](https://github.com/ThreatFlux/anthropic_rust_sdk/releases)
 attaches the `check_my_usage` and `test_api` helper binaries for Linux, macOS
 and Windows with SHA-256 checksums, the `.crate` file and a CycloneDX SBOM. The
 helper image `ghcr.io/threatflux/anthropic-rust-sdk` is published for
-`linux/amd64` and `linux/arm64`. The release workflow signs the image with a
+`linux/amd64` and `linux/arm64`. `test_api` sends one short message with your
+`ANTHROPIC_API_KEY`. `check_my_usage`, the default command of the image, prints a
+fixed sample report and does not read your account. The release workflow signs the image with a
 keyless cosign signature and records GitHub build provenance attestations for
 the image and the release files. Verify them with:
 
@@ -422,8 +427,8 @@ async fn daily_users(client: &Client, since: Date) -> Result<()> {
   [coverage page](docs/api-coverage.md#organization-and-analytics) has the list.
 
 The types are in `models::organization`. Several of these endpoints are in beta,
-and the service decides whether an organization can use them. A credential that can act on several workspaces picks one
-with `RequestOptions::with_workspace(id)`.
+and the service decides whether an organization can use them. A credential that
+can act on several workspaces picks one with `RequestOptions::with_workspace(id)`.
 
 ## Examples
 
@@ -440,7 +445,7 @@ All examples require `ANTHROPIC_API_KEY` at runtime unless noted otherwise.
 | [`current_resources.rs`](examples/current_resources.rs) | Current Skills, file paging, and incremental batch results | `cargo run --example current_resources` |
 | [`managed_agent_session.rs`](examples/managed_agent_session.rs) | A Managed Agents session that streams events; needs an agent and an environment | `cargo run --example managed_agent_session` |
 | [`analytics_cost_report.rs`](examples/analytics_cost_report.rs) | Cost of the last week by product; also needs `ANTHROPIC_ADMIN_KEY` | `cargo run --example analytics_cost_report` |
-| [`oauth_admin.rs`](examples/oauth_admin.rs) | Service accounts and federation; needs only `ANTHROPIC_AUTH_TOKEN` | `cargo run --example oauth_admin` |
+| [`oauth_admin.rs`](examples/oauth_admin.rs) | Service accounts and federation; needs only `ANTHROPIC_AUTH_TOKEN`, with the API and admin key variables unset | `cargo run --example oauth_admin` |
 | [`sdk_migration.rs`](examples/sdk_migration.rs) | Replay and counting after the 0.4 migration; needs no key | `cargo run --example sdk_migration` |
 
 Pricing embedded in an example is illustrative, not a billing authority. Check
@@ -494,14 +499,22 @@ token limit, and for Priority Tier tokens. Each has `limit`, `remaining` and
 `reset`, all optional. The SDK reports these numbers and does not slow down by
 itself.
 
+## Upgrading
+
+Until 1.0, a new minor version can break the public API:
+
+| To version | What changes | Guide |
+| --- | --- | --- |
+| 0.7 | Managed Agents, User Profiles, Dreams and Tunnels types are rebuilt; errors, timeouts and retries behave differently. A few changes still compile | [Migrating to 0.7](docs/migration-0.7.md) |
+| 0.6 | Timestamps and dates use Jiff in place of chrono | [Migrating to 0.6](docs/migration-0.6.md) |
+| 0.5 | `DEFAULT_MODEL` is Claude Haiku 5.5 instead of Claude Sonnet 4.6. Set the model where a pipeline needs a more capable one | [Models](#models-and-beta-features) |
+| 0.4 | Content, stream, Files, Skills and model types change. 0.4.0 is not on crates.io; the first published version is 0.4.1 | [Migrating to 0.4](docs/migration-0.4.md) |
+
 ## Documentation
 
 - [API documentation](https://docs.rs/threatflux-anthropic-sdk)
 - [API coverage and maturity](docs/api-coverage.md)
-- [Migrating to 0.7](docs/migration-0.7.md) and [to 0.4](docs/migration-0.4.md)
-- [SDK feature audit (2026-10-03)](docs/feature-audit-2026-10-03.md)
 - [Configuration and operations](docs/configuration.md)
-- [Endpoint request notes](API_CURL_DOCS.md)
 - [Changelog](CHANGELOG.md)
 - [Contributing guide](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
@@ -512,13 +525,17 @@ itself.
 The fast, credential-free validation path is:
 
 ```bash
-cargo +1.101.0 fmt --all -- --check
-cargo +1.101.0 clippy --all-targets --all-features -- -D warnings
-cargo +1.101.0 test --test unit_suite
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test --test unit_suite
 python3 scripts/check_docs.py
 ```
 
-Live API tests are opt-in and can incur usage. See [CONTRIBUTING.md](CONTRIBUTING.md)
+[rust-toolchain.toml](rust-toolchain.toml) selects the development toolchain,
+which is newer than the MSRV.
+
+Some other tests call the live API when `ANTHROPIC_API_KEY` is set, and can incur
+usage. See [CONTRIBUTING.md](CONTRIBUTING.md)
 for the complete workflow and release process.
 
 ## Security
