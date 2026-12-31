@@ -1,5 +1,5 @@
 use super::*;
-use std::panic::AssertUnwindSafe;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 
 /// Index, ID and result of a call. Without a result the gate knows why.
 pub(super) type ExecutedCall = (usize, String, Option<ContentBlock>);
@@ -71,7 +71,6 @@ impl ToolRunner {
         &self,
         prepared: PreparedCalls,
         result: &mut ToolRunnerResult,
-        started: &StartedCalls,
         background: &mut BackgroundCalls,
     ) -> RunResult<()> {
         self.check_stopped(&background.gate)?;
@@ -86,16 +85,14 @@ impl ToolRunner {
         }
         for (index, (call, tool)) in prepared.into_iter().enumerate() {
             if in_background(&call, &tool) {
-                let running = background.start(self, call, tool, started.clone());
+                let running = background.start(self, call, tool);
                 completed.place(result, index, running);
             } else {
                 foreground.push((index, call, tool));
             }
         }
         let execution = futures::stream::iter(foreground)
-            .map(|(index, call, tool)| {
-                self.execute_one(index, call, tool, started.clone(), background.gate.clone())
-            })
+            .map(|(index, call, tool)| self.execute_one(index, call, tool, background.gate.clone()))
             .buffer_unordered(background.parallel);
         tokio::pin!(execution);
         // Dropped before `execution`, whose callbacks hold slots.
@@ -116,27 +113,26 @@ impl ToolRunner {
         index: usize,
         call: ToolCall,
         tool: RegisteredTool,
-        started: StartedCalls,
         gate: Gate,
     ) -> ExecutedCall {
         // Held until the gate knows about a failure.
         let _slot = gate.slots.acquire().await.expect("slots are never closed");
-        if let Err(cancellation) = self.check_cancelled() {
-            gate.close(cancellation);
-        }
-        if !gate.admit(&call.id, &started) {
+        if !gate.admit(&call.id) {
             return (index, call.id, None);
         }
         let limit = self.options.call_timeout;
         let callback = async move { (tool.callback)(call.input).await };
-        let ended = tokio::time::timeout(limit, AssertUnwindSafe(callback).catch_unwind()).await;
-        let outcome = match ended {
-            Ok(Ok(outcome)) => outcome,
-            Ok(Err(panic)) => {
+        let mut callback = Box::pin(AssertUnwindSafe(callback).catch_unwind());
+        let ended = tokio::time::timeout(limit, &mut callback).await;
+        // What the callback still holds can panic as well when it is dropped.
+        let dropped = catch_unwind(AssertUnwindSafe(|| drop(callback)));
+        let outcome = match (ended, dropped) {
+            (Ok(Err(panic)), _) | (_, Err(panic)) => {
                 gate.close_after_panic(panic);
                 return (index, call.id, None);
             }
-            Err(_) => Err(AnthropicError::timeout(limit)),
+            (Ok(Ok(outcome)), Ok(())) => outcome,
+            (Err(_), Ok(())) => Err(AnthropicError::timeout(limit)),
         };
         let block = self
             .make_result_block(outcome)

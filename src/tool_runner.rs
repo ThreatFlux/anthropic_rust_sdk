@@ -51,7 +51,6 @@ pub use result::{ToolRunnerResult, ToolRunnerTermination};
 use turns::TurnState;
 
 type ExecutionHook = Arc<dyn Fn(ToolCall) -> BoxFuture<'static, Result<()>> + Send + Sync>;
-type StartedCalls = Arc<Mutex<Vec<String>>>;
 type PreparedCalls = Vec<(ToolCall, RegisteredTool)>;
 type RunFailure = (ToolRunnerTermination, Option<AnthropicError>);
 type RunResult<T> = std::result::Result<T, RunFailure>;
@@ -143,7 +142,6 @@ impl ToolRunner {
             termination: ToolRunnerTermination::InvalidRequest,
             error: None,
         };
-        let started = Arc::new(Mutex::new(Vec::new()));
         let deadline = tokio::time::Instant::now() + self.options.overall_timeout;
         request.stream = Some(streaming);
         let background = self.add_tools(&mut request);
@@ -154,16 +152,16 @@ impl ToolRunner {
             result.error = Some(error);
             return result;
         }
-        let calls = BackgroundCalls::new(&request, background, &self.options, deadline);
+        let calls = BackgroundCalls::new(&request, background, self, deadline);
         let mut state = TurnState::new(&request, calls);
         let termination = tokio::select! {
             biased;
             () = self.cancellation.cancelled() => ToolRunnerTermination::Cancelled,
             () = tokio::time::sleep_until(deadline) => ToolRunnerTermination::OverallTimeout,
-            termination = self.run_loop(request, options, streaming, &mut result, &started, &mut state) => termination,
+            termination = self.run_loop(request, options, streaming, &mut result, &mut state) => termination,
         };
         result.termination = state.background.gate.settle(&mut result, termination);
-        state.background.close(&mut result, &started).await;
+        state.background.close(&mut result).await;
         result.answer_unstarted_calls();
         result
     }

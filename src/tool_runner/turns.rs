@@ -45,7 +45,6 @@ impl ToolRunner {
         options: Option<RequestOptions>,
         streaming: bool,
         result: &mut ToolRunnerResult,
-        started: &StartedCalls,
         state: &mut TurnState,
     ) -> ToolRunnerTermination {
         for _ in 0..self.options.max_turns {
@@ -54,7 +53,7 @@ impl ToolRunner {
             }
             request.messages = result.messages.clone();
             if let Err(failure) = self
-                .run_turn(&request, options.clone(), streaming, result, started, state)
+                .run_turn(&request, options.clone(), streaming, result, state)
                 .await
             {
                 return result.stop(failure);
@@ -69,7 +68,6 @@ impl ToolRunner {
         options: Option<RequestOptions>,
         streaming: bool,
         result: &mut ToolRunnerResult,
-        started: &StartedCalls,
         state: &mut TurnState,
     ) -> RunResult<()> {
         let response = self
@@ -101,7 +99,7 @@ impl ToolRunner {
         };
         self.approve_calls(&prepared, &state.background.gate)
             .await?;
-        self.execute_calls(prepared, result, started, &mut state.background)
+        self.execute_calls(prepared, result, &mut state.background)
             .await?;
         state.background.deliver(result, limit).await
     }

@@ -30,7 +30,7 @@ impl BackgroundCalls {
     pub(super) fn new(
         request: &MessageRequest,
         enabled: bool,
-        options: &ToolRunnerOptions,
+        runner: &ToolRunner,
         deadline: Instant,
     ) -> Self {
         let max_wait = request
@@ -43,17 +43,20 @@ impl BackgroundCalls {
         let choice = request.tool_choice.as_ref();
         let parallel = match choice.and_then(ToolChoice::disable_parallel_tool_use) {
             Some(true) => 1,
-            _ => options.max_parallel_calls.min(Semaphore::MAX_PERMITS),
+            _ => runner
+                .options
+                .max_parallel_calls
+                .min(Semaphore::MAX_PERMITS),
         };
         Self {
             enabled,
             parallel,
-            gate: Gate::new(parallel, deadline),
+            gate: Gate::new(parallel, deadline, runner.cancellation.clone()),
             tasks: JoinSet::new(),
             open: Vec::new(),
             waits: Vec::new(),
             max_wait,
-            max_result_bytes: options.max_result_bytes,
+            max_result_bytes: runner.options.max_result_bytes,
         }
     }
 
@@ -89,7 +92,6 @@ impl BackgroundCalls {
         runner: &ToolRunner,
         call: ToolCall,
         tool: RegisteredTool,
-        started: StartedCalls,
     ) -> ContentBlock {
         let running = ContentBlock::tool_result_with_status(
             &call.id,
@@ -99,7 +101,7 @@ impl BackgroundCalls {
         self.open.push((call.id.clone(), call.name.clone()));
         let (runner, gate) = (runner.clone(), self.gate.clone());
         self.tasks
-            .spawn(async move { runner.execute_one(0, call, tool, started, gate).await });
+            .spawn(async move { runner.execute_one(0, call, tool, gate).await });
         running
     }
 
@@ -135,8 +137,8 @@ impl BackgroundCalls {
             ended.push(next);
         }
         let mut late = Vec::new();
-        for (id, block) in ended.into_iter().filter_map(executed) {
-            late.push(self.finish(result, id, block));
+        for ended in ended {
+            late.extend(self.finish(result, ended));
         }
         let mut failure = self.gate.check().err();
         let answer = self.wait_answer(!late.is_empty(), held.elapsed());
@@ -155,16 +157,14 @@ impl BackgroundCalls {
     /// Stop the callbacks that still run and give each open call a final result,
     /// so that the transcript can be continued later. The result says whether the
     /// call had started.
-    pub(super) async fn close(&mut self, result: &mut ToolRunnerResult, started: &StartedCalls) {
+    pub(super) async fn close(&mut self, result: &mut ToolRunnerResult) {
         self.tasks.abort_all();
         let mut late = Vec::new();
         while let Some(ended) = self.tasks.join_next().await {
-            if let Some((id, block)) = executed(ended) {
-                late.push(self.finish(result, id, block));
-            }
+            late.extend(self.finish(result, ended));
         }
         // No callback runs any more, so this is every call that ever started.
-        result.started_calls = started.lock().expect("tool-start ledger poisoned").clone();
+        result.started_calls = self.gate.started_calls();
         // The run has its termination already, but a panic still has to surface.
         let _ = self.gate.check();
         late.extend(self.open.drain(..).map(|(id, name)| {
@@ -181,15 +181,26 @@ impl BackgroundCalls {
         self.add_late_results(result, late, &answer);
     }
 
+    /// The result of a call, unless it was aborted or ended the run.
     fn finish(
         &mut self,
         result: &mut ToolRunnerResult,
-        id: String,
-        block: ContentBlock,
-    ) -> ContentBlock {
+        ended: std::result::Result<ExecutedCall, JoinError>,
+    ) -> Option<ContentBlock> {
+        let (_, id, block) = match ended {
+            Ok(call) => call,
+            Err(error) => {
+                // An aborted callback can still panic when it is dropped.
+                if let Ok(panic) = error.try_into_panic() {
+                    self.gate.close_after_panic(panic);
+                }
+                return None;
+            }
+        };
+        let block = block?;
         self.open.retain(|(open, _)| *open != id);
         result.completed_calls.push(id.clone());
-        execution::attach_tool_id(block, id)
+        Some(execution::attach_tool_id(block, id))
     }
 
     fn wait_answer(&self, result_arrived: bool, held: Duration) -> String {
@@ -255,12 +266,6 @@ pub(super) fn has_unfinished_server_call(response: &MessageResponse) -> bool {
 
 fn seconds(value: Option<&Value>) -> Option<Duration> {
     Duration::try_from_secs_f64(value?.as_f64()?).ok()
-}
-
-/// The ID and the result of a call, unless it was aborted or ended the run.
-fn executed(ended: std::result::Result<ExecutedCall, JoinError>) -> Option<(String, ContentBlock)> {
-    let (_, id, block) = ended.ok()?;
-    Some((id, block?))
 }
 
 /// Add results to the user message that follows the latest response. One message

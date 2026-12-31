@@ -12,6 +12,17 @@ struct Stop {
     stopped: bool,
     /// Why, until the run has taken it.
     cause: Option<Cause>,
+    /// The ledger of started calls.
+    started: Vec<String>,
+}
+impl Stop {
+    /// The first failure is the one that the run reports.
+    fn close(&mut self, failure: RunFailure) {
+        if !self.stopped {
+            self.stopped = true;
+            self.cause = Some(Cause::Failure(failure));
+        }
+    }
 }
 
 /// What every callback of a run passes before it starts.
@@ -23,30 +34,42 @@ pub(super) struct Gate {
     pub(super) slots: Arc<Semaphore>,
     stop: Arc<Mutex<Stop>>,
     deadline: Instant,
+    cancellation: ToolRunnerCancellation,
 }
 impl Gate {
-    pub(super) fn new(parallel: usize, deadline: Instant) -> Self {
+    pub(super) fn new(
+        parallel: usize,
+        deadline: Instant,
+        cancellation: ToolRunnerCancellation,
+    ) -> Self {
         Self {
             slots: Arc::new(Semaphore::new(parallel)),
             stop: Arc::default(),
             deadline,
+            cancellation,
         }
     }
 
-    /// Enter a call into the ledger of started calls, unless the run has ended or
-    /// is out of time.
-    pub(super) fn admit(&self, id: &str, started: &StartedCalls) -> bool {
-        if Instant::now() >= self.deadline {
-            self.close((ToolRunnerTermination::OverallTimeout, None));
+    /// Enter a call into the ledger of started calls, unless the run has ended,
+    /// was cancelled or is out of time.
+    pub(super) fn admit(&self, id: &str) -> bool {
+        // Everything is checked under the lock, since waiting for it takes time. A
+        // call so either started before the gate closed or not at all.
+        let mut stop = self.stop.lock().expect("gate poisoned");
+        if self.cancellation.is_cancelled() {
+            stop.close((ToolRunnerTermination::Cancelled, None));
+        } else if Instant::now() >= self.deadline {
+            stop.close((ToolRunnerTermination::OverallTimeout, None));
         }
-        // Locked until the call is in the ledger, so that it either started before
-        // the gate closed or not at all.
-        let stop = self.stop.lock().expect("gate poisoned");
         if !stop.stopped {
-            let mut started = started.lock().expect("tool-start ledger poisoned");
-            started.push(id.to_owned());
+            stop.started.push(id.to_owned());
         }
         !stop.stopped
+    }
+
+    /// The calls that started so far.
+    pub(super) fn started_calls(&self) -> Vec<String> {
+        self.stop.lock().expect("gate poisoned").started.clone()
     }
 
     /// Let no more callbacks start. The caller knows why.
@@ -61,13 +84,9 @@ impl Gate {
         ShutOnDrop(Some(self.clone()))
     }
 
-    /// Close the gate. The first failure is the one that the run reports.
+    /// Close the gate, unless something else closed it before.
     pub(super) fn close(&self, failure: RunFailure) {
-        let mut stop = self.stop.lock().expect("gate poisoned");
-        if !stop.stopped {
-            stop.stopped = true;
-            stop.cause = Some(Cause::Failure(failure));
-        }
+        self.stop.lock().expect("gate poisoned").close(failure);
     }
 
     /// Close the gate. A panic always reaches the caller, so it takes the place
@@ -122,6 +141,43 @@ impl Drop for ShutOnDrop {
     fn drop(&mut self) {
         if let Some(gate) = &self.0 {
             gate.shut();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::thread;
+
+    /// A call that has to wait for the lock starts only if the run still goes on
+    /// once it has it.
+    #[test]
+    fn a_run_that_ends_while_a_call_waits_for_the_lock_keeps_it_from_starting() {
+        let soon = Duration::from_millis(200);
+        for (cancel, deadline, end) in [
+            (false, soon, Some(ToolRunnerTermination::OverallTimeout)),
+            (true, soon * 100, Some(ToolRunnerTermination::Cancelled)),
+            (false, soon * 100, None),
+        ] {
+            let cancellation = ToolRunnerCancellation::new();
+            let gate = Gate::new(1, Instant::now() + deadline, cancellation.clone());
+            let admitted = thread::scope(|scope| {
+                let held = gate.stop.lock().unwrap();
+                let call = scope.spawn(|| gate.admit("a"));
+                thread::sleep(soon / 2);
+                assert!(!call.is_finished());
+                if cancel {
+                    cancellation.cancel();
+                }
+                thread::sleep(soon);
+                drop(held);
+                call.join().unwrap()
+            });
+            assert_eq!(admitted, end.is_none());
+            assert_eq!(gate.started_calls().is_empty(), end.is_some());
+            let cause = gate.check().err().map(|(termination, _)| termination);
+            assert_eq!(cause, end);
         }
     }
 }
