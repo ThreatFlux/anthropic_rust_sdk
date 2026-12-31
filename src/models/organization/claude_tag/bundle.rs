@@ -44,7 +44,7 @@ response_struct! {
         required {
             /// Audience of the token
             audience: String,
-            /// URL of the issuer
+            /// The token's `iss` claim
             issuer: String,
             /// How long each token is valid
             jwt_lifetime_seconds: i64,
@@ -319,7 +319,7 @@ request_struct! {
         required {
             /// Audience of the token
             audience: String,
-            /// URL of the issuer
+            /// The token's `iss` claim
             issuer: String,
             /// RSA private key in PEM format
             private_key: SecretString,
@@ -352,8 +352,8 @@ open_tagged_enum! {
         Basic {
             /// Password
             password: SecretString,
-            /// User name
-            username: String,
+            /// User name. It is never returned
+            username: SecretString,
         },
         /// `gcp_service_account_key`
         #[serde(rename = "gcp_service_account_key")]
@@ -379,7 +379,7 @@ request_struct! {
         optional {
             /// Audience of the token
             audience: String,
-            /// URL of the issuer
+            /// The token's `iss` claim
             issuer: String,
             /// RSA private key in PEM format
             private_key: SecretString,
@@ -412,8 +412,8 @@ open_tagged_enum! {
         Basic {
             /// Password
             password: SecretString,
-            /// User name
-            username: String,
+            /// User name. It is never returned
+            username: SecretString,
         },
         /// `gcp_service_account_key`
         #[serde(rename = "gcp_service_account_key")]
@@ -424,8 +424,8 @@ open_tagged_enum! {
             /// OAuth scopes, separated by spaces
             #[serde(default, skip_serializing_if = "Option::is_none")]
             scope: Option<String>,
-            /// Email address of the Google Workspace user to act as. `None` acts as the service
-            /// account
+            /// Email address of the Google Workspace user to act as. A field left out keeps the
+            /// stored user, and `FieldUpdate::Null` removes it, to act as the service account
             #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
             subject: FieldUpdate<String>,
         },
@@ -443,11 +443,13 @@ request_struct! {
             hosts: Vec<String>,
         }
         clearable {
-            /// HTTP methods. All of them when `None`
+            /// HTTP methods, as the whole list. `FieldUpdate::Null` covers all of them
             methods: Vec<ClaudeTagBundleDomainMethod>,
-            /// Regular expressions for the path. All paths when `None`
+            /// Regular expressions for the path, as the whole list. `FieldUpdate::Null` covers
+            /// all paths
             path_patterns: Vec<String>,
-            /// Ports. All of them when `None`
+            /// Ports, as the whole list. `FieldUpdate::Null` covers all of them, which a rule
+            /// that allows requests cannot do
             ports: Vec<i64>,
         }
     }

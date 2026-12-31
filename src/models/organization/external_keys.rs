@@ -47,7 +47,7 @@ open_tagged_enum! {
             /// Region
             #[serde(default, skip_serializing_if = "Option::is_none")]
             region: Option<String>,
-            /// ARN of the IAM role
+            /// Deprecated. The API ignores it
             #[serde(default, skip_serializing_if = "Option::is_none")]
             role_arn: Option<String>,
         },

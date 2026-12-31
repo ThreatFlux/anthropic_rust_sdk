@@ -50,7 +50,7 @@ request_struct! {
     /// Settings of the built-in tools without settings of their own.
     pub struct AgentToolDefaults {
         optional {
-            /// Whether the tool is available to the agent
+            /// Whether the tools are available to the agent. True when unset
             enabled: bool,
             /// When a call needs confirmation
             permission_policy: PermissionPolicy,
@@ -78,7 +78,7 @@ request_struct! {
     /// Settings of an MCP server's tools without settings of their own.
     pub struct McpToolDefaults {
         optional {
-            /// Whether the tool is available to the agent
+            /// Whether the server's tools are available to the agent. True when unset
             enabled: bool,
             /// When a call needs confirmation
             permission_policy: PermissionPolicy,
@@ -127,7 +127,7 @@ open_tagged_enum! {
             /// Settings of single tools, which override `default_config`
             #[serde(default, skip_serializing_if = "Option::is_none")]
             configs: Option<Vec<AgentToolConfig>>,
-            /// Settings of the tools that `configs` does not list
+            /// Settings of all these tools, which `configs` can override
             #[serde(default, skip_serializing_if = "Option::is_none")]
             default_config: Option<AgentToolDefaults>,
         },
@@ -137,7 +137,7 @@ open_tagged_enum! {
             /// Settings of single tools, which override `default_config`
             #[serde(default, skip_serializing_if = "Option::is_none")]
             configs: Option<Vec<McpToolConfig>>,
-            /// Settings of the tools that `configs` does not list
+            /// Settings of all the server's tools, which `configs` can override
             #[serde(default, skip_serializing_if = "Option::is_none")]
             default_config: Option<McpToolDefaults>,
             /// Name of the MCP server, as in the agent's `mcp_servers`

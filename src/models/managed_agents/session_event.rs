@@ -262,7 +262,7 @@ response_struct! {
     /// The events that were accepted.
     pub struct SendSessionEvents {
         optional {
-            /// What to work on
+            /// The events that were sent
             data: Vec<SessionEvent>,
         }
     }

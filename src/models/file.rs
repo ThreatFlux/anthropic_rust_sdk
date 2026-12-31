@@ -48,9 +48,9 @@ pub struct File {
     pub created_at: Timestamp,
     /// When the file was last modified
     pub updated_at: Option<Timestamp>,
-    /// File status
+    /// Not a field of the API
     pub status: Option<FileStatus>,
-    /// Error information if file processing failed
+    /// Not a field of the API
     pub error: Option<FileError>,
     /// Future metadata retained without data loss.
     #[serde(flatten, default)]

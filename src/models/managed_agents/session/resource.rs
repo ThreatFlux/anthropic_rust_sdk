@@ -169,7 +169,7 @@ request_struct! {
     /// A new token for a repository in a session.
     pub struct SessionResourceUpdateRequest {
         required {
-            /// GitHub token for cloning. Needed for private repositories
+            /// New GitHub token, which replaces the current one
             authorization_token: SecretString,
         }
     }

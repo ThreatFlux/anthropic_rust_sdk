@@ -162,7 +162,7 @@ open_tagged_enum! {
             /// Whether the agent may write to the store
             #[serde(default, skip_serializing_if = "Option::is_none")]
             access: Option<MemoryStoreAccess>,
-            /// How the agent should use the store in this session
+            /// How the agent should use the store in the deployment's sessions
             #[serde(default, skip_serializing_if = "Option::is_none")]
             instructions: Option<String>,
         },
@@ -330,7 +330,7 @@ request_struct! {
             name: String,
         }
         clearable {
-            /// Spending limit. `None` means no limit
+            /// Spending limit of future sessions. `FieldUpdate::Null` removes it
             budget: BudgetLimit,
             /// Description
             description: String,
@@ -338,7 +338,8 @@ request_struct! {
             metadata: HashMap<String, Option<String>>,
             /// Files, repositories and memory stores available in the container
             resources: Vec<SessionResourceParams>,
-            /// When to run. Without one, runs are started by hand
+            /// When to run. `FieldUpdate::Null` removes the schedule, so that runs are started
+            /// by hand
             schedule: DeploymentSchedule,
             /// IDs of the vaults whose credentials the session can use
             vault_ids: Vec<String>,

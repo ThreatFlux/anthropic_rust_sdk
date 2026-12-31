@@ -8,13 +8,13 @@ response_struct! {
     /// A user with a spend limit.
     pub struct SpendLimitUser {
         required {
-            /// Whether the account is gone or no longer a member
+            /// Whether the account has been deleted
             deleted: bool,
             /// ID of the user
             user_id: String,
         }
         optional {
-            /// Email address. `None` without a verified one
+            /// Email address. `None` when the account is unavailable or deleted
             email_address: String,
             /// Name
             name: String,
@@ -105,7 +105,7 @@ open_tagged_enum! {
         /// A service that the organization runs
         #[serde(rename = "organization_service")]
         OrganizationService {
-            /// Which of Anthropic's processes did it
+            /// Name of the service that the limit covers
             service: String,
         },
         /// The organization
@@ -189,7 +189,7 @@ response_struct! {
         required {
             /// ID
             id: String,
-            /// Who it is about
+            /// Who asked for the increase
             actor: SpendLimitActor,
             /// When it was created
             created_at: Timestamp,
@@ -231,7 +231,8 @@ response_struct! {
             updated_at: Timestamp,
         }
         optional {
-            /// The limit in cents, as a decimal string. `None` means no limit
+            /// The limit in cents, as a decimal string. `None` means no limit in this scope,
+            /// though one of another scope can still apply
             amount: String,
             /// A raise that was approved automatically and will lapse
             auto_raise: SpendLimitAutoRaise,
@@ -245,7 +246,7 @@ response_struct! {
         required {
             /// ID
             id: String,
-            /// Who it is about
+            /// Who asked for the increase
             actor: SpendLimitActor,
             /// When it was created
             created_at: Timestamp,
@@ -331,7 +332,7 @@ request_struct! {
             limit: u32,
             /// Token from the previous page's `next_page`
             page: String,
-            /// Period that the limit covers
+            /// Only limits for this period
             period: Vec<SpendLimitPeriod>,
             /// Only these users
             user_ids: Vec<String>,
@@ -401,7 +402,8 @@ request_struct! {
     /// A spend limit to set.
     pub struct SpendLimitSetRequest {
         required {
-            /// The limit in cents, as a decimal string
+            /// The limit in cents, as a decimal string. `None` sets that this scope has no
+            /// limit
             amount: Option<String>,
             /// What the limit covers
             scope: SpendLimitScopeParams,

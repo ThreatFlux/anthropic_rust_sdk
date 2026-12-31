@@ -18,7 +18,7 @@ response_struct! {
             directory_url: String,
             /// Name
             name: String,
-            /// URL
+            /// Origin of the server's URL, without path or query
             url: String,
         }
     }
@@ -53,7 +53,8 @@ open_tagged_enum! {
         /// A person
         #[serde(rename = "user_actor")]
         UserActor {
-            /// Email address. `None` without a verified one
+            /// Email address. `None` once the person has left the organization or deleted the
+            /// account
             #[serde(default, skip_serializing_if = "Option::is_none")]
             email_address: Option<String>,
             /// Name
@@ -115,7 +116,7 @@ response_struct! {
     /// A member who asked for a connector.
     pub struct ConnectorRequestRequester {
         required {
-            /// Who it is about
+            /// The member who asked
             actor: ConnectorActor,
             /// When it was created
             created_at: Timestamp,
@@ -229,7 +230,7 @@ response_struct! {
             name: String,
             /// Who changed it last
             updated_by: ConnectorActor,
-            /// URL
+            /// Origin of the server's URL, without path or query
             url: String,
         }
     }
@@ -355,7 +356,7 @@ request_struct! {
             page: String,
             /// Only these resolutions
             resolution_ids: Vec<String>,
-            /// Status
+            /// Only these statuses
             status: Vec<ConnectorRequestStatus>,
         }
     }
@@ -389,9 +390,9 @@ request_struct! {
             created_at_lte: Timestamp,
             /// Only these directory connectors
             directory_connector_ids: Vec<String>,
-            /// Whether it is switched on
+            /// Only connectors that are switched on, or only those that are off
             enabled: bool,
-            /// Whether it comes from the directory
+            /// Only those from the directory, or only others
             installation_source: ConnectorInstallationSource,
             /// Page size
             limit: u32,

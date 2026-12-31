@@ -44,7 +44,8 @@ open_tagged_enum! {
         /// Memories below a common path
         #[serde(rename = "memory_prefix")]
         MemoryPrefix {
-            /// Path in the store, starting with `/`
+            /// Path prefix of the memories, ending in `/`. Pass it as `path_prefix` to list
+            /// them
             path: String,
         },
     }
@@ -153,7 +154,7 @@ response_struct! {
             operation: MemoryVersionOperation,
         }
         optional {
-            /// Text of this version. `None` in the basic view or once redacted
+            /// Text of this version. `None` in the basic view, for a deletion and once redacted
             content: String,
             /// SHA-256 of the content, in lowercase hex
             content_sha256: String,
@@ -186,7 +187,7 @@ request_struct! {
     pub struct MemoryPrecondition {
         type "content_sha256";
         optional {
-            /// SHA-256 of the content, in lowercase hex
+            /// SHA-256 that the memory's current content must have, in lowercase hex
             content_sha256: String,
         }
     }
@@ -234,7 +235,7 @@ request_struct! {
         clearable {
             /// New text of the memory
             content: String,
-            /// Path in the store, starting with `/`
+            /// New path, starting with `/`, which renames the memory
             path: String,
         }
     }

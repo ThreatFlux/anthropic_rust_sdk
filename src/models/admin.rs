@@ -946,9 +946,10 @@ pub struct WorkspaceUpdateRequest {
     /// Customer-managed encryption key. It can't be replaced later.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external_key_id: Option<String>,
-    /// Your own key-value pairs.
+    /// Your own key-value pairs. A value of `None` is sent as `null`, which the API
+    /// accepts in an update.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tags: Option<HashMap<String, String>>,
+    pub tags: Option<HashMap<String, Option<String>>>,
     /// User profile to attach. It can't be replaced later.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_profile_id: Option<String>,
@@ -1034,7 +1035,7 @@ impl WorkspaceUpdateRequest {
     ) -> Self {
         self.tags = Some(
             tags.into_iter()
-                .map(|(key, value)| (key.into(), value.into()))
+                .map(|(key, value)| (key.into(), Some(value.into())))
                 .collect(),
         );
         self

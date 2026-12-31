@@ -298,7 +298,7 @@ request_struct! {
             claude_project_ids: Vec<String>,
             /// Only these Claude tag categories
             claude_tag_categories: Vec<AnalyticsClaudeTagCategory>,
-            /// Only these Claude tag users
+            /// Only Claude in Slack usage by these users, by Slack user ID
             claude_tag_user_ids: Vec<String>,
             /// Only these context windows
             context_windows: Vec<AnalyticsContextWindow>,
@@ -361,7 +361,7 @@ request_struct! {
             bucket_width: AnalyticsBucketWidth,
             /// Only these Claude tag categories
             claude_tag_categories: Vec<AnalyticsClaudeTagCategory>,
-            /// Only these Claude tag users
+            /// Only Claude in Slack usage by these users, by Slack user ID
             claude_tag_user_ids: Vec<String>,
             /// Only these context windows
             context_windows: Vec<AnalyticsContextWindow>,
@@ -403,7 +403,7 @@ request_struct! {
             bucket_width: AnalyticsBucketWidth,
             /// Only these Claude tag categories
             claude_tag_categories: Vec<AnalyticsClaudeTagCategory>,
-            /// Only these Claude tag users
+            /// Only Claude in Slack usage by these users, by Slack user ID
             claude_tag_user_ids: Vec<String>,
             /// Only these context windows
             context_windows: Vec<AnalyticsContextWindow>,

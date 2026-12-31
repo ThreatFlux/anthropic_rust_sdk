@@ -69,7 +69,7 @@ request_struct! {
         required {
             /// Slack's ID of the channel
             channel_id: String,
-            /// ID of the workspace
+            /// Slack's ID of the workspace that the channel is in
             workspace_id: String,
         }
     }

@@ -44,17 +44,17 @@ pub struct MessageBatch {
     pub object_type: String,
     /// Current processing status
     pub processing_status: MessageBatchStatus,
-    /// Number of requests in the batch
+    /// Number of requests in each status
     pub request_counts: RequestCounts,
     /// When the batch was created
     pub created_at: Timestamp,
-    /// When the batch processing started
+    /// Not a field of the API
     #[serde(default)]
     pub in_progress_at: Option<Timestamp>,
     /// When the batch processing completed
     #[serde(default, alias = "ended_at")]
     pub completed_at: Option<Timestamp>,
-    /// When the batch was cancelled
+    /// Not a field of the API. Use `cancel_initiated_at`
     #[serde(default)]
     pub cancelled_at: Option<Timestamp>,
     /// When cancellation was requested, if it was
@@ -63,15 +63,15 @@ pub struct MessageBatch {
     /// When the batch was archived and its results became unavailable
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived_at: Option<Timestamp>,
-    /// When the batch failed
+    /// Not a field of the API
     #[serde(default)]
     pub failed_at: Option<Timestamp>,
     /// When the batch expires (if not processed)
     pub expires_at: Timestamp,
-    /// Error information if the batch failed
+    /// Not a field of the API. Each result holds the error of its request
     #[serde(default)]
     pub error: Option<BatchError>,
-    /// Results file ID (available after completion)
+    /// Not a field of the API. Use `results_url`
     #[serde(default)]
     pub results_file_id: Option<String>,
     /// URL to download the batch results (Anthropic's primary delivery mechanism)

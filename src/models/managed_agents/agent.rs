@@ -148,7 +148,7 @@ response_struct! {
             mcp_servers: Vec<McpServer>,
             /// Your own key-value pairs
             metadata: HashMap<String, String>,
-            /// Model ID
+            /// Model and its settings
             model: AgentModel,
             /// Name
             name: String,
@@ -180,7 +180,7 @@ request_struct! {
         required {
             /// Name
             name: String,
-            /// Model ID
+            /// Model and its settings
             model: AgentModel,
         }
         optional {

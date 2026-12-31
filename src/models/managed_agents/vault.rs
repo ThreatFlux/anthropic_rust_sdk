@@ -193,7 +193,7 @@ response_struct! {
     /// Result of a token renewal.
     pub struct CredentialRefreshCheck {
         required {
-            /// Current status
+            /// How the renewal went
             status: CredentialRefreshStatus,
         }
         optional {
@@ -221,7 +221,7 @@ response_struct! {
             credential_id: String,
             /// Whether the credential can be renewed
             has_refresh_token: bool,
-            /// Current status
+            /// Verdict of the whole check
             status: CredentialValidationStatus,
             /// When the check ran
             validated_at: Timestamp,
@@ -231,7 +231,7 @@ response_struct! {
         optional {
             /// The step that failed, or `None`
             mcp_probe: McpProbe,
-            /// How to renew the access token
+            /// Result of renewing the token after a 401. `None` when that was not tried
             refresh: CredentialRefreshCheck,
         }
     }

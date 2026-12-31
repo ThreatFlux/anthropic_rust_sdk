@@ -81,12 +81,42 @@ fn keys_and_worker_secrets_are_not_printed() {
     let secret = work.secret.as_ref().map(|secret| secret.expose_secret());
     assert_eq!(secret, Some("private-value"));
 
-    let key = json!({"type": "gcp_service_account_key", "key": "private-value", "scope": "s"});
-    let auth: ClaudeTagBundleCredentialAuthParams = serde_json::from_value(key.clone()).unwrap();
-    let update: ClaudeTagBundleCredentialAuthUpdate = serde_json::from_value(key.clone()).unwrap();
-    assert!(!format!("{auth:?} {update:?}").contains("private-value"));
-    assert_eq!(serde_json::to_value(auth).unwrap(), key);
-    assert_eq!(serde_json::to_value(update).unwrap(), key);
+    for key in [
+        json!({"type": "gcp_service_account_key", "key": "private-value", "scope": "s"}),
+        json!({"type": "basic", "username": "private-value", "password": "private-value"}),
+    ] {
+        let auth: ClaudeTagBundleCredentialAuthParams =
+            serde_json::from_value(key.clone()).unwrap();
+        let update: ClaudeTagBundleCredentialAuthUpdate =
+            serde_json::from_value(key.clone()).unwrap();
+        assert!(!format!("{auth:?} {update:?}").contains("private-value"));
+        assert_eq!(serde_json::to_value(auth).unwrap(), key);
+        assert_eq!(serde_json::to_value(update).unwrap(), key);
+    }
+}
+
+#[test]
+fn a_delegated_user_is_kept_when_left_out_and_removed_by_null() {
+    let sent = |subject: FieldUpdate<String>| {
+        let mut auth: ClaudeTagBundleCredentialAuthUpdate =
+            serde_json::from_value(json!({"type": "gcp_service_account_key"})).unwrap();
+        if let ClaudeTagBundleCredentialAuthUpdate::GcpServiceAccountKey { subject: s, .. } =
+            &mut auth
+        {
+            *s = subject;
+        }
+        serde_json::to_value(auth).unwrap()
+    };
+    let kind = "gcp_service_account_key";
+    assert_eq!(sent(FieldUpdate::Missing), json!({"type": kind}));
+    assert_eq!(
+        sent(FieldUpdate::Null),
+        json!({"type": kind, "subject": null})
+    );
+    assert_eq!(
+        sent(FieldUpdate::Value("ada@example.com".into())),
+        json!({"type": kind, "subject": "ada@example.com"})
+    );
 }
 
 #[tokio::test]

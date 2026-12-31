@@ -231,13 +231,13 @@ response_struct! {
             iteration: i64,
             /// ID of the outcome
             outcome_id: String,
-            /// Outcome
+            /// State of the evaluation, such as `running` or `satisfied`
             result: String,
         }
         optional {
             /// When the outcome was settled
             completed_at: Timestamp,
-            /// Readable explanation. The wording can change
+            /// The grader's explanation of its latest evaluation
             explanation: String,
         }
     }
@@ -279,7 +279,7 @@ response_struct! {
             cache_creation: SessionCacheCreationUsage,
             /// Tokens read from the prompt cache
             cache_read_input_tokens: i64,
-            /// Uncached input tokens
+            /// Input tokens of all turns
             input_tokens: i64,
             /// Cost so far at list price
             list_cost: MonetaryAmount,
@@ -437,7 +437,7 @@ request_struct! {
         optional {
             /// MCP servers that the agent can use
             mcp_servers: Vec<McpServer>,
-            /// Model ID
+            /// Model and settings that replace the agent's own
             model: AgentModel,
             /// Skills that the agent can use
             skills: Vec<AgentSkill>,
@@ -499,7 +499,7 @@ request_struct! {
             async_tools: SessionAsyncTools,
             /// Spending limit. `None` means no limit
             budget: BudgetLimit,
-            /// Events sent to each session as soon as it exists
+            /// Events sent to the session as soon as it exists
             initial_events: Vec<SendEvent>,
             /// Your own key-value pairs
             metadata: HashMap<String, String>,
@@ -517,13 +517,15 @@ request_struct! {
     /// Changes to a session. Fields left out keep their value.
     pub struct SessionUpdateRequest {
         optional {
-            /// The agent and the version of it to run
+            /// Tools and MCP servers to replace in the session's agent. The session must not be
+            /// running
             agent: SessionAgentUpdate,
-            /// IDs of the vaults whose credentials the session can use
+            /// Reserved. The API rejects a request that sets it
             vault_ids: Vec<String>,
         }
         clearable {
-            /// Spending limit. `None` means no limit
+            /// New spending limit of a session that was created with one. `FieldUpdate::Null`
+            /// removes it for good
             budget: BudgetLimit,
             /// Your own key-value pairs
             metadata: HashMap<String, Option<String>>,

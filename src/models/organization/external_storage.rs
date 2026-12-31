@@ -125,7 +125,7 @@ request_struct! {
     /// Changes to an external storage. Fields left out keep their value.
     pub struct ExternalStorageUpdateRequest {
         required {
-            /// Name shown to people
+            /// Name shown to people. `None` clears it
             display_name: Option<String>,
         }
     }

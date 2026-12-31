@@ -92,7 +92,7 @@ response_struct! {
         optional {
             /// Seconds spent running
             active_seconds: f64,
-            /// Seconds since creation, up to the end if it has ended
+            /// Seconds since creation, up to the last change if it is archived
             duration_seconds: f64,
             /// Seconds before the thread began to run
             startup_seconds: f64,

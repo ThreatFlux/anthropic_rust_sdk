@@ -195,9 +195,9 @@ response_struct! {
     /// What a request must allow to use the Cyber Verification Program.
     pub struct CyberProgramRequirements {
         required {
-            /// Anthropic can retain the request's data
+            /// Whether the request must let Anthropic retain its data
             data_retention: bool,
-            /// People at Anthropic can review the retained data
+            /// Whether the request must let people at Anthropic review the retained data
             human_review: bool,
         }
     }
@@ -213,7 +213,8 @@ response_struct! {
             tiers: HashMap<String, ProgramAccess>,
         }
         optional {
-            /// What a request must allow, or `None` without an active tier
+            /// What a request must allow. `None` without an active tier, or when `tiers` is
+            /// empty
             requirements: CyberProgramRequirements,
         }
     }

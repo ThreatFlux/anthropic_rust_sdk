@@ -329,7 +329,7 @@ open_tagged_enum! {
         /// A person
         #[serde(rename = "user_actor")]
         UserActor {
-            /// Email address. `None` without a verified one
+            /// Email address. `None` when it is not available, for example for past members
             #[serde(default, skip_serializing_if = "Option::is_none")]
             email_address: Option<String>,
             /// ID of the user
@@ -546,7 +546,7 @@ request_struct! {
             owner_type: PluginOwnerType,
             /// Token from the previous page's `next_page`
             page: String,
-            /// Where it comes from
+            /// Only marketplaces with this kind of source
             source: PluginMarketplaceSource,
         }
     }

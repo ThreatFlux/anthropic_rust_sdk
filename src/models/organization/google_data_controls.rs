@@ -8,7 +8,7 @@ response_struct! {
     /// A key that was replaced.
     pub struct GoogleRetiredKey {
         required {
-            /// When it lapses
+            /// When this entry is removed. The key is needed until then
             expires_at: Timestamp,
             /// ID of the external key
             external_key_id: String,
@@ -26,11 +26,12 @@ response_struct! {
             validated_at: Timestamp,
         }
         optional {
-            /// ID of the key in use, while a new one is not ready
+            /// Key that the region uses now. It is the previous one while a replacement is
+            /// pending or failed
             effective_external_key_id: String,
             /// What went wrong
             error: String,
-            /// When the last check ran
+            /// When the region last got a successful answer for the key
             last_checked_at: Timestamp,
         }
     }
@@ -43,14 +44,16 @@ open_tagged_enum! {
         /// Not set up
         #[serde(rename = "not_configured")]
         NotConfigured {
-            /// ID of the key in use, while a new one is not ready
+            /// Key that the region uses now. It is the previous one while a replacement is
+            /// pending or failed
             #[serde(default, skip_serializing_if = "Option::is_none")]
             effective_external_key_id: Option<String>,
         },
         /// Not finished yet
         #[serde(rename = "pending")]
         Pending {
-            /// ID of the key in use, while a new one is not ready
+            /// Key that the region uses now. It is the previous one while a replacement is
+            /// pending or failed
             #[serde(default, skip_serializing_if = "Option::is_none")]
             effective_external_key_id: Option<String>,
             /// What went wrong
@@ -63,7 +66,8 @@ open_tagged_enum! {
         /// Failed
         #[serde(rename = "failed")]
         Failed {
-            /// ID of the key in use, while a new one is not ready
+            /// Key that the region uses now. It is the previous one while a replacement is
+            /// pending or failed
             #[serde(default, skip_serializing_if = "Option::is_none")]
             effective_external_key_id: Option<String>,
             /// What went wrong
@@ -72,7 +76,8 @@ open_tagged_enum! {
         /// Suspended by Anthropic
         #[serde(rename = "suspended")]
         Suspended {
-            /// ID of the key in use, while a new one is not ready
+            /// Key that the region uses now. It is the previous one while a replacement is
+            /// pending or failed
             #[serde(default, skip_serializing_if = "Option::is_none")]
             effective_external_key_id: Option<String>,
         },
@@ -108,7 +113,7 @@ response_struct! {
         required {
             /// Name of the bucket
             bucket_name: String,
-            /// When it lapses
+            /// When this entry is removed
             expires_at: Timestamp,
             /// Number of the Google Cloud project
             project_number: String,
@@ -217,14 +222,16 @@ open_tagged_enum! {
         /// Not set up
         #[serde(rename = "not_configured")]
         NotConfigured {
-            /// The bucket in use, while a new one is not ready
+            /// Bucket that the region uses now. It is the previous one while a replacement is
+            /// pending or failed
             #[serde(default, skip_serializing_if = "Option::is_none")]
             effective_bucket: Option<GoogleEffectiveBucket>,
         },
         /// Not finished yet
         #[serde(rename = "pending")]
         Pending {
-            /// The bucket in use, while a new one is not ready
+            /// Bucket that the region uses now. It is the previous one while a replacement is
+            /// pending or failed
             #[serde(default, skip_serializing_if = "Option::is_none")]
             effective_bucket: Option<GoogleEffectiveBucket>,
             /// Checks that failed
@@ -233,7 +240,8 @@ open_tagged_enum! {
         /// In use
         #[serde(rename = "active")]
         Active {
-            /// The bucket in use, while a new one is not ready
+            /// Bucket that the region uses now. It is the previous one while a replacement is
+            /// pending or failed
             #[serde(default, skip_serializing_if = "Option::is_none")]
             effective_bucket: Option<GoogleEffectiveBucket>,
             /// Checks that failed
@@ -244,7 +252,8 @@ open_tagged_enum! {
         /// Failed
         #[serde(rename = "failed")]
         Failed {
-            /// The bucket in use, while a new one is not ready
+            /// Bucket that the region uses now. It is the previous one while a replacement is
+            /// pending or failed
             #[serde(default, skip_serializing_if = "Option::is_none")]
             effective_bucket: Option<GoogleEffectiveBucket>,
             /// Checks that failed
@@ -253,7 +262,8 @@ open_tagged_enum! {
         /// Suspended by Anthropic
         #[serde(rename = "suspended")]
         Suspended {
-            /// The bucket in use, while a new one is not ready
+            /// Bucket that the region uses now. It is the previous one while a replacement is
+            /// pending or failed
             #[serde(default, skip_serializing_if = "Option::is_none")]
             effective_bucket: Option<GoogleEffectiveBucket>,
         },

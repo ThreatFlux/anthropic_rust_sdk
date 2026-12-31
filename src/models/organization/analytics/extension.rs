@@ -75,7 +75,7 @@ response_struct! {
             install_count: i64,
             /// ID of the plugin, when it is the organization's own
             organization_plugin_id: String,
-            /// ID of the plugin
+            /// Same as `qualified_plugin_name` for now, not the plugin's ID
             plugin_id: String,
             /// Name of the plugin and its marketplace
             qualified_plugin_name: String,
@@ -97,7 +97,7 @@ response_struct! {
     /// The user who created a project.
     pub struct AnalyticsProjectCreatorActor {
         required {
-            /// Email address. `None` without a verified one
+            /// Email address
             email_address: String,
             /// ID of the user
             user_id: String,

@@ -91,7 +91,8 @@ open_tagged_enum! {
         ConnectorTool {
             /// ID of the connector
             connector_id: String,
-            /// Name of the tool, or `*` for all others
+            /// Name of the tool. The API encodes a name with characters other than letters,
+            /// digits, `_` and `-`
             tool_name: String,
         },
         /// One scope of a connector
@@ -99,7 +100,8 @@ open_tagged_enum! {
         ConnectorScope {
             /// ID of the connector
             connector_id: String,
-            /// Name of the scope
+            /// Name of the scope. The API encodes a name with characters other than letters,
+            /// digits, `_` and `-`
             scope: String,
         },
         /// A connector

@@ -243,7 +243,7 @@ response_struct! {
         required {
             /// ID
             id: String,
-            /// Email address. `None` without a verified one
+            /// Email address
             email_address: String,
         }
     }

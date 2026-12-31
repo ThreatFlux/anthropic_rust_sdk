@@ -180,7 +180,8 @@ request_struct! {
             /// Which kind this is
             #[serde(rename = "type")]
             kind: RateLimitKind,
-            /// Value
+            /// New value. `None` removes the workspace's own value, so that the organization's
+            /// applies
             value: Option<i64>,
         }
     }

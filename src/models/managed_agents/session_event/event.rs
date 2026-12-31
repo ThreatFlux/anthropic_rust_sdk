@@ -375,7 +375,7 @@ open_tagged_enum! {
         SpanOutcomeEvaluationEnd {
             /// ID
             id: String,
-            /// Readable explanation. The wording can change
+            /// The grader's explanation of the verdict
             explanation: String,
             /// Which revision this is, starting at 0
             iteration: i64,
@@ -385,7 +385,7 @@ open_tagged_enum! {
             outcome_id: String,
             /// When the event was processed
             processed_at: Timestamp,
-            /// Outcome
+            /// Verdict of the evaluation, such as `satisfied` or `needs_revision`
             result: String,
             /// Tokens used
             usage: SpanModelUsage,

@@ -51,7 +51,7 @@ response_struct! {
         required {
             /// ID of the claude.ai project
             claude_project_id: String,
-            /// Tags, by namespace and key
+            /// Tags, by the name of the key
             tags: HashMap<String, String>,
         }
     }
@@ -101,7 +101,8 @@ request_struct! {
     /// Changes to a project tags. Fields left out keep their value.
     pub struct ProjectTagsUpdateRequest {
         required {
-            /// Tags, by namespace and key
+            /// Tags to change, by the name of the key. `None` removes one, and a key left out
+            /// keeps its value
             tags: HashMap<String, Option<String>>,
         }
     }

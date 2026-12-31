@@ -246,6 +246,9 @@ request_struct! {
         optional {
             /// URL to send to
             endpoint_url: String,
+            /// Headers to change, by name. `None` removes one, and a header left out stays.
+            /// Send `endpoint_url` along with a new value
+            headers: HashMap<String, Option<SecretString>>,
             /// Current state
             state: TelemetryDestinationStateParams,
             /// Which workspaces are covered
@@ -254,8 +257,6 @@ request_struct! {
         clearable {
             /// Name shown to people
             display_name: String,
-            /// Headers to send with requests
-            headers: HashMap<String, Option<SecretString>>,
             /// Traces
             traces: TelemetryDestinationTraces,
         }
@@ -270,7 +271,7 @@ request_struct! {
             limit: u32,
             /// Token from the previous page's `next_page`
             page: String,
-            /// Only destinations that list one of these workspaces
+            /// Only destinations that cover at least one of these workspaces
             workspace_ids: Vec<String>,
         }
     }
