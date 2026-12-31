@@ -98,6 +98,8 @@ impl ToolRunner {
             })
             .buffer_unordered(background.parallel);
         tokio::pin!(execution);
+        // Dropped before `execution`, whose callbacks hold slots.
+        let guard = background.gate.shut_on_drop();
         while let Some((index, id, block)) = execution.next().await {
             let Some(block) = block else {
                 return background.gate.check();
@@ -105,6 +107,7 @@ impl ToolRunner {
             completed.record(result, index, id, block);
             self.check_cancelled()?;
         }
+        guard.disarm();
         Ok(())
     }
 
@@ -121,13 +124,9 @@ impl ToolRunner {
         if let Err(cancellation) = self.check_cancelled() {
             gate.close(cancellation);
         }
-        if gate.is_closed() {
+        if !gate.admit(&call.id, &started) {
             return (index, call.id, None);
         }
-        started
-            .lock()
-            .expect("tool-start ledger poisoned")
-            .push(call.id.clone());
         let limit = self.options.call_timeout;
         let callback = async move { (tool.callback)(call.input).await };
         let ended = tokio::time::timeout(limit, AssertUnwindSafe(callback).catch_unwind()).await;

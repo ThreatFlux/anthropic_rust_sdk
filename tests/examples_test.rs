@@ -217,3 +217,26 @@ async fn an_agent_that_still_works_is_stopped_before_archiving() {
         "{result:?}"
     );
 }
+
+#[test]
+fn a_batch_counts_as_ended_only_when_its_status_says_so() {
+    let note = |status: &str| {
+        let batch = serde_json::from_value(json!({
+            "id": "msgbatch_1", "type": "message_batch", "processing_status": status,
+            "request_counts": {"processing": 0, "succeeded": 0, "errored": 0, "canceled": 1, "expired": 0},
+            "created_at": "2026-12-30T10:00:00Z", "expires_at": "2026-12-31T10:00:00Z",
+            "ended_at": null, "archived_at": null, "results_url": null,
+            "cancel_initiated_at": "2026-12-30T10:00:01Z"
+        }));
+        batch_processing::cancellation_note(&batch.unwrap())
+    };
+    for status in ["in_progress", "canceling"] {
+        let note = note(status);
+        assert!(
+            note.contains("Cancellation requested: msgbatch_1"),
+            "{note}"
+        );
+    }
+    let note = note("ended");
+    assert!(note.contains("Batch ended: msgbatch_1"), "{note}");
+}

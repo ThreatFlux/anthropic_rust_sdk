@@ -8,7 +8,7 @@ use std::error::Error;
 use std::time::Duration;
 use threatflux_anthropic_sdk::{
     builders::{BatchBuilder, MessageBuilder},
-    models::batch::MessageBatchResult,
+    models::batch::{MessageBatch, MessageBatchResult},
     Client,
 };
 
@@ -18,6 +18,19 @@ pub fn preview(text: &str) -> String {
         Some((end, _)) => format!("{}... (truncated)", &text[..end]),
         None => text.to_owned(),
     }
+}
+
+/// Where a batch stands after a request to cancel it.
+pub fn cancellation_note(batch: &MessageBatch) -> String {
+    let progress = if batch.is_complete() {
+        "✅ Batch ended"
+    } else {
+        "⏳ Cancellation requested"
+    };
+    format!(
+        "{progress}: {} (Status: {:?})",
+        batch.id, batch.processing_status
+    )
 }
 
 #[tokio::main]
@@ -257,15 +270,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
         cancel_batch_response.id
     );
 
-    // Cancel immediately
+    // Ask for the cancellation immediately. Requests that already run still finish.
     let cancelled_batch = client
         .message_batches()
         .cancel(&cancel_batch_response.id, None)
         .await?;
-    println!(
-        "❌ Batch cancelled: {} (Status: {:?})",
-        cancelled_batch.id, cancelled_batch.processing_status
-    );
+    println!("{}", cancellation_note(&cancelled_batch));
 
     println!("\n✅ All batch processing examples completed successfully!");
     Ok(())

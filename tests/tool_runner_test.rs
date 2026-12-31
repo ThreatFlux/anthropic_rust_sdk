@@ -12,8 +12,8 @@ use std::{
 use threatflux_anthropic_sdk::{
     models::{MessageRequest, Tool, ToolChoice, ToolResultContent},
     tool_runner::{
-        CallbackErrorPolicy, ToolRegistry, ToolRunner, ToolRunnerCancellation, ToolRunnerOptions,
-        ToolRunnerTermination,
+        CallbackErrorPolicy, ToolCall, ToolRegistry, ToolRunner, ToolRunnerCancellation,
+        ToolRunnerOptions, ToolRunnerTermination,
     },
     AnthropicError, Client, Config,
 };
@@ -27,6 +27,8 @@ use wiremock::{
 struct Input {
     value: u64,
 }
+#[path = "tool_runner_test/admission.rs"]
+mod admission;
 #[path = "tool_runner_test/background.rs"]
 mod background;
 #[path = "tool_runner_test/background_failures.rs"]

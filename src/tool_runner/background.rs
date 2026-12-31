@@ -31,6 +31,7 @@ impl BackgroundCalls {
         request: &MessageRequest,
         enabled: bool,
         options: &ToolRunnerOptions,
+        deadline: Instant,
     ) -> Self {
         let max_wait = request
             .tools
@@ -47,7 +48,7 @@ impl BackgroundCalls {
         Self {
             enabled,
             parallel,
-            gate: Gate::new(parallel),
+            gate: Gate::new(parallel, deadline),
             tasks: JoinSet::new(),
             open: Vec::new(),
             waits: Vec::new(),
@@ -212,6 +213,12 @@ impl BackgroundCalls {
             .drain(..)
             .map(|call| ContentBlock::tool_result(call.id, Some(answer.to_owned())));
         add_results(&mut result.messages, answers.chain(late).collect());
+    }
+}
+impl Drop for BackgroundCalls {
+    /// Before the tasks are aborted one by one, and the first one frees its slot.
+    fn drop(&mut self) {
+        self.gate.shut();
     }
 }
 

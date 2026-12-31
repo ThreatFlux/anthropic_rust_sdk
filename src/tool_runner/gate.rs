@@ -1,6 +1,6 @@
 use super::*;
-use std::any::Any;
-use tokio::sync::Semaphore;
+use std::{any::Any, sync::PoisonError};
+use tokio::{sync::Semaphore, time::Instant};
 
 enum Cause {
     Failure(RunFailure),
@@ -16,23 +16,49 @@ struct Stop {
 
 /// What every callback of a run passes before it starts.
 ///
-/// A callback that ends the run closes the gate while it still holds its slot,
-/// so no callback that waits for the slot can start after it.
+/// Whatever ends the run closes the gate before the slots of the callbacks are
+/// free again, so no callback that waits for a slot can start after the end.
 #[derive(Clone)]
 pub(super) struct Gate {
     pub(super) slots: Arc<Semaphore>,
     stop: Arc<Mutex<Stop>>,
+    deadline: Instant,
 }
 impl Gate {
-    pub(super) fn new(parallel: usize) -> Self {
+    pub(super) fn new(parallel: usize, deadline: Instant) -> Self {
         Self {
             slots: Arc::new(Semaphore::new(parallel)),
             stop: Arc::default(),
+            deadline,
         }
     }
 
-    pub(super) fn is_closed(&self) -> bool {
-        self.stop.lock().expect("gate poisoned").stopped
+    /// Enter a call into the ledger of started calls, unless the run has ended or
+    /// is out of time.
+    pub(super) fn admit(&self, id: &str, started: &StartedCalls) -> bool {
+        if Instant::now() >= self.deadline {
+            self.close((ToolRunnerTermination::OverallTimeout, None));
+        }
+        // Locked until the call is in the ledger, so that it either started before
+        // the gate closed or not at all.
+        let stop = self.stop.lock().expect("gate poisoned");
+        if !stop.stopped {
+            let mut started = started.lock().expect("tool-start ledger poisoned");
+            started.push(id.to_owned());
+        }
+        !stop.stopped
+    }
+
+    /// Let no more callbacks start. The caller knows why.
+    pub(super) fn shut(&self) {
+        // Runs in a drop, so it must not panic.
+        let mut stop = self.stop.lock().unwrap_or_else(PoisonError::into_inner);
+        stop.stopped = true;
+    }
+
+    /// Shut the gate when the returned guard is dropped before `disarm`.
+    pub(super) fn shut_on_drop(&self) -> ShutOnDrop {
+        ShutOnDrop(Some(self.clone()))
     }
 
     /// Close the gate. The first failure is the one that the run reports.
@@ -62,6 +88,7 @@ impl Gate {
         result: &mut ToolRunnerResult,
         termination: ToolRunnerTermination,
     ) -> ToolRunnerTermination {
+        self.shut();
         match self.check() {
             Ok(()) => termination,
             Err((_, error)) if termination == ToolRunnerTermination::Cancelled => {
@@ -80,6 +107,21 @@ impl Gate {
             None => Ok(()),
             Some(Cause::Failure(failure)) => Err(failure),
             Some(Cause::Panic(panic)) => std::panic::resume_unwind(panic),
+        }
+    }
+}
+
+/// Shuts the gate if the future that holds it is dropped.
+pub(super) struct ShutOnDrop(Option<Gate>);
+impl ShutOnDrop {
+    pub(super) fn disarm(mut self) {
+        self.0 = None;
+    }
+}
+impl Drop for ShutOnDrop {
+    fn drop(&mut self) {
+        if let Some(gate) = &self.0 {
+            gate.shut();
         }
     }
 }

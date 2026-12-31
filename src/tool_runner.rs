@@ -154,7 +154,7 @@ impl ToolRunner {
             result.error = Some(error);
             return result;
         }
-        let calls = BackgroundCalls::new(&request, background, &self.options);
+        let calls = BackgroundCalls::new(&request, background, &self.options, deadline);
         let mut state = TurnState::new(&request, calls);
         let termination = tokio::select! {
             biased;
