@@ -60,15 +60,20 @@ impl Gate {
         // Everything is checked under the lock, since waiting for it takes time. A
         // call so either started before the gate closed or not at all.
         let mut stop = self.lock();
+        self.close_if_over(&mut stop);
+        if !stop.stopped {
+            stop.started.push(id.to_owned());
+        }
+        !stop.stopped
+    }
+
+    /// A long poll can use up the time before the run itself notices.
+    fn close_if_over(&self, stop: &mut Stop) {
         if self.cancellation.is_cancelled() {
             stop.close((ToolRunnerTermination::Cancelled, None));
         } else if Instant::now() >= self.deadline {
             stop.close((ToolRunnerTermination::OverallTimeout, None));
         }
-        if !stop.stopped {
-            stop.started.push(id.to_owned());
-        }
-        !stop.stopped
     }
 
     /// The calls that started so far.
@@ -135,6 +140,13 @@ impl Gate {
             }
             Err(failure) => result.stop(failure),
         }
+    }
+
+    /// Fail if the run may not start anything more: the gate is closed, the run was
+    /// cancelled or it is out of time.
+    pub(super) fn check_open(&self) -> RunResult<()> {
+        self.close_if_over(&mut self.lock());
+        self.check()
     }
 
     /// Fail with the cause if the gate is closed. After a panic, the failure only

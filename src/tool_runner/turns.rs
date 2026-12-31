@@ -177,6 +177,7 @@ impl ToolRunner {
                 .get(&call.name)
                 .expect("offered registered tool")
                 .clone();
+            self.check_stopped(&state.background.gate)?;
             (tool.validator)(&call.input)
                 .map_err(|error| (ToolRunnerTermination::InvalidToolCall, Some(error)))?;
             prepared.push((call, tool));

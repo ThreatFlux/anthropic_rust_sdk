@@ -1,4 +1,5 @@
 use super::*;
+use threatflux_anthropic_sdk::tool_runner::ToolRunnerResult;
 
 #[tokio::test]
 async fn turn_call_and_result_budgets_bound_work() {
@@ -196,4 +197,70 @@ fn pending_after_first_registry(token: ToolRunnerCancellation, cancel: bool) -> 
         })
         .unwrap();
     registry
+}
+
+/// What uses up the time of the whole run without giving the runner a chance to
+/// notice. The model asked for two calls.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Blocks {
+    Validator,
+    /// The hook, before it returns its future.
+    HookCall,
+    HookFuture,
+}
+
+/// Returns the result and how often the blocking code started.
+async fn run_with_blocking(blocks: Blocks) -> (ToolRunnerResult, usize) {
+    let server = MockServer::start().await;
+    let calls = [1, 2].map(|n| tool_call(&n.to_string(), "calculate", json!({"value": n})));
+    sequence(&server, vec![response(calls.into(), Some("tool_use"))]).await;
+    let starts = Arc::new(AtomicUsize::new(0));
+    let counter = starts.clone();
+    let block = move |here: Blocks| {
+        if here == blocks {
+            counter.fetch_add(1, Ordering::SeqCst);
+            std::thread::sleep(LATE_DEADLINE);
+        }
+    };
+    let (validator, hook) = (block.clone(), block);
+    let mut registry = ToolRegistry::new();
+    registry
+        .register(
+            tool("calculate"),
+            move |_| {
+                validator(Blocks::Validator);
+                Ok(())
+            },
+            |_| async { Ok(ToolResultContent::Text("never".into())) },
+        )
+        .unwrap();
+    let mut options = ToolRunnerOptions::default();
+    options.overall_timeout = LATE_DEADLINE;
+    let runner = runner(&server, registry, options).with_execution_hook(move |_| {
+        hook(Blocks::HookCall);
+        let hook = hook.clone();
+        async move {
+            hook(Blocks::HookFuture);
+            Ok(())
+        }
+    });
+    let result = runner.run(request(), None).await;
+    (result, starts.load(Ordering::SeqCst))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn nothing_starts_after_one_poll_used_up_the_time() {
+    let runs = [Blocks::Validator, Blocks::HookCall, Blocks::HookFuture]
+        .map(|blocks| (blocks, tokio::spawn(run_with_blocking(blocks))));
+    for (blocks, run) in runs {
+        let (result, starts) = run.await.unwrap();
+        assert_eq!(starts, 1, "{blocks:?}");
+        assert_eq!(
+            result.termination,
+            ToolRunnerTermination::OverallTimeout,
+            "{blocks:?}"
+        );
+        assert!(result.started_calls.is_empty(), "{blocks:?}");
+        assert_every_call_is_answered(&result, &format!("{blocks:?}"));
+    }
 }

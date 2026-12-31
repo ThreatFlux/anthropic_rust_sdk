@@ -68,9 +68,11 @@ impl ToolRunner {
         Ok(())
     }
 
+    /// Goes before every request and before each piece of the caller's code that
+    /// `Gate::admit` does not cover.
     pub(super) fn check_stopped(&self, gate: &Gate) -> RunResult<()> {
         self.check_cancelled()?;
-        gate.check()
+        gate.check_open()
     }
 
     pub(super) async fn execute_calls(
