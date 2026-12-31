@@ -345,6 +345,17 @@ impl Pagination {
         }
         Ok(())
     }
+
+    /// The same checks for a list that pages by token, which has no reverse cursor.
+    pub(crate) fn validate_forward(&self) -> crate::error::Result<()> {
+        self.validate()?;
+        if self.before.is_some() {
+            return Err(crate::error::AnthropicError::invalid_input(
+                "This endpoint pages forward only; pass next_page as the after cursor",
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Finite traversal ceilings. Reaching a ceiling while more data exists is an error.

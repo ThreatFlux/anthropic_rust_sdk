@@ -160,15 +160,20 @@ macro_rules! page_params {
             }
         )*
         $(
-            impl From<crate::types::Pagination> for $plain {
-                /// `after` becomes the page token. `before` has no counterpart
-                /// here and is dropped.
-                fn from(pagination: crate::types::Pagination) -> Self {
-                    Self {
+            impl TryFrom<crate::types::Pagination> for $plain {
+                type Error = crate::error::AnthropicError;
+
+                /// `after` becomes the page token. These lists have no
+                /// counterpart to `before`, so setting it is an error, as is a
+                /// pagination that [`validate`](crate::types::Pagination::validate)
+                /// refuses.
+                fn try_from(pagination: crate::types::Pagination) -> crate::error::Result<Self> {
+                    pagination.validate_forward()?;
+                    Ok(Self {
                         limit: pagination.limit,
                         page: pagination.after,
                         ..Self::default()
-                    }
+                    })
                 }
             }
         )*

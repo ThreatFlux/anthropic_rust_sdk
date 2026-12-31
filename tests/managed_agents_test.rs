@@ -238,7 +238,7 @@ async fn pages_follows_the_token_and_keeps_the_filters() {
         .mount(&server)
         .await;
 
-    let params = VaultListParams::from(Pagination::new().with_limit(1));
+    let params = VaultListParams::try_from(Pagination::new().with_limit(1)).unwrap();
     let limits = PaginationLimits::default();
     let pages = client(&server)
         .vaults()

@@ -171,12 +171,7 @@ pub fn build_token_page_query(pagination: Option<&Pagination>) -> Result<Vec<(St
     let Some(pagination) = pagination else {
         return Ok(Vec::new());
     };
-    pagination.validate()?;
-    if pagination.before.is_some() {
-        return Err(AnthropicError::invalid_input(
-            "This endpoint pages forward only; pass next_page as the after cursor",
-        ));
-    }
+    pagination.validate_forward()?;
     let limit = pagination
         .limit
         .map(|limit| ("limit".to_owned(), limit.to_string()));

@@ -290,32 +290,35 @@ impl SkillsApi {
         options: Option<RequestOptions>,
     ) -> Result<SkillDeleteResponse> {
         let path = route("/skills/{}", &[skill_id])?;
+        let deleted = self.send_delete(&path, options).await?;
+        Ok(deleted.unwrap_or_else(|| SkillDeleteResponse {
+            id: skill_id.to_string(),
+            object_type: Some("skill_deleted".to_string()),
+            skill_id: Some(skill_id.to_string()),
+            extra: HashMap::new(),
+        }))
+    }
+
+    /// Send a delete and read its response, or `None` if that has no body.
+    async fn send_delete<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<Option<T>> {
+        let options = Self::with_skills_beta(options);
         let response = self
             .client
-            .request_stream(
-                HttpMethod::Delete,
-                &path,
-                None,
-                Self::with_skills_beta(options),
-            )
+            .request_stream(HttpMethod::Delete, path, None, options)
             .await?;
-        let body = error_for_status(response)
-            .await?
-            .text()
-            .await
-            .unwrap_or_default();
+        // A body that breaks off says nothing about the delete, so it must not
+        // pass for an empty one.
+        let body = error_for_status(response).await?.text().await?;
         if body.trim().is_empty() {
-            return Ok(SkillDeleteResponse {
-                id: skill_id.to_string(),
-                object_type: Some("skill_deleted".to_string()),
-                skill_id: Some(skill_id.to_string()),
-                extra: HashMap::new(),
-            });
+            return Ok(None);
         }
-
-        serde_json::from_str(&body).map_err(|e| {
-            AnthropicError::json(format!("Failed to parse delete skill response: {}", e))
-        })
+        serde_json::from_str(&body)
+            .map(Some)
+            .map_err(|e| AnthropicError::json(format!("Failed to parse delete response: {e}")))
     }
 
     /// List versions for a specific skill.
@@ -435,35 +438,13 @@ impl SkillsApi {
         options: Option<RequestOptions>,
     ) -> Result<SkillVersionDeleteResponse> {
         let path = route("/skills/{}/versions/{}", &[skill_id, version_id])?;
-        let response = self
-            .client
-            .request_stream(
-                HttpMethod::Delete,
-                &path,
-                None,
-                Self::with_skills_beta(options),
-            )
-            .await?;
-        let body = error_for_status(response)
-            .await?
-            .text()
-            .await
-            .unwrap_or_default();
-        if body.trim().is_empty() {
-            return Ok(SkillVersionDeleteResponse {
-                id: version_id.to_string(),
-                object_type: Some("skill_version_deleted".to_string()),
-                skill_version_id: Some(version_id.to_string()),
-                extra: HashMap::new(),
-            });
-        }
-
-        serde_json::from_str(&body).map_err(|e| {
-            AnthropicError::json(format!(
-                "Failed to parse delete skill version response: {}",
-                e
-            ))
-        })
+        let deleted = self.send_delete(&path, options).await?;
+        Ok(deleted.unwrap_or_else(|| SkillVersionDeleteResponse {
+            id: version_id.to_string(),
+            object_type: Some("skill_version_deleted".to_string()),
+            skill_version_id: Some(version_id.to_string()),
+            extra: HashMap::new(),
+        }))
     }
 
     /// Download a version's files as a zip archive.

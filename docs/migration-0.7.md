@@ -253,7 +253,7 @@ if first.has_more {
 Now:
 
 ```rust
-let first = client.agents().list(Some(Pagination::new().with_limit(50).into()), None).await?;
+let first = client.agents().list(Some(Pagination::new().with_limit(50).try_into()?), None).await?;
 if let Some(token) = first.next_page {
     let next = AgentListParams::new().limit(50_u32).page(token);
     client.agents().list(Some(next), None).await?;
@@ -269,10 +269,10 @@ println!("{} agents", agents.collect_items().await?.len());
 ```
 
 - `list(None, None)` still compiles. For Managed Agents and User Profiles, a
-  `Pagination` converts with `.into()` into the parameter type of the list.
+  `Pagination` converts with `.try_into()?` into the parameter type of the list.
   `DreamListParams` and `TunnelListParams` still hold a `Pagination`.
-- `Pagination::after` holds the page token. There is no reverse cursor: Dreams
-  and Tunnels return an error for `before`, and the conversion drops it.
+- `Pagination::after` holds the page token. There is no reverse cursor: Dreams,
+  Tunnels and the conversion return an error for `before`.
 - **Silent:** Models and Message Batches send `after_id` and `before_id`, the
   names those endpoints read. Before, a cursor was ignored.
 
@@ -761,7 +761,7 @@ println!("{} until {}", link.url.expose_secret(), link.expires_at);
 - `create_enrollment_url` is still there for Claude Platform on AWS. Its `url` is
   a `SecretString`.
 - `UserProfileListParams` has `limit` and `page` in place of `pagination`, and
-  `order` is a `SortOrder`. A `Pagination` converts into it.
+  `order` is a `SortOrder`. A `Pagination` converts with `.try_into()?`.
 - `metadata` is an `Option`, and times are `Timestamp`.
 - `UserProfile`, its requests and `EnrollmentUrl` no longer implement `Eq`. They
   still implement `PartialEq`.

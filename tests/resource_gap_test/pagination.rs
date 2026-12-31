@@ -175,3 +175,49 @@ async fn mount_file_pages(server: &MockServer) {
         .await;
     }
 }
+
+#[tokio::test]
+async fn a_plain_pagination_becomes_token_parameters_or_an_error() {
+    use threatflux_anthropic_sdk::models::{
+        managed_agents::VaultListParams, organization::PluginListParams,
+        user_profile::UserProfileListParams,
+    };
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"data": [], "next_page": null})),
+        )
+        .mount(&server)
+        .await;
+    let vaults = client(&server).vaults();
+    let list = |pagination: Pagination| {
+        let vaults = vaults.clone();
+        async move {
+            let params = VaultListParams::try_from(pagination).map_err(|e| e.to_string())?;
+            let page = vaults.list(Some(params), None).await;
+            page.map_err(|e| e.to_string())
+        }
+    };
+
+    let before = || Pagination::new().with_before("cursor");
+    let error = list(before()).await.unwrap_err();
+    assert!(error.contains("pages forward only"), "{error}");
+    for refused in [
+        before().with_after("page_2"),
+        Pagination::new().with_after(""),
+        Pagination::new().with_limit(0),
+    ] {
+        list(refused).await.unwrap_err();
+    }
+    assert!(UserProfileListParams::try_from(before()).is_err());
+    assert!(PluginListParams::try_from(before()).is_err());
+    assert!(server.received_requests().await.unwrap().is_empty());
+
+    list(Pagination::new().with_limit(5).with_after("page_2"))
+        .await
+        .unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let query: Vec<_> = requests[0].url.query_pairs().into_owned().collect();
+    let expected = [("limit", "5"), ("page", "page_2")];
+    assert_eq!(query, expected.map(|(k, v)| (k.to_owned(), v.to_owned())));
+}
