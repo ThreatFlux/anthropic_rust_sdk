@@ -252,7 +252,7 @@ fn executed(ended: std::result::Result<ExecutedCall, JoinError>) -> Option<(Stri
 
 /// Add results to the user message that follows the latest response. One message
 /// holds one result for each call, so a newer result replaces the older one.
-fn add_results(messages: &mut Vec<Message>, blocks: Vec<ContentBlock>) {
+pub(super) fn add_results(messages: &mut Vec<Message>, blocks: Vec<ContentBlock>) {
     if blocks.is_empty() {
         return;
     }
@@ -271,7 +271,7 @@ fn add_results(messages: &mut Vec<Message>, blocks: Vec<ContentBlock>) {
     }
 }
 
-fn result_id(block: &ContentBlock) -> Option<&str> {
+pub(super) fn result_id(block: &ContentBlock) -> Option<&str> {
     match block {
         ContentBlock::ToolResult { tool_use_id, .. } => Some(tool_use_id),
         _ => None,

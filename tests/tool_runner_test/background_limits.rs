@@ -38,7 +38,11 @@ async fn budgets_apply_to_background_calls() {
             .await;
         assert_eq!(result.termination, expected);
         assert_eq!(result.started_calls, ["a"]);
-        assert_eq!(last_message(&result), json!([stopped("a")]));
+        let mut history = vec![stopped("a")];
+        if budget == "calls" {
+            history.push(unstarted("b", "build"));
+        }
+        assert_eq!(last_message(&result), json!(history));
     }
 }
 

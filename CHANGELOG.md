@@ -31,6 +31,8 @@ not against the live service.
   every 5xx status, 529 included.
 - `output_format` is sent as `output_config.format`, in batches too.
 - Builder presets send sampling values only to models known to accept them.
+- When a tool run ends early, `ToolRunnerResult::messages` answers the calls that
+  never started with an error result, so that the history can be sent again.
 - User Profiles sends no beta header. Memory stores send only their own.
 
 ### Added

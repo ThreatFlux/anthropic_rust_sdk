@@ -165,6 +165,7 @@ impl ToolRunner {
         result.termination = state.background.gate.settle(&mut result, termination);
         state.background.close(&mut result).await;
         result.started_calls = started.lock().expect("tool-start ledger poisoned").clone();
+        result.answer_unstarted_calls();
         result
     }
     /// Offer the registered tools unless the caller chose their own. Returns

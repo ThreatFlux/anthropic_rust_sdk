@@ -163,6 +163,11 @@ let message = Message::new(Role::User, vec![ContentBlock::text("Hello")]);
 These values used to arrive as `StopReason::Unknown`. `ToolRunnerTermination`
 gains the same three. Both enums were non-exhaustive already.
 
+When a tool run ends early, `ToolRunnerResult::messages` now ends with an error
+result for each call that never started. Before, those calls had no result, and
+the API refuses such a history. Remove code that adds these results itself. Calls
+in `started_calls` can still lack a result, because only you know what they did.
+
 **Silent** changes to what a request sends:
 
 - `output_format` is sent as `output_config.format`, in batches too. A request

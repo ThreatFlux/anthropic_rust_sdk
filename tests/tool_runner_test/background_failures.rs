@@ -97,7 +97,11 @@ async fn no_call_starts_after_a_background_call_ended_the_run() {
         assert_eq!(result.started_calls, ["a"]);
         assert_eq!(lookups.load(Ordering::SeqCst), 0);
         assert!(result.completed_calls.is_empty());
-        assert_eq!(last_message(&result), json!([stopped("a")]));
+        assert_eq!(
+            last_message(&result),
+            json!([stopped("a"), unstarted("b", "lookup")])
+        );
+        assert_every_call_is_answered(&result, "late call");
     }
 }
 
@@ -150,9 +154,11 @@ async fn a_background_error_outlives_another_end_of_the_run() {
         assert_eq!(result.responses.len(), received, "{case}");
         let history = match case {
             "wait" => json!([tool_result("w", "A result arrived."), stopped("a")]),
+            "invalid call" => json!([stopped("a"), unstarted("b", "unknown")]),
             _ => json!([stopped("a")]),
         };
         assert_eq!(last_message(&result), history, "{case}");
+        assert_every_call_is_answered(&result, case);
     }
 }
 
@@ -182,12 +188,16 @@ async fn a_wait_is_answered_whatever_ends_the_run() {
         let result = runner(&server, registry, options)
             .run(request(), None)
             .await;
-        assert_eq!(result.termination, termination);
         assert_eq!(result.started_calls, ["a"]);
-        assert_eq!(
-            last_message(&result),
-            json!([tool_result("w", "A result arrived."), stopped("a")])
-        );
+        let mut history = vec![tool_result("w", "A result arrived."), stopped("a")];
+        match termination {
+            ToolRunnerTermination::CallLimit => history.push(unstarted("b", "build")),
+            ToolRunnerTermination::InvalidToolCall => history.push(unstarted("b", "unknown")),
+            _ => {}
+        }
+        assert_eq!(result.termination, termination);
+        assert_eq!(last_message(&result), json!(history));
+        assert_every_call_is_answered(&result, "wait");
     }
 }
 

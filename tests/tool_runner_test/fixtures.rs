@@ -1,4 +1,5 @@
 use super::*;
+use threatflux_anthropic_sdk::tool_runner::ToolRunnerResult;
 
 pub(super) fn tool(name: &str) -> Tool {
     Tool::new(
@@ -68,4 +69,28 @@ pub(super) fn runner(
     options: ToolRunnerOptions,
 ) -> ToolRunner {
     ToolRunner::new(client(server), registry, options).unwrap()
+}
+
+/// The answer to a call whose callback never started.
+pub(super) fn unstarted(id: &str, name: &str) -> Value {
+    json!({"type":"tool_result","tool_use_id":id,"is_error":true,
+           "content":format!("{name} was not started, because the run ended first.")})
+}
+
+/// The API takes a history only if the next message answers every call.
+pub(super) fn assert_every_call_is_answered(result: &ToolRunnerResult, case: &str) {
+    let messages = serde_json::to_value(&result.messages).unwrap();
+    let messages = messages.as_array().unwrap();
+    let blocks = |index: usize| {
+        let message = messages.get(index);
+        let content = message.and_then(|message| message["content"].as_array());
+        content.map_or(&[][..], Vec::as_slice)
+    };
+    for index in 0..messages.len() {
+        for call in blocks(index).iter().filter(|b| b["type"] == "tool_use") {
+            let answers = blocks(index + 1).iter();
+            let answers = answers.filter(|answer| answer["tool_use_id"] == call["id"]);
+            assert_eq!(answers.count(), 1, "{case}: {call} in {messages:?}");
+        }
+    }
 }

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    background::{add_results, result_id},
+    *,
+};
 
 /// Why a bounded tool run stopped. Details and usage remain in its result.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,9 +58,11 @@ pub enum ToolRunnerTermination {
 #[non_exhaustive]
 pub struct ToolRunnerResult {
     /// Recorded conversation, including the original request, complete assistant
-    /// blocks, and every completed result. Interrupted runs may omit results for
-    /// started calls; reconcile those IDs before resuming the conversation. A
-    /// background call that was stopped has a failed result here.
+    /// blocks, and every completed result. A call that never started has an error
+    /// result here that says so, and a background call that was stopped has a
+    /// failed result. Interrupted runs may still omit results for other calls that
+    /// started; reconcile the IDs in `started_calls` before resuming the
+    /// conversation.
     pub messages: Vec<Message>,
     /// Complete received response snapshots, with original metadata and usage.
     pub responses: Vec<MessageResponse>,
@@ -81,6 +86,37 @@ impl ToolRunnerResult {
         self.messages
             .push(Message::new(Role::Assistant, response.content.clone()));
         self.responses.push(response.clone());
+    }
+
+    /// Answer the calls of the latest response that never started, since the API
+    /// refuses a history with an unanswered call.
+    pub(super) fn answer_unstarted_calls(&mut self) {
+        let sent = match self.messages.last() {
+            Some(last) if last.role == Role::User => last.content.as_slice(),
+            _ => &[],
+        };
+        let calls = self.responses.last().map(|response| &response.content);
+        let answers = calls
+            .into_iter()
+            .flatten()
+            .filter_map(|block| match block {
+                ContentBlock::ToolUse {
+                    id, name, extra, ..
+                } => Some((id, name, extra.get("toolset_name"))),
+                _ => None,
+            })
+            .filter(|(id, ..)| !self.started_calls.contains(id))
+            .filter(|(id, ..)| !sent.iter().any(|block| result_id(block) == Some(id)))
+            .map(|(id, name, toolset)| {
+                let note = format!("{name} was not started, because the run ended first.");
+                let answer = ContentBlock::tool_error(id, note);
+                match toolset.and_then(Value::as_str) {
+                    Some(toolset) => answer.with_toolset_name(toolset),
+                    None => answer,
+                }
+            })
+            .collect();
+        add_results(&mut self.messages, answers);
     }
 
     pub(super) fn stop(&mut self, failure: RunFailure) -> ToolRunnerTermination {
