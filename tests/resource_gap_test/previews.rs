@@ -3,7 +3,7 @@
 use super::*;
 use threatflux_anthropic_sdk::models::{
     dream::{Dream, DreamCreateRequest, DreamInput, DreamOutputBehavior, DreamStatus},
-    DreamListParams, TunnelToken,
+    DreamListParams, SessionResourceParams, TunnelToken,
 };
 
 fn dream(status: &str) -> Value {
@@ -119,6 +119,24 @@ fn a_dream_request_refuses_malformed_inputs_and_keeps_future_ones() {
     let request = read("inputs", future.clone()).unwrap();
     assert!(matches!(request.inputs[0], DreamInput::Unknown(_)));
     assert_eq!(serde_json::to_value(request).unwrap()["inputs"], future);
+}
+
+/// The promise of `docs/api-coverage.md`: structs with `extra` keep fields from a
+/// newer API, variants that list their fields themselves do not.
+#[test]
+fn unknown_fields_survive_where_there_is_an_extra() {
+    let inputs = json!([{"type":"sessions","session_ids":[],"future":true}]);
+    let request = json!({"model":"claude-opus-5-6","inputs":inputs,"future":true});
+    let request: DreamCreateRequest = serde_json::from_value(request).unwrap();
+    assert_eq!(
+        serde_json::to_value(request).unwrap(),
+        json!({"model":"claude-opus-5-6","inputs":[{"type":"sessions","session_ids":[]}],"future":true})
+    );
+
+    let store = json!({"type":"memory_store","memory_store_id":"memstore_1","future":true});
+    let resource: SessionResourceParams = serde_json::from_value(store.clone()).unwrap();
+    assert!(matches!(resource, SessionResourceParams::MemoryStore(_)));
+    assert_eq!(serde_json::to_value(resource).unwrap(), store);
 }
 
 #[test]

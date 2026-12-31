@@ -244,7 +244,8 @@ macro_rules! response_struct {
 /// not list is kept whole in `Unknown`, which this macro adds, and serializes
 /// back unchanged. An object of a listed kind has to match its variant:
 /// otherwise reading it fails with the error of the field at fault, and so does
-/// anything without a `type`.
+/// anything without a `type`. Unknown fields of a listed kind are dropped, unless
+/// its variant holds a struct with `extra`.
 ///
 /// Some fields also take a bare string in place of the object. For their enums,
 /// `or String` after the name keeps that string in `Unknown` too.

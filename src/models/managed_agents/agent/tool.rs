@@ -143,7 +143,7 @@ open_tagged_enum! {
             /// Name of the MCP server, as in the agent's `mcp_servers`
             mcp_server_name: String,
         },
-        /// A skill of your own
+        /// A tool that your own code runs
         #[serde(rename = "custom")]
         Custom(CustomTool),
     }

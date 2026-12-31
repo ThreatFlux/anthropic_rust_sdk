@@ -30,9 +30,12 @@ fields. In a test, build a response with `serde_json::from_value`.
 
 **Unknown values.** String enums keep a value they do not know in
 `Unknown(String)`, and tagged objects keep the JSON in `Unknown(Value)`. A unit
-`Unknown` variant that existed before now holds the value. Only an unfamiliar
-`type` gets there: an object whose `type` the SDK knows still fails to read when
-its other fields are wrong.
+`Unknown` variant that existed before now holds the value. An object gets there
+only with an unfamiliar `type`: one whose `type` the SDK knows still fails to read
+when its other fields are wrong. `AgentEffort`, `SessionAgentRef`,
+`MultiagentRosterEntry` and `MultiagentPredefinedAgent` also read from a bare
+string, such as `"high"` or an agent ID, because the API takes one in requests.
+`Unknown` keeps that string and sends it unchanged.
 
 **Fields that an update can clear.** In update requests these fields are
 `FieldUpdate<T>`. The setter sends a value. Assign `FieldUpdate::Null` to clear
@@ -40,8 +43,9 @@ the field, and leave it alone to keep the stored value.
 
 **Fields the SDK does not model.** Rebuilt requests have `with_extra(name, value)`.
 Rebuilt response structs keep unknown fields in `extra`, and the constant `type`
-field is there too. The `object_type` field is gone from Managed Agents and User
-Profiles types.
+field is there too. An enum variant that lists its fields itself, such as
+`DreamInput::Sessions`, has no `extra` and drops others. The `object_type` field is
+gone from Managed Agents and User Profiles types.
 
 **Maps and lists.** Setters replace a whole map or list. `metadata(key, value)`
 and helpers such as `add_tool` are gone from the rebuilt requests.

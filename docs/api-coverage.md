@@ -114,9 +114,10 @@ the beta header that its endpoints need.
 - Core message/content/usage and current resource DTOs retain unknown payloads
   and metadata. Unsupported delta accumulation fails explicitly while raw events
   remain available. Managed Agents, User Profiles, Dreams, Tunnels and the
-  organization types keep unknown fields, kinds and enum values as received, and
-  refuse a known kind with wrong fields.
-  Other older resource types can still ignore optional fields.
+  organization types keep unknown kinds and enum values as received, and refuse a
+  known kind with wrong fields. Unknown fields are kept in the structs that have
+  `extra`. Enum variants that list their fields themselves, such as
+  `DreamInput::Sessions`, drop them, and so can other older resource types.
 - Non-streaming retry behavior applies below each resource client. Read
   [configuration and operations](configuration.md#retries-and-idempotency)
   before relying on it for create or mutation calls.
