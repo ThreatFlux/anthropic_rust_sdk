@@ -8,6 +8,9 @@ use wiremock::{
 };
 
 #[allow(dead_code)]
+#[path = "../examples/analytics_cost_report.rs"]
+mod analytics_cost_report;
+#[allow(dead_code)]
 #[path = "../examples/batch_processing.rs"]
 mod batch_processing;
 #[allow(dead_code)]
@@ -239,4 +242,66 @@ fn a_batch_counts_as_ended_only_when_its_status_says_so() {
     }
     let note = note("ended");
     assert!(note.contains("Batch ended: msgbatch_1"), "{note}");
+}
+
+#[test]
+fn a_missing_id_is_named_before_anything_starts() {
+    for missing in [None, Some(String::new()), Some(" ".to_owned())] {
+        let error = managed_agent_session::required("ANTHROPIC_AGENT_ID", missing).unwrap_err();
+        assert_eq!(
+            error,
+            "Set ANTHROPIC_AGENT_ID to an existing ID. No session was started."
+        );
+    }
+    let id = managed_agent_session::required("ANTHROPIC_AGENT_ID", Some("agent_1".to_owned()));
+    assert_eq!(id.unwrap(), "agent_1");
+}
+
+/// The output of the cost report for these daily buckets.
+async fn cost_report(data: Value) -> String {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": data, "has_more": false, "next_page": null,
+            "data_refreshed_at": "2026-12-31T00:00:00Z", "organization_id": "org_1"})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let config = Config::new("sk-ant-test")
+        .unwrap()
+        .with_admin_key("sk-ant-admin-test")
+        .with_base_url(server.uri().parse().unwrap());
+    let today = "2026-12-31T00:00:00Z".parse().unwrap();
+    let mut out = Vec::new();
+    analytics_cost_report::run(&Client::new(config), today, &mut out)
+        .await
+        .unwrap();
+    String::from_utf8(out).unwrap()
+}
+
+#[tokio::test]
+async fn a_cost_report_without_costs_says_so() {
+    let day = |results: Value| {
+        json!({"starting_at": "2026-12-30T00:00:00Z", "ending_at": "2026-12-31T00:00:00Z",
+            "results": results})
+    };
+    for data in [json!([]), json!([day(json!([]))])] {
+        assert_eq!(
+            cost_report(data).await,
+            "No costs from 2026-12-24T00:00:00Z to 2026-12-31T00:00:00Z.\n"
+        );
+    }
+
+    let operations: Vec<Value> =
+        serde_json::from_str(include_str!("fixtures/reference/organization.json")).unwrap();
+    let documented = operations
+        .iter()
+        .find(|operation| operation["operation"] == "organization.analytics.cost_report.list")
+        .unwrap();
+    let mut row = documented["response"]["data"][0]["results"][0].clone();
+    row["product"] = json!("api");
+    row["amount"] = json!("4311.75");
+    row["currency"] = json!("USD");
+    let report = cost_report(json!([day(json!([])), day(json!([row]))])).await;
+    assert_eq!(report, "2026-12-30T00:00:00Z\n  api: 4311.75 cents (USD)\n");
 }

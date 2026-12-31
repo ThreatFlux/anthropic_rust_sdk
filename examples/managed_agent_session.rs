@@ -21,8 +21,14 @@ const MAX_WAIT: Duration = Duration::from_secs(10);
 #[tokio::main]
 async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let client = Client::from_env()?;
-    let agent_id = std::env::var("ANTHROPIC_AGENT_ID")?;
-    let environment_id = std::env::var("ANTHROPIC_ENVIRONMENT_ID")?;
+    let agent_id = required(
+        "ANTHROPIC_AGENT_ID",
+        std::env::var("ANTHROPIC_AGENT_ID").ok(),
+    )?;
+    let environment_id = required(
+        "ANTHROPIC_ENVIRONMENT_ID",
+        std::env::var("ANTHROPIC_ENVIRONMENT_ID").ok(),
+    )?;
     run(
         &client,
         &agent_id,
@@ -31,6 +37,13 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     )
     .await?;
     Ok(())
+}
+
+/// The ID in a variable, or an error that says which variable to set.
+pub fn required(name: &str, value: Option<String>) -> std::result::Result<String, String> {
+    value
+        .filter(|id| !id.trim().is_empty())
+        .ok_or_else(|| format!("Set {name} to an existing ID. No session was started."))
 }
 
 /// Ask one question in a new session, and archive the session whatever happens.
