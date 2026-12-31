@@ -144,7 +144,7 @@ ci-coverage:
 install:
 	@echo "Installing development tools..."
 	@cargo install cargo-audit --locked --version 0.23.0
-	@cargo install cargo-tarpaulin --locked --version 0.38.0
+	@cargo install cargo-tarpaulin --locked --version 0.39.0
 	@cargo install cargo-outdated --locked --version 0.20.0
 	@cargo install cargo-deny --locked --version 0.22.3
 	@cargo install cargo-criterion --locked --version 1.1.0
