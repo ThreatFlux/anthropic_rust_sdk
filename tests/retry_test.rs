@@ -103,6 +103,19 @@ async fn retry_after_ms_wins_over_whole_seconds() {
 }
 
 #[tokio::test]
+async fn a_long_wait_is_found_past_a_broken_header_and_as_a_date() {
+    for wait in ["3600", "Thu, 31 Dec 2099 23:59:59 GMT"] {
+        let first = failure(429, "rate_limit_error")
+            .insert_header("retry-after-ms", "-1")
+            .insert_header("retry-after", wait);
+        let (result, requests, _) = call_after(first).await;
+        let error = result.unwrap_err();
+        assert!(error.retry_after() >= Some(Duration::from_secs(3600)));
+        assert_eq!(requests, 1, "{wait}");
+    }
+}
+
+#[tokio::test]
 async fn a_zero_retry_after_still_backs_off() {
     let first = failure(429, "rate_limit_error").insert_header("retry-after", "0");
     let started = Instant::now();

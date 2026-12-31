@@ -168,7 +168,7 @@ An `x-should-retry` response header overrules this list in either direction.
 
 `max_retries` counts attempts after the first request. The default of `3`
 therefore allows four total attempts. When the response has a `retry-after`
-header, the next attempt waits that long. Otherwise the wait starts at half a
+header, in seconds or as a date, the next attempt waits that long. Otherwise the wait starts at half a
 second, doubles up to 8 seconds, and is shortened at random by up to a quarter.
 The waits of one request add up to five minutes at most. If the next one would
 go past that, the error is returned at once and `retry_after()` says how long the
@@ -240,8 +240,9 @@ helpers include:
 - `is_client_error()` and `is_server_error()` for API status families; and
 - `with_context()` for variants whose message can be enriched.
 
-An API error takes its type and message from the documented error body. When the
-body has another form, such as a page from a proxy, the whole body is the
+An API error takes its type, message and details from the documented error body,
+or from the same fields at the top level of the body. When the body has another
+form, such as a page from a proxy, the whole body is the
 message, so treat it as untrusted text in logs.
 
 At most 64 KiB of an error body is read, for at most 10 seconds after its headers

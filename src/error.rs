@@ -3,6 +3,10 @@
 use std::time::Duration;
 use thiserror::Error;
 
+mod response;
+
+pub(crate) use response::{parse_retry_after, ErrorBody, ErrorObject};
+
 /// Result type alias for Threatflux operations
 pub type Result<T> = std::result::Result<T, AnthropicError>;
 
@@ -18,7 +22,7 @@ pub struct ApiErrorDetails {
     pub retry_after: Option<Duration>,
     /// Whether the API says to retry, from the `x-should-retry` header
     pub should_retry: Option<bool>,
-    /// The whole `error.details` value as received
+    /// The whole `details` value of the error as received
     pub raw: Option<serde_json::Value>,
 }
 
@@ -104,8 +108,9 @@ impl AnthropicError {
     /// Create an API error from the parts of an unsuccessful HTTP response.
     ///
     /// Reads the documented body, `{"type": "error", "error": {…},
-    /// "request_id": …}`, and the retry headers. Any other body becomes the
-    /// message as is, so an error from a proxy is still readable.
+    /// "request_id": …}`, or the same fields without the nesting, and the retry
+    /// headers. Any other body becomes the message as is, so an error from a
+    /// proxy is still readable.
     pub fn from_response_parts(status: u16, headers: &http::HeaderMap, body: &str) -> Self {
         let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
         let mut details = ApiErrorDetails {
@@ -118,7 +123,7 @@ impl AnthropicError {
         if let Some(id) = parsed.as_ref().and_then(|body| body.request_id.clone()) {
             details.request_id = Some(id);
         }
-        let Some((error_type, message, raw)) = parsed.and_then(ErrorBody::into_error) else {
+        let Some(error) = parsed.and_then(ErrorBody::into_object) else {
             let message = match body.trim() {
                 "" => format!("HTTP {status}"),
                 text => text.to_owned(),
@@ -130,15 +135,16 @@ impl AnthropicError {
                 details: Box::new(details),
             };
         };
-        details.error_code = raw
+        details.error_code = error
+            .details
             .as_ref()
             .and_then(|raw| raw.get("error_code")?.as_str())
             .map(str::to_owned);
-        details.raw = raw;
+        details.raw = error.details;
         Self::Api {
             status,
-            message,
-            error_type: Some(error_type),
+            message: error.message,
+            error_type: Some(error.error_type),
             details: Box::new(details),
         }
     }
@@ -284,45 +290,6 @@ impl AnthropicError {
 /// limits, and every server error, 529 `overloaded_error` included.
 pub(crate) fn is_retryable_status(status: u16) -> bool {
     matches!(status, 408 | 409 | 429) || (500..600).contains(&status)
-}
-
-/// The wait that the API asks for: `retry-after-ms`, or else `retry-after`.
-pub(crate) fn parse_retry_after(headers: &http::HeaderMap) -> Option<Duration> {
-    let number = |name: &str| -> Option<f64> {
-        let value = headers.get(name)?.to_str().ok()?;
-        value.trim().parse().ok()
-    };
-    let seconds = number("retry-after-ms")
-        .map(|milliseconds| milliseconds / 1000.0)
-        .or_else(|| number("retry-after"))?;
-    Duration::try_from_secs_f64(seconds).ok()
-}
-
-/// The documented error body, plus the flat form some proxies send.
-#[derive(serde::Deserialize)]
-struct ErrorBody {
-    error: Option<ErrorObject>,
-    request_id: Option<String>,
-    #[serde(rename = "type")]
-    error_type: Option<String>,
-    message: Option<String>,
-}
-
-#[derive(serde::Deserialize)]
-struct ErrorObject {
-    #[serde(rename = "type")]
-    error_type: String,
-    message: String,
-    details: Option<serde_json::Value>,
-}
-
-impl ErrorBody {
-    fn into_error(self) -> Option<(String, String, Option<serde_json::Value>)> {
-        match self.error {
-            Some(error) => Some((error.error_type, error.message, error.details)),
-            None => Some((self.error_type?, self.message?, None)),
-        }
-    }
 }
 
 // Custom From implementations to handle automatic conversions
@@ -523,6 +490,28 @@ mod tests {
 
         let error = AnthropicError::from_response_parts(502, &http::HeaderMap::new(), "");
         assert_eq!(error.to_string(), "API error: 502 - HTTP 502");
+    }
+
+    #[test]
+    fn details_survive_with_and_without_nesting() {
+        let raw = serde_json::json!({"error_code": "enforced_spend_limit_reached", "limit": 5});
+        let object = serde_json::json!({"type": "rate_limit_error", "message": "Slow down",
+            "details": raw});
+        let mut flat = object.clone();
+        flat["request_id"] = "req_body".into();
+        let nested =
+            serde_json::json!({"type": "error", "error": object, "request_id": "req_body"});
+        for body in [nested, flat] {
+            let headers = http::HeaderMap::new();
+            let error = AnthropicError::from_response_parts(429, &headers, &body.to_string());
+            assert_eq!(
+                error.to_string(),
+                "API error: 429 - Slow down (rate_limit_error)"
+            );
+            assert_eq!(error.request_id(), Some("req_body"));
+            assert_eq!(error.error_code(), Some("enforced_spend_limit_reached"));
+            assert_eq!(error.api_details().unwrap().raw, Some(raw.clone()));
+        }
     }
 
     #[test]

@@ -98,7 +98,8 @@ All of these are **silent**:
 - HTTP 408, 409 and every 5xx status are retried, 529 included. Before, the list
   was 429, 500, 502, 503 and 504. `is_retryable()` follows the same rule.
 - A response header can overrule the status: `x-should-retry` decides whether to
-  retry, and `retry-after-ms` or `retry-after` sets the wait.
+  retry, and `retry-after-ms` or `retry-after`, in seconds or as a date, sets the
+  wait.
 - Without them, waits start at up to half a second and stay at or below
   8 seconds. They started at about one second and went up to 60.
 - When the waits of one request would pass five minutes in total, the error is

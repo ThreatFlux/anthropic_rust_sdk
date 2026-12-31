@@ -2,6 +2,7 @@
 
 use super::macros::open_string_enum;
 use super::message::{MessageRequest, MessageResponse};
+use crate::error::{ErrorBody, ErrorObject};
 use crate::types::PaginatedResponse;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -295,7 +296,7 @@ impl MessageBatchResult {
 /// "request_id"}`; this type holds the inner error plus the request ID. The
 /// flat `{"type", "message"}` form is accepted when reading too.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(from = "BatchResultErrorWire", into = "BatchResultErrorWire")]
+#[serde(try_from = "ErrorBody", into = "BatchResultErrorWire")]
 pub struct BatchResultError {
     /// Error type, such as `invalid_request_error`
     pub error_type: String,
@@ -307,50 +308,37 @@ pub struct BatchResultError {
     pub request_id: Option<String>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-struct BatchErrorObject {
+/// The nested form, which is what gets written.
+#[derive(Serialize)]
+struct BatchResultErrorWire {
     #[serde(rename = "type")]
-    error_type: String,
-    message: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    details: Option<serde_json::Value>,
+    kind: &'static str,
+    error: ErrorObject,
+    request_id: Option<String>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(untagged)]
-enum BatchResultErrorWire {
-    Nested {
-        #[serde(rename = "type")]
-        kind: String,
-        error: BatchErrorObject,
-        #[serde(default)]
-        request_id: Option<String>,
-    },
-    Flat(BatchErrorObject),
-}
+impl TryFrom<ErrorBody> for BatchResultError {
+    type Error = &'static str;
 
-impl From<BatchResultErrorWire> for BatchResultError {
-    fn from(wire: BatchResultErrorWire) -> Self {
-        let (error, request_id) = match wire {
-            BatchResultErrorWire::Nested {
-                error, request_id, ..
-            } => (error, request_id),
-            BatchResultErrorWire::Flat(error) => (error, None),
-        };
-        Self {
+    fn try_from(mut body: ErrorBody) -> Result<Self, Self::Error> {
+        let request_id = body.request_id.take();
+        let error = body
+            .into_object()
+            .ok_or("batch error without a type and message")?;
+        Ok(Self {
             error_type: error.error_type,
             message: error.message,
             details: error.details,
             request_id,
-        }
+        })
     }
 }
 
 impl From<BatchResultError> for BatchResultErrorWire {
     fn from(error: BatchResultError) -> Self {
-        Self::Nested {
-            kind: "error".to_owned(),
-            error: BatchErrorObject {
+        Self {
+            kind: "error",
+            error: ErrorObject {
                 error_type: error.error_type,
                 message: error.message,
                 details: error.details,
@@ -517,9 +505,15 @@ mod tests {
         );
         assert_eq!(serde_json::to_value(&entry).unwrap(), wire);
 
-        let flat: BatchResultError =
-            serde_json::from_value(json!({"type": "api_error", "message": "x"})).unwrap();
-        assert_eq!(flat.error_type, "api_error");
-        assert_eq!(flat.request_id, None);
+        let mut flat = json!({"type": "api_error", "message": "x"});
+        let error: BatchResultError = serde_json::from_value(flat.clone()).unwrap();
+        assert_eq!(error.error_type, "api_error");
+        assert_eq!((error.details, error.request_id), (None, None));
+        flat["details"] = json!({"error_code": "y"});
+        flat["request_id"] = json!("req_1");
+        let error: BatchResultError = serde_json::from_value(flat).unwrap();
+        assert_eq!(error.details, Some(json!({"error_code": "y"})));
+        assert_eq!(error.request_id.as_deref(), Some("req_1"));
+        assert!(serde_json::from_value::<BatchResultError>(json!({"type": "error"})).is_err());
     }
 }
