@@ -45,6 +45,8 @@ mod execution;
 mod fixtures;
 #[path = "tool_runner_test/history.rs"]
 mod history;
+#[path = "tool_runner_test/panic_cleanup.rs"]
+mod panic_cleanup;
 #[path = "tool_runner_test/panicking_drop.rs"]
 mod panicking_drop;
 #[path = "tool_runner_test/ready_cancellation.rs"]

@@ -165,8 +165,6 @@ impl BackgroundCalls {
         }
         // No callback runs any more, so this is every call that ever started.
         result.started_calls = self.gate.started_calls();
-        // The run has its termination already, but a panic still has to surface.
-        let _ = self.gate.check();
         late.extend(self.open.drain(..).map(|(id, name)| {
             if !result.started_calls.contains(&id) {
                 return unstarted_result(&id, &name);
@@ -228,6 +226,8 @@ impl BackgroundCalls {
 }
 impl Drop for BackgroundCalls {
     /// Before the tasks are aborted one by one, and the first one frees its slot.
+    ///
+    /// There is a panic left here only if the caller dropped the run.
     fn drop(&mut self) {
         self.gate.shut();
         self.gate.resume_panic();

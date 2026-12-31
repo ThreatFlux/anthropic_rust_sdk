@@ -33,7 +33,6 @@ use std::{
 use tokio::sync::watch;
 
 mod background;
-mod callback;
 mod cancellation;
 mod execution;
 mod gate;
@@ -41,6 +40,7 @@ mod options;
 mod registry;
 mod result;
 mod turns;
+mod user_code;
 
 use background::BackgroundCalls;
 pub use cancellation::ToolRunnerCancellation;
@@ -50,6 +50,7 @@ use registry::RegisteredTool;
 pub use registry::ToolRegistry;
 pub use result::{ToolRunnerResult, ToolRunnerTermination};
 use turns::TurnState;
+use user_code::UserCode;
 
 type ExecutionHook = Arc<dyn Fn(ToolCall) -> BoxFuture<'static, Result<()>> + Send + Sync>;
 type PreparedCalls = Vec<(ToolCall, RegisteredTool)>;
@@ -112,6 +113,13 @@ impl ToolRunner {
     /// println!("{:?}", result.termination);
     /// # Ok(()) }
     /// ```
+    ///
+    /// # Panics
+    ///
+    /// A panic in a callback or in the execution hook reaches the caller. By then
+    /// the run has stopped its other callbacks and dropped all that they held. That
+    /// is not so for a caller that drops the run itself: the callbacks are told to
+    /// stop, but one that runs in the background may take a moment longer.
     pub async fn run(
         &self,
         request: MessageRequest,
@@ -154,16 +162,22 @@ impl ToolRunner {
             return result;
         }
         let calls = BackgroundCalls::new(&request, background, self, deadline);
+        let gate = calls.gate.clone();
         let mut state = TurnState::new(&request, calls);
+        let run_loop = self.run_loop(request, options, streaming, &mut result, &mut state);
+        let mut run_loop = UserCode::new(run_loop.boxed(), gate.clone());
         let termination = tokio::select! {
             biased;
             () = self.cancellation.cancelled() => ToolRunnerTermination::Cancelled,
             () = tokio::time::sleep_until(deadline) => ToolRunnerTermination::OverallTimeout,
-            termination = self.run_loop(request, options, streaming, &mut result, &mut state) => termination,
+            ended = run_loop.run() => ended.unwrap_or(ToolRunnerTermination::CallbackFailed),
         };
-        result.termination = state.background.gate.settle(&mut result, termination);
+        drop(run_loop);
+        result.termination = gate.settle(&mut result, termination);
         state.background.close(&mut result).await;
         result.answer_unstarted_calls();
+        // Not before, since the caller may rely on all callbacks being gone by then.
+        gate.resume_panic();
         result
     }
     /// Offer the registered tools unless the caller chose their own. Returns

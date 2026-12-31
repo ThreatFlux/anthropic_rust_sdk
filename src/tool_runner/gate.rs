@@ -13,7 +13,8 @@ enum Cause {
 #[derive(Default)]
 struct Stop {
     stopped: bool,
-    /// Why, until the run has taken it.
+    /// Why. The run takes a failure when it notices it, but a panic stays here
+    /// until everything else has ended.
     cause: Option<Cause>,
     /// The ledger of started calls.
     started: Vec<String>,
@@ -85,7 +86,8 @@ impl Gate {
         self.stop.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Pass on the panic of a callback that was dropped along with the run.
+    /// Pass on the panic that ended the run, if there was one. This is for the very
+    /// end, when no callback runs any more.
     pub(super) fn resume_panic(&self) {
         if std::thread::panicking() {
             return;
@@ -135,14 +137,17 @@ impl Gate {
         }
     }
 
-    /// Fail with the cause if the gate is closed. A panic in a callback reaches
-    /// the caller here.
+    /// Fail with the cause if the gate is closed. After a panic, the failure only
+    /// ends the run. `resume_panic` then takes the panic to the caller.
     pub(super) fn check(&self) -> RunResult<()> {
-        let cause = self.lock().cause.take();
-        match cause {
+        let mut stop = self.lock();
+        match stop.cause.take() {
             None => Ok(()),
             Some(Cause::Failure(failure)) => Err(failure),
-            Some(Cause::Panic(panic)) => std::panic::resume_unwind(panic),
+            panic => {
+                stop.cause = panic;
+                Err((ToolRunnerTermination::CallbackFailed, None))
+            }
         }
     }
 }

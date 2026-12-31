@@ -1,4 +1,4 @@
-use super::{callback::Callback, *};
+use super::*;
 
 /// Index, ID and result of a call. Without a result the gate knows why.
 pub(super) type ExecutedCall = (usize, String, Option<ContentBlock>);
@@ -44,10 +44,17 @@ impl ToolRunner {
         if let Some(hook) = &self.hook {
             for (call, _) in prepared {
                 self.check_stopped(gate)?;
-                let approval = tokio::time::timeout(self.options.call_timeout, hook(call.clone()))
-                    .await
-                    .unwrap_or_else(|_| Err(AnthropicError::timeout(self.options.call_timeout)));
-                self.check_cancelled()?;
+                let limit = self.options.call_timeout;
+                let mut approval = UserCode::new(hook(call.clone()), gate.clone());
+                let ended = tokio::time::timeout(limit, approval.run()).await;
+                drop(approval);
+                self.check_stopped(gate)?;
+                let approval = match ended {
+                    Ok(Some(approval)) => approval,
+                    // The hook panicked, so the check above has failed already.
+                    Ok(None) => Ok(()),
+                    Err(_) => Err(AnthropicError::timeout(limit)),
+                };
                 approval.map_err(|error| (ToolRunnerTermination::CallbackFailed, Some(error)))?;
             }
         }
@@ -132,7 +139,7 @@ impl ToolRunner {
         }
         let limit = self.options.call_timeout;
         let callback = async move { (tool.callback)(call.input).await };
-        let mut callback = Callback::new(callback.boxed(), gate.clone());
+        let mut callback = UserCode::new(callback.boxed(), gate.clone());
         let ended = tokio::time::timeout(limit, callback.run()).await;
         let outcome = match (ended, callback.release()) {
             (Ok(Some(outcome)), true) => outcome,
