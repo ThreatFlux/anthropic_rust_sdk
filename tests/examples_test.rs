@@ -219,6 +219,12 @@ async fn an_agent_that_still_works_is_stopped_before_archiving() {
         matches!(result, Err(AnthropicError::Stream(_))),
         "{result:?}"
     );
+    let requests = server.received_requests().await.unwrap();
+    let position =
+        |matches: &dyn Fn(&wiremock::Request) -> bool| requests.iter().position(matches).unwrap();
+    let stop = position(&|request| String::from_utf8_lossy(&request.body).contains("interrupt"));
+    let status = position(&|request| request.url.path() == "/v1/sessions/sesn_1");
+    assert!(stop < status, "a slow status must not delay the stop");
 }
 
 #[test]

@@ -5,12 +5,13 @@ use crate::utils::http::error_for_status;
 use crate::{
     api::utils::{build_paginated_path, id_cursor, paginate, TraversalPage},
     client::Client,
-    error::Result,
+    error::{AnthropicError, Result},
     models::batch::{
         MessageBatch, MessageBatchCreateRequest, MessageBatchListResponse, MessageBatchResultEntry,
         MessageBatchStatus,
     },
     types::{HttpMethod, PageStream, Pagination, PaginationLimits, RequestOptions},
+    utils::poll::poll_until,
 };
 use futures::StreamExt;
 
@@ -308,36 +309,33 @@ impl MessageBatchesApi {
             .await
     }
 
-    /// Wait for a batch to complete processing
+    /// Wait for a batch to complete processing.
+    ///
+    /// `max_wait` is a deadline for everything, so it also ends a request that is
+    /// still under way and a pause of `poll_interval`. If it is zero, this fails
+    /// without a request; use `retrieve` for a single check.
     pub async fn wait_for_completion(
         &self,
         batch_id: &str,
         poll_interval: std::time::Duration,
         max_wait: std::time::Duration,
     ) -> Result<MessageBatch> {
-        let start_time = std::time::Instant::now();
-
-        loop {
-            let batch = self.retrieve(batch_id, None).await?;
-
-            match batch.processing_status {
+        let read = || self.retrieve(batch_id, None);
+        let ended = |batch: &MessageBatch| {
+            matches!(
+                batch.processing_status,
                 MessageBatchStatus::Completed
-                | MessageBatchStatus::Failed
-                | MessageBatchStatus::Cancelled => {
-                    return Ok(batch);
-                }
-                _ => {
-                    if start_time.elapsed() >= max_wait {
-                        return Err(crate::error::AnthropicError::invalid_input(format!(
-                            "Batch {} did not complete within timeout",
-                            batch_id
-                        )));
-                    }
-
-                    tokio::time::sleep(poll_interval).await;
-                }
-            }
-        }
+                    | MessageBatchStatus::Failed
+                    | MessageBatchStatus::Cancelled
+            )
+        };
+        poll_until(poll_interval, max_wait, read, ended)
+            .await?
+            .ok_or_else(|| {
+                AnthropicError::invalid_input(format!(
+                    "Batch {batch_id} did not complete within timeout"
+                ))
+            })
     }
 
     /// List batches by status

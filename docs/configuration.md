@@ -220,7 +220,9 @@ them.
 - `RequestOptions::with_timeout` is a deadline for the whole response, streamed
   or not. Use it to cap a stream.
 - Batch `wait_for_completion` and session `wait_until_idle` accept their own
-  polling interval and total polling timeout.
+  polling interval and total polling timeout. The timeout also ends a status
+  request that is under way and a long pause between two requests. With a timeout
+  of zero they fail without a request, so use `retrieve` or `get` for one check.
 - A polling timeout does not cancel the remote operation.
 - Application shutdown should stop outstanding tasks and decide whether remote
   operations need explicit cancellation.

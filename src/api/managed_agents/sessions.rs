@@ -7,11 +7,12 @@ use super::session_threads::SessionThreadsApi;
 use crate::{
     api::resource::{route, Resource},
     client::{beta_headers, Client},
-    error::Result,
+    error::{AnthropicError, Result},
     models::managed_agents::{
         DeletedSession, Session, SessionCreateRequest, SessionListParams, SessionUpdateRequest,
     },
     types::{HttpMethod, PageStream, PaginationLimits, RequestOptions, TokenPage},
+    utils::poll::poll_until,
 };
 
 /// API client for sessions (`/v1/sessions`).
@@ -123,24 +124,23 @@ impl SessionsApi {
 
 impl SessionsApi {
     /// Poll [`get`](Self::get) until the session is idle or has ended.
+    ///
+    /// `max_wait` is a deadline for everything, so it also ends a request that is
+    /// still under way and a pause of `poll_interval`. If it is zero, this fails
+    /// without a request; use `get` for a single check.
     pub async fn wait_until_idle(
         &self,
         session_id: &str,
         poll_interval: std::time::Duration,
         max_wait: std::time::Duration,
     ) -> Result<Session> {
-        let start = std::time::Instant::now();
-        loop {
-            let session = self.get(session_id, None).await?;
-            if session.is_resting() {
-                return Ok(session);
-            }
-            if start.elapsed() >= max_wait {
-                return Err(crate::error::AnthropicError::invalid_input(format!(
+        let read = || self.get(session_id, None);
+        poll_until(poll_interval, max_wait, read, Session::is_resting)
+            .await?
+            .ok_or_else(|| {
+                AnthropicError::invalid_input(format!(
                     "Session {session_id} did not reach a resting state within timeout"
-                )));
-            }
-            tokio::time::sleep(poll_interval).await;
-        }
+                ))
+            })
     }
 }

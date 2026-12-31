@@ -167,6 +167,8 @@ When a tool run ends early, `ToolRunnerResult::messages` now ends with an error
 result for each call that never started. Before, those calls had no result, and
 the API refuses such a history. Remove code that adds these results itself. Calls
 in `started_calls` can still lack a result, because only you know what they did.
+So do all calls of a reply that paused with a resumption token, which has to come
+last when you send the token back.
 
 **Silent** changes to what a request sends:
 
@@ -394,6 +396,9 @@ let session = client.sessions().create(request, None).await?;
 - `SessionThread::status` is a `SessionThreadStatus`. `title` is gone and
   `agent_id` is `agent`, which holds the thread's agent.
 - `sessions().list()` and `pages()` are new.
+- `wait_until_idle` keeps to `max_wait` in the middle of a request or a pause
+  too. With zero it fails without a request. Use `get` for one check. The same
+  goes for the batches' `wait_for_completion` and `retrieve`.
 
 ### Session events
 

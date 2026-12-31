@@ -1,6 +1,7 @@
 //! Utility modules for HTTP, retry logic, and rate limiting
 
 pub mod http;
+pub(crate) mod poll;
 pub mod rate_limit;
 pub mod retry;
 

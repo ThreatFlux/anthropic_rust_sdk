@@ -57,14 +57,7 @@ pub async fn run(
     let session = client.sessions().create(request, None).await?;
 
     let asked = ask(client, &session.id, out).await;
-    // After an error the agent can still be working, so there is no point in
-    // waiting for it to finish.
-    let max_wait = if asked.is_ok() {
-        MAX_WAIT
-    } else {
-        Duration::ZERO
-    };
-    let closed = close(client, &session.id, max_wait, out).await;
+    let closed = close(client, &session.id, asked.is_ok(), out).await;
     if let (Err(_), Err(error)) = (&asked, &closed) {
         eprintln!("Closing session {} failed too: {error}", session.id);
     }
@@ -82,24 +75,20 @@ async fn ask(client: &Client, session_id: &str, out: &mut impl Write) -> Result<
 }
 
 /// The API refuses to archive a session that is running. The status can also
-/// follow the idle event a little later, so wait for it.
+/// follow the idle event a little later, so wait for it. After an error the agent
+/// can still be working, so stop it at once.
 async fn close(
     client: &Client,
     session_id: &str,
-    max_wait: Duration,
+    agent_is_done: bool,
     out: &mut impl Write,
 ) -> Result<()> {
     let sessions = client.sessions();
-    let resting = sessions
-        .wait_until_idle(session_id, POLL_INTERVAL, max_wait)
-        .await;
-    if resting.is_err() {
-        // Try to stop the agent. If that fails too, archiving says why.
-        if sessions.events(session_id).interrupt(None).await.is_ok() {
-            let _ = sessions
-                .wait_until_idle(session_id, POLL_INTERVAL, MAX_WAIT)
-                .await;
-        }
+    let rest = || sessions.wait_until_idle(session_id, POLL_INTERVAL, MAX_WAIT);
+    let is_resting = agent_is_done && rest().await.is_ok();
+    // If stopping the agent fails too, archiving says why.
+    if !is_resting && sessions.events(session_id).interrupt(None).await.is_ok() {
+        let _ = rest().await;
     }
     sessions.archive(session_id, None).await?;
     writeln!(out, "Session archived")?;
