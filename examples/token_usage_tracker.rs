@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::error::Error;
 use threatflux_anthropic_sdk::{
     builders::MessageBuilder, config::models, models::message::StreamEvent, AnthropicError, Client,
-    MessageStream,
+    MessageStream, OutputTokensDetails, Usage,
 };
 
 /// Token pricing per million tokens
@@ -22,19 +22,20 @@ struct ModelPricing {
 }
 
 impl ModelPricing {
-    fn calculate_cost(&self, input_tokens: u32, output_tokens: u32) -> f64 {
+    fn calculate_cost(&self, input_tokens: u64, output_tokens: u64) -> f64 {
         let input_cost = (input_tokens as f64 / 1_000_000.0) * self.input_per_million;
         let output_cost = (output_tokens as f64 / 1_000_000.0) * self.output_per_million;
         input_cost + output_cost
     }
 }
 
-/// Token usage tracker
+/// Token usage tracker. It leaves out cached prompt tokens, which have prices of
+/// their own; no request here uses the cache.
 #[derive(Debug, Default)]
 struct TokenUsageTracker {
     total_input_tokens: u64,
     total_output_tokens: u64,
-    total_thinking_tokens: u64,
+    total_thinking_tokens: u64, // a part of the output tokens
     model_usage: BTreeMap<String, (u64, u64)>, // (input, output) per model
     api_calls: u32,
     start_time: Option<Timestamp>,
@@ -105,22 +106,37 @@ impl TokenUsageTracker {
 
     /// Record one call. Panics for a model without a price, which would
     /// otherwise count as free in the totals.
-    fn track_usage(&mut self, model: &str, input_tokens: u32, output_tokens: u32) {
+    fn track_usage(&mut self, model: &str, usage: &Usage) {
         assert!(
             self.pricing.contains_key(model),
             "add a price for {model} to the table"
         );
-        self.total_input_tokens += input_tokens as u64;
-        self.total_output_tokens += output_tokens as u64;
+        let input = u64::from(usage.input_tokens);
+        let output = u64::from(usage.output_tokens);
+        self.total_input_tokens += input;
+        self.total_output_tokens += output;
+        if let Some(details) = &usage.output_tokens_details {
+            self.total_thinking_tokens += u64::from(details.thinking_tokens);
+        }
         self.api_calls += 1;
 
         let entry = self.model_usage.entry(model.to_string()).or_insert((0, 0));
-        entry.0 += input_tokens as u64;
-        entry.1 += output_tokens as u64;
+        entry.0 += input;
+        entry.1 += output;
     }
 
-    fn track_thinking(&mut self, thinking_tokens: u32) {
-        self.total_thinking_tokens += thinking_tokens as u64;
+    /// All tokens. The output tokens already include the thinking.
+    fn total_tokens(&self) -> u64 {
+        self.total_input_tokens + self.total_output_tokens
+    }
+
+    /// Average tokens and cost of a call.
+    fn average_per_call(&self) -> (u64, f64) {
+        let calls = self.api_calls.max(1);
+        (
+            self.total_tokens() / u64::from(calls),
+            self.calculate_total_cost() / f64::from(calls),
+        )
     }
 
     fn calculate_total_cost(&self) -> f64 {
@@ -128,7 +144,7 @@ impl TokenUsageTracker {
 
         for (model, (input, output)) in &self.model_usage {
             if let Some(pricing) = self.pricing.get(model) {
-                total_cost += pricing.calculate_cost(*input as u32, *output as u32);
+                total_cost += pricing.calculate_cost(*input, *output);
             }
         }
 
@@ -153,14 +169,11 @@ impl TokenUsageTracker {
         );
         if self.total_thinking_tokens > 0 {
             println!(
-                "   Thinking Tokens: {:>10} tokens",
+                "     of these, thinking: {:>5} tokens",
                 self.total_thinking_tokens
             );
         }
-        println!(
-            "   Total Tokens:    {:>10} tokens",
-            self.total_input_tokens + self.total_output_tokens + self.total_thinking_tokens
-        );
+        println!("   Total Tokens:    {:>10} tokens", self.total_tokens());
 
         println!("\n🤖 Usage by Model:");
         for (model, (input, output)) in &self.model_usage {
@@ -169,7 +182,7 @@ impl TokenUsageTracker {
             println!("      Output: {:>8} tokens", output);
 
             if let Some(pricing) = self.pricing.get(model) {
-                let cost = pricing.calculate_cost(*input as u32, *output as u32);
+                let cost = pricing.calculate_cost(*input, *output);
                 println!("      Cost:   ${:.6}", cost);
             }
         }
@@ -182,14 +195,33 @@ impl TokenUsageTracker {
     }
 }
 
+const SIMULATED_THINKING: u32 = 5_000;
+
+/// The usage of a call that thinks for 5,000 tokens and answers in 200. The API
+/// counts and bills both as output.
+fn simulated_thinking() -> Usage {
+    Usage {
+        input_tokens: 50,
+        output_tokens: SIMULATED_THINKING + 200,
+        output_tokens_details: Some(OutputTokensDetails {
+            thinking_tokens: SIMULATED_THINKING,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
 /// Print a streamed response, and count it only when it is complete.
 async fn track_stream(stream: MessageStream, tracker: &mut TokenUsageTracker) {
     print!("Response: ");
     match print_stream(stream).await {
-        Ok((input_tokens, output_tokens)) => {
+        Ok(usage) => {
             println!("\n");
-            println!("Stream tokens: {input_tokens} in, {output_tokens} out");
-            tracker.track_usage(models::HAIKU_5_5, input_tokens, output_tokens);
+            println!(
+                "Stream tokens: {} in, {} out",
+                usage.input_tokens, usage.output_tokens
+            );
+            tracker.track_usage(models::HAIKU_5_5, &usage);
         }
         Err(e) => {
             println!("\n");
@@ -199,14 +231,13 @@ async fn track_stream(stream: MessageStream, tracker: &mut TokenUsageTracker) {
     }
 }
 
-/// Print the text of a response and return its input and output tokens.
-async fn print_stream(mut stream: MessageStream) -> Result<(u32, u32), AnthropicError> {
-    let mut input_tokens = 0;
-    let mut output_tokens = 0;
+/// Print the text of a response and return its usage.
+async fn print_stream(mut stream: MessageStream) -> Result<Usage, AnthropicError> {
+    let mut total = Usage::default();
     while let Some(event) = stream.next().await {
         match event? {
             StreamEvent::MessageStart { message } => {
-                input_tokens = message.usage.input_tokens;
+                total = message.usage;
             }
             StreamEvent::ContentBlockDelta { delta, .. } => {
                 if let Some(text) = delta.text {
@@ -214,8 +245,8 @@ async fn print_stream(mut stream: MessageStream) -> Result<(u32, u32), Anthropic
                 }
             }
             StreamEvent::MessageDelta { usage, .. } => {
-                input_tokens = usage.input_tokens.unwrap_or(input_tokens);
-                output_tokens = usage.output_tokens.unwrap_or(output_tokens);
+                // Keeps the counts that the update leaves out.
+                usage.apply(&mut total);
             }
             StreamEvent::Error { error } => {
                 let error = error.get("error").unwrap_or_default();
@@ -225,7 +256,7 @@ async fn print_stream(mut stream: MessageStream) -> Result<(u32, u32), Anthropic
                     error["type"].as_str().unwrap_or("unknown")
                 )));
             }
-            StreamEvent::MessageStop => return Ok((input_tokens, output_tokens)),
+            StreamEvent::MessageStop => return Ok(total),
             _ => {}
         }
     }
@@ -258,11 +289,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 response.usage.input_tokens, response.usage.output_tokens
             );
 
-            tracker.track_usage(
-                &response.model,
-                response.usage.input_tokens,
-                response.usage.output_tokens,
-            );
+            tracker.track_usage(models::HAIKU_5_5, &response.usage);
         }
         Err(e) => println!("Error: {}", e),
     }
@@ -296,7 +323,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             println!("Would use {} input tokens", count.input_tokens);
 
             if let Some(pricing) = tracker.pricing.get(models::HAIKU_5_5) {
-                let estimated_cost = pricing.calculate_cost(count.input_tokens, 100); // Assume 100 output
+                let estimated_cost = pricing.calculate_cost(count.input_tokens.into(), 100); // Assume 100 output
                 println!(
                     "Estimated cost: ${:.6} (assuming 100 output tokens)",
                     estimated_cost
@@ -337,11 +364,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                             response.usage.input_tokens + response.usage.output_tokens
                         );
 
-                        tracker.track_usage(
-                            model,
-                            response.usage.input_tokens,
-                            response.usage.output_tokens,
-                        );
+                        tracker.track_usage(model, &response.usage);
                     }
                     Err(e) => println!("  Error: {}", e),
                 }
@@ -357,18 +380,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
     println!("\n📝 Test 5: Simulated Thinking Tokens");
     println!("Note: This is a simulation showing how thinking tokens would be tracked");
 
-    // Simulate a request with thinking
-    let thinking_tokens = 5000; // Simulated thinking tokens
-    let input_tokens = 50;
-    let output_tokens = 200;
-
+    let usage = simulated_thinking();
     println!("Simulated Opus 5.6 usage:");
-    println!("  Input tokens: {}", input_tokens);
-    println!("  Thinking tokens: {}", thinking_tokens);
-    println!("  Output tokens: {}", output_tokens);
+    println!("  Input tokens: {}", usage.input_tokens);
+    println!("  Output tokens: {}", usage.output_tokens);
+    println!("    of these, thinking: {SIMULATED_THINKING}");
 
-    tracker.track_usage(models::OPUS_5_6, input_tokens, output_tokens);
-    tracker.track_thinking(thinking_tokens);
+    tracker.track_usage(models::OPUS_5_6, &usage);
 
     // Print final summary
     tracker.print_summary();
@@ -377,13 +395,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     println!("\n📈 Usage Projections");
     println!("{}", "-".repeat(40));
 
-    let total_tokens = tracker.total_input_tokens + tracker.total_output_tokens;
-    let cost_per_call = tracker.calculate_total_cost() / tracker.api_calls.max(1) as f64;
-
-    println!(
-        "Average tokens per call: {}",
-        total_tokens / tracker.api_calls.max(1) as u64
-    );
+    let (tokens_per_call, cost_per_call) = tracker.average_per_call();
+    println!("Average tokens per call: {}", tokens_per_call);
     println!("Average cost per call: ${:.6}", cost_per_call);
 
     // Projections (assuming similar usage patterns)
@@ -436,17 +449,13 @@ impl SessionTracker {
 
         let response = self.client.messages().create(request, None).await?;
 
-        self.tracker.track_usage(
-            model,
-            response.usage.input_tokens,
-            response.usage.output_tokens,
-        );
+        self.tracker.track_usage(model, &response.usage);
 
         Ok(response.text())
     }
 
     pub fn get_total_tokens(&self) -> u64 {
-        self.tracker.total_input_tokens + self.tracker.total_output_tokens
+        self.tracker.total_tokens()
     }
 
     pub fn get_total_cost(&self) -> f64 {
@@ -505,6 +514,43 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_usage_update_replaces_only_the_counts_it_has() {
+        for (usage, output) in [
+            (json!({}), 1),
+            (json!({"output_tokens": null}), 1),
+            (json!({"output_tokens": 0}), 0),
+            (json!({"output_tokens": 24}), 24),
+        ] {
+            let tracker = track(&[
+                json!({"type": "content_block_stop", "index": 0}),
+                json!({"type": "message_delta", "usage": usage,
+                    "delta": {"stop_reason": "end_turn", "stop_sequence": null}}),
+                json!({"type": "message_stop"}),
+            ])
+            .await;
+            let counted = tracker.model_usage[models::HAIKU_5_5];
+            assert_eq!(counted, (18, output), "{usage}");
+        }
+    }
+
+    #[test]
+    fn thinking_counts_once_as_output() {
+        let mut tracker = TokenUsageTracker::new();
+        tracker.track_usage(models::OPUS_5_6, &simulated_thinking());
+        assert_eq!(tracker.total_thinking_tokens, 5_000);
+        assert_eq!(tracker.total_output_tokens, 5_200);
+        assert_eq!(tracker.total_tokens(), 5_250);
+        // 50 input tokens at $4 and 5,200 output tokens at $20 per million.
+        assert!((tracker.calculate_total_cost() - 0.1042).abs() < 1e-9);
+
+        let empty = Usage::default();
+        tracker.track_usage(models::OPUS_5_6, &empty);
+        let (tokens, cost) = tracker.average_per_call();
+        assert_eq!(tokens, 2_625);
+        assert!((cost - 0.0521).abs() < 1e-9);
+    }
+
+    #[tokio::test]
     async fn only_a_complete_stream_counts() {
         let usage = json!({"type": "message_delta", "usage": {"output_tokens": 24},
             "delta": {"stop_reason": "end_turn", "stop_sequence": null}});
@@ -530,7 +576,12 @@ mod tests {
         let others = [models::HAIKU_5_5, models::OPUS_5_6];
         for (index, model) in COMPARED_MODELS.into_iter().chain(others).enumerate() {
             let before = tracker.calculate_total_cost();
-            tracker.track_usage(model, 1_000, 1_000);
+            let usage = Usage {
+                input_tokens: 1_000,
+                output_tokens: 1_000,
+                ..Default::default()
+            };
+            tracker.track_usage(model, &usage);
             assert!(tracker.calculate_total_cost() > before, "{index}: {model}");
         }
     }
