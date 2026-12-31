@@ -5,7 +5,7 @@ use crate::builders::common::{
 };
 use crate::models::{
     common::{ContentBlock, DocumentSource, ImageSource, Metadata, Role, Tool, ToolChoice},
-    message::{Message, MessageRequest, OutputConfig, OutputEffort, ThinkingConfig},
+    message::{Message, MessageRequest, OutputConfig, OutputEffort, Resumption, ThinkingConfig},
 };
 use std::path::Path;
 
@@ -618,16 +618,31 @@ fn validate_current_model_prompt(
             "This model supports auto or none tool choice; forced tools are unsupported",
         ));
     }
-    if request
-        .messages
-        .last()
-        .is_some_and(|message| message.role == Role::Assistant)
-    {
+    if ends_with_prefill(request) {
         return Err(AnthropicError::invalid_input(
             "This model does not accept assistant prefill",
         ));
     }
     Ok(())
+}
+
+/// Whether the request ends with the start of an answer. A last assistant message is
+/// also how a paused turn is sent back: with a token, or ending with the block of a
+/// server tool.
+fn ends_with_prefill(request: &MessageRequest) -> bool {
+    let has_token = request.fallback_credit_token.is_some()
+        || matches!(
+            request.resumption,
+            Some(Resumption::Enabled { token: Some(_) })
+        );
+    !has_token
+        && request.messages.last().is_some_and(|message| {
+            message.role == Role::Assistant
+                && matches!(
+                    message.content.last(),
+                    None | Some(ContentBlock::Text { .. })
+                )
+        })
 }
 
 fn validate_current_model_thinking(

@@ -1,7 +1,10 @@
 use serde_json::json;
-use threatflux_anthropic_sdk::builders::{BatchBuilder, ParameterBuilder, PresetConfig};
+use threatflux_anthropic_sdk::builders::{
+    message_builder::validate_model_options, BatchBuilder, ParameterBuilder, PresetConfig,
+};
 use threatflux_anthropic_sdk::config::models::{self, Feature, Support};
 use threatflux_anthropic_sdk::{
+    models::{common::Role, message::FallbackCreditToken, Message, Resumption},
     Config, MessageBuilder, MessageRequest, Model, OutputEffort, ThinkingConfig, ToolChoice,
     DEFAULT_MODEL,
 };
@@ -265,7 +268,7 @@ fn haiku_5_5_rejects_sampling_and_legacy_thinking_but_keeps_forced_tools() {
     let disabled = |effort| {
         let mut request = base().effort(effort).build();
         request.thinking = Some(ThinkingConfig::disabled());
-        threatflux_anthropic_sdk::builders::message_builder::validate_model_options(&request)
+        validate_model_options(&request)
     };
     assert!(disabled(OutputEffort::High).is_ok());
     assert!(disabled(OutputEffort::XHigh).is_err());
@@ -480,5 +483,44 @@ fn dated_snapshots_follow_the_rules_of_their_model() {
                 "{id}"
             );
         }
+    }
+}
+
+/// A paused turn goes back as the last assistant message, which is no prefill.
+#[test]
+fn current_models_take_a_paused_turn_back() {
+    let server_call = json!({"type": "server_tool_use", "id": "srvtoolu_1",
+                             "name": "web_search", "input": {"query": "rust"}});
+    let text = json!({"type": "text", "text": "One moment."});
+    for model in [models::OPUS_5_6, models::HAIKU_5_5] {
+        let validated = |last: &serde_json::Value, change: fn(&mut MessageRequest)| {
+            let mut request = MessageBuilder::new().model(model).user("hello").build();
+            let content = serde_json::from_value(json!([text, last])).unwrap();
+            request
+                .messages
+                .push(Message::new(Role::Assistant, content));
+            change(&mut request);
+            validate_model_options(&request).is_ok()
+        };
+        assert!(!validated(&text, |_| {}), "{model}");
+        assert!(validated(&server_call, |_| {}), "{model}");
+        assert!(
+            validated(&text, |request| {
+                request.resumption = Some(Resumption::from_token("token"));
+            }),
+            "{model}"
+        );
+        assert!(
+            !validated(&text, |request| {
+                request.resumption = Some(Resumption::enabled());
+            }),
+            "{model}"
+        );
+        assert!(
+            validated(&text, |request| {
+                request.fallback_credit_token = Some(FallbackCreditToken::new("token"));
+            }),
+            "{model}"
+        );
     }
 }

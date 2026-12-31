@@ -6,6 +6,11 @@ use threatflux_anthropic_sdk::{
     tool_runner::ToolRunnerResult,
 };
 
+/// For a model that takes no prefill, but does take a paused reply back.
+fn current_request() -> MessageRequest {
+    request().model("claude-opus-5-6")
+}
+
 fn note(text: &str) -> Value {
     json!({"type":"text","text":text})
 }
@@ -45,7 +50,7 @@ fn counting() -> ToolRegistry {
 #[tokio::test]
 async fn a_token_is_sent_once_and_the_calls_before_the_pause_run_too() {
     let before = vec![note("One moment."), calculate("a", 1)];
-    let start = request().resumption(Resumption::enabled());
+    let start = current_request().resumption(Resumption::enabled());
     let (stopped, _) = run(vec![paused(before.clone(), "token_1")], start, counting()).await;
     assert_eq!(stopped.termination, ToolRunnerTermination::MaxTokens);
     // The history ends with the paused reply, as the API wants it back.
@@ -53,7 +58,7 @@ async fn a_token_is_sent_once_and_the_calls_before_the_pause_run_too() {
     assert!(stopped.started_calls.is_empty());
 
     for after in [vec![calculate("b", 2)], vec![note("Done.")], vec![]] {
-        let mut again = request().resumption(Resumption::from_token("token_1"));
+        let mut again = current_request().resumption(Resumption::from_token("token_1"));
         again.messages = stopped.messages.clone();
         let replies = vec![response(after.clone(), Some("tool_use")), text("done")];
         let (result, sent) = run(replies, again, counting()).await;
@@ -80,7 +85,7 @@ async fn a_token_is_sent_once_and_the_calls_before_the_pause_run_too() {
 
 #[tokio::test]
 async fn a_failed_resume_leaves_the_paused_reply_as_it_was() {
-    let mut again = request().resumption(Resumption::from_token("token_1"));
+    let mut again = current_request().resumption(Resumption::from_token("token_1"));
     let turn = serde_json::from_value(json!([calculate("a", 1)])).unwrap();
     again.messages.push(Message::new(Role::Assistant, turn));
     let messages = again.messages.clone();
