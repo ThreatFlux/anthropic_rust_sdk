@@ -399,6 +399,25 @@ fn retired_and_retiring_models_are_marked() {
 }
 
 #[test]
+fn a_dated_snapshot_is_checked_like_its_model() {
+    let dated = "claude-haiku-5-5-20261001";
+    assert!(models::is_valid_model(dated));
+    assert!(!models::supports_sampling_parameters(dated));
+    assert!(models::supports_thinking(dated) && models::supports_effort(dated));
+    let limits = |model| {
+        (
+            models::context_window(model),
+            models::max_output_tokens(model),
+        )
+    };
+    assert_eq!(limits(dated), limits(models::HAIKU_5_5));
+    assert_eq!(
+        limits("claude-haiku-4-5-20251001"),
+        limits(models::HAIKU_4_5)
+    );
+}
+
+#[test]
 fn presets_send_sampling_only_to_models_known_to_accept_it() {
     use threatflux_anthropic_sdk::builders::{message_builder::MessageBuilder, ParameterBuilder};
     let preset = |model: &str| {

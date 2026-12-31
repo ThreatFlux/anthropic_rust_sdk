@@ -359,7 +359,8 @@ impl MessageBatch {
         )
     }
 
-    /// Check if the batch was successful
+    /// Whether processing ended. That says nothing about the requests, which can
+    /// all have failed: see `request_counts`
     pub fn is_successful(&self) -> bool {
         matches!(self.processing_status, MessageBatchStatus::Completed)
     }
@@ -386,7 +387,10 @@ impl MessageBatch {
         matches!(self.processing_status, MessageBatchStatus::Canceling)
     }
 
-    /// Get completion percentage
+    /// Share of requests that are done, in percent.
+    ///
+    /// The API counts them only once the whole batch has ended, so until then
+    /// this is 0.
     pub fn completion_percentage(&self) -> f64 {
         if self.request_counts.total == 0 {
             return 0.0;
@@ -399,7 +403,8 @@ impl MessageBatch {
         (completed as f64 / self.request_counts.total as f64) * 100.0
     }
 
-    /// Get success rate
+    /// Share of requests that succeeded, in percent, among those that succeeded or
+    /// failed. Canceled and expired ones are left out.
     pub fn success_rate(&self) -> f64 {
         let total_processed = self.request_counts.completed + self.request_counts.failed;
         if total_processed == 0 {
@@ -409,12 +414,16 @@ impl MessageBatch {
         (self.request_counts.completed as f64 / total_processed as f64) * 100.0
     }
 
-    /// Check if the batch has expired
+    /// Whether `expires_at` has passed. That is also so for an old batch that
+    /// finished in time.
     pub fn is_expired(&self) -> bool {
         Timestamp::now() > self.expires_at
     }
 
-    /// Get processing duration
+    /// Time from `in_progress_at` to the end of the batch.
+    ///
+    /// The API does not send `in_progress_at`, so this is `None` for its batches.
+    /// Take the time from `created_at` to `completed_at` instead.
     pub fn processing_duration(&self) -> Option<jiff::SignedDuration> {
         match (
             self.in_progress_at,

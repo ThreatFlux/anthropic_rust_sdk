@@ -17,6 +17,7 @@ first:
 - [Model checks answer differently for retired models](#models).
 - [Error messages hold other text](#errors), and
   [more failures are retried](#timeouts-and-retries).
+- [Fields that the SDK now models are no longer in `extra`](#patterns-that-repeat).
 
 The code below leaves out imports. The types are exported at the crate root or
 in `threatflux_anthropic_sdk::models`.
@@ -43,17 +44,27 @@ the field, and leave it alone to keep the stored value.
 
 **Fields the SDK does not model.** Rebuilt requests have `with_extra(name, value)`.
 Rebuilt response structs keep unknown fields in `extra`, and the constant `type`
-field is there too. An enum variant keeps unknown fields when it wraps such a
+field is there too, except in Dreams and Tunnels types, which keep `object_type`. An enum variant keeps unknown fields when it wraps such a
 struct, like `SessionResourceParams::MemoryStore`, or has its own `extra`, like
 every known kind of `SessionEvent`. Other variants drop them, such as
 `DreamInput::Sessions`. The `object_type` field is gone from Managed Agents and
 User Profiles types.
 
-**Maps and lists.** Setters replace a whole map or list. `metadata(key, value)`
-and helpers such as `add_tool` are gone from the rebuilt requests.
+**Silent:** a field that the SDK now models is no longer in `extra`. Code that read
+it there still compiles and finds nothing, so read the field instead. Examples are
+the `name` and `input` of `SessionEvent::AgentCustomToolUse`, the `archived_at` of
+a `Session` or `Agent`, `Memory::path`, `File::scope` and `Workspace::tags`.
 
-**Times.** Fields that held an RFC 3339 `String` are now `Timestamp`. Times that
-the API always sends are no longer optional.
+**Maps and lists.** Setters replace a whole map or list. `metadata(key, value)`
+and helpers such as `add_tool` are gone from the rebuilt requests. In the requests
+themselves, lists and maps such as `tools`, `resources` and `metadata` are an
+`Option`. In update requests of Managed Agents, the values of `metadata` are
+`Option<String>`: write `Some(value)`, or `None` to remove a key.
+
+**Times and optional fields.** Fields that held an RFC 3339 `String` are now
+`Timestamp`. Fields that the API always sends are no longer optional, times
+included. For example, `Session::environment_id` is a `String`. The other way
+round, `Credential::display_name` is an `Option`, which `name` was not.
 
 ## Errors
 
@@ -106,12 +117,14 @@ All of these are **silent**:
 - HTTP 408, 409 and every 5xx status are retried, 529 included. Before, the list
   was 429, 500, 502, 503 and 504. `is_retryable()` follows the same rule.
 - A response header can overrule the status: `x-should-retry` decides whether to
-  retry, and `retry-after-ms` or `retry-after`, in seconds or as a date, sets the
-  wait.
+  retry. `retry-after-ms`, or else `retry-after` in seconds or as a date, sets the
+  wait, unless it is zero.
 - Without them, waits start at up to half a second and stay at or below
   8 seconds. They started at about one second and went up to 60.
 - When the waits of one request would pass five minutes in total, the error is
   returned at once.
+- A redirect to another host, port or scheme is not followed, because that server
+  would get the API key. It is an API error with the status of the redirect.
 
 `RequestOptions::with_header` now replaces an earlier header whatever the case of
 its name. A request fails with `InvalidInput` if the public `headers` map holds
@@ -190,8 +203,13 @@ the new `unsent_results`. Put them into the next user message that you write.
 - `with_extended_thinking_tools()` sends `interleaved-thinking-2025-05-14`. The
   name it sent before is not documented.
 - The builder presets send sampling values only to models that are known to
-  accept them. A model ID that the catalog does not know no longer gets the
-  preset `temperature` and `top_p`. Set them explicitly if it needs them.
+  accept them, retired ones included. A model ID that the SDK does not know no
+  longer gets the preset `temperature` and `top_p`. Set them explicitly if it
+  needs them.
+- `output_json_schema` keeps the effort and other output settings that were set
+  before. It used to drop them.
+- `messages().create` and `completions().create` leave out `stream`. With it, the
+  response could not be read.
 - `TokenCountRequest::from_message` also refuses a request that uses `thread`,
   `resumption`, `compaction` or extra parameters, because the count would not
   match.
@@ -205,8 +223,9 @@ retired both models. `OPUS_4_5` is deprecated ahead of its retirement on
 **Silent:** for the two retired models `is_valid_model` and the `supports_*`
 checks (except `supports_sampling_parameters`) return `false`, and
 `context_window` and `max_output_tokens` return `None`. `retirement_date` gives
-the date. `support` also accepts a dated snapshot ID and looks up its undated
-name.
+the date. `support` returns `Support::Unknown` for them. The checks also accept
+a dated snapshot ID and look up its undated name, and `build_validated()` applies
+the limits of the model to it.
 
 `DEFAULT_COMPLETION_MODEL`, `RequestOptions::with_1m_context`,
 `RequestOptions::with_user_profiles` and the constants `PROMPT_TOOLS`,
@@ -393,7 +412,8 @@ let session = client.sessions().create(request, None).await?;
 
 - `SessionAgentRef` converts from `&str` and `String`, and both mean the latest
   version of the agent. Replace `SessionAgentRef::versioned(id, "3")` with
-  `SessionAgentRef::Agent { id, version: Some(3) }`.
+  `SessionAgentRef::Agent { id, version: Some(3) }`. `SessionAgentRef::id()` is
+  gone, so match on the kind.
 - `SessionResourceSpec` is `SessionResourceParams` in requests and
   `SessionResource` in responses. Both are enums, so match on the kind to read
   an ID.
@@ -413,8 +433,10 @@ let session = client.sessions().create(request, None).await?;
 
 ### Session events
 
-Every variant has `id` and `processed_at` as fields. `SessionEventMeta` is gone.
-`SessionEvent::id()` returns the ID of any known event.
+`SessionEventMeta` is gone, and stored events have `id` and `processed_at` as
+fields. In events that you send, `processed_at` is an `Option`. The previews
+`EventStart` and `EventDelta` have neither field. `SessionEvent::id()` returns
+`None` for those and for unknown events.
 
 Before:
 
@@ -460,7 +482,19 @@ while let Some(event) = stream.next().await {
 | `OutcomeDefined`, `Other` | No counterpart. New: `RetriesExhausted`, `BudgetReached`, `Refusal`, `Unknown(Value)` |
 
 `AgentThinking` has no text. `AgentToolUse` has no `tool_use_id`; its `id` is the
-one to answer with.
+one to answer with. Other fields that changed, in `SessionEvent` and `SendEvent`:
+
+| Before | Now |
+| --- | --- |
+| `UserToolConfirmation { approve }` | `result`, a `ToolConfirmation` |
+| `UserCustomToolResult { tool_use_id, content }` | `custom_tool_use_id`, and `content` is an `Option` of a list of blocks |
+| `SystemMessage { content }` | A list of blocks |
+| `AgentToolUse { input }` | A map |
+| `AgentToolResult { content }` | An `Option` of a list of blocks |
+| `SessionError { error }` | A struct, `SessionError` |
+| `thread_id` | `session_thread_id` |
+
+`SessionStopReason` no longer implements `Eq`.
 
 Sending returns `SendSessionEvents`, whose `data` lists the events, and the
 helpers take typed content.
@@ -610,7 +644,9 @@ client.deployments().archive(&deployment.id, None).await?;
 - `DeploymentSchedule::cron` the field is `expression`, and the time zone is
   required.
 - `Deployment::agent` is an `AgentReference` and `Deployment::resources` holds
-  `DeploymentResource`. `DeploymentRun::status` is gone; read `error`.
+  `DeploymentResource`. `DeploymentCreateRequest::new` takes an `AgentReference`
+  too. An ID converts to one, and `AgentReference::new(id).version(3)` names a
+  version. `DeploymentRun::status` is gone; read `error`.
 
 ## Dreams and Tunnels
 
@@ -640,8 +676,9 @@ let secret: &str = token.tunnel_token.expose_secret();
 
 - Times on `Dream`, `Tunnel` and `TunnelCertificate` are `Timestamp`.
 - `DreamInput` has an `Unknown(Value)` variant and is non-exhaustive.
-- The `Dream...` response types, `DreamCreateRequest`, `Tunnel`, `TunnelToken`
-  and `TunnelCertificate` are non-exhaustive. Replace a `DreamCreateRequest`
+- The counters of `DreamUsage` are `u64`.
+- `Dream`, `DreamOutput`, `DreamError`, `DreamUsage`, `DreamCreateRequest`,
+  `Tunnel`, `TunnelToken` and `TunnelCertificate` are non-exhaustive. Replace a `DreamCreateRequest`
   literal with `DreamCreateRequest::new(inputs, model)` and its setters.
 - **Silent:** the `status` filters of a dream list are sent as `statuses[]`, the
   name the endpoint reads.
@@ -678,9 +715,10 @@ Struct literals of these types must set the new fields.
 ## Admin API
 
 `UserRole`, `UserUpdateRole`, `InviteCreateRole`, `InviteStatus`, `MemberRole`,
-`WorkspaceMemberRole` and `WorkspaceMemberCreateRole` are non-exhaustive, have
-`Unknown(String)` and know more roles. Before, one member with a role the SDK did
-not know made the whole list fail.
+`WorkspaceMemberRole` and `WorkspaceMemberCreateRole` are non-exhaustive and have
+`Unknown(String)`. `UserRole`, `MemberRole` and the two workspace roles also know
+more roles. Before, one member with a role the SDK did not know made the whole
+list fail.
 
 Before:
 
@@ -749,7 +787,8 @@ client.admin()?.workspaces().create(request, None).await?;
 
 ## User Profiles
 
-User Profiles no longer needs a beta header, and the SDK does not send one. Drop
+Profile calls no longer need a beta header, and the SDK sends one only for policy
+attestations, eligibility lists and Google data controls, by itself. Drop
 `with_user_profiles()`: the old version leaves out fields such as
 `enforcement_status`.
 
@@ -785,8 +824,8 @@ println!("{} until {}", link.url.expose_secret(), link.expires_at);
 - `UserProfileListParams` has `limit` and `page` in place of `pagination`, and
   `order` is a `SortOrder`. A `Pagination` converts with `.try_into()?`.
 - `metadata` is an `Option`, and times are `Timestamp`.
-- `UserProfile`, its requests and `EnrollmentUrl` no longer implement `Eq`. They
-  still implement `PartialEq`.
+- `UserProfile`, its requests, `UserProfileListParams` and `EnrollmentUrl` no
+  longer implement `Eq`. They still implement `PartialEq`.
 
 ## Webhooks
 

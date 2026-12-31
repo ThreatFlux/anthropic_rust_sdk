@@ -45,15 +45,15 @@ pub struct Organization {
     pub id: String,
     /// Organization name
     pub name: String,
-    /// Organization display name
+    /// Organization display name (not sent by the API)
     pub display_name: Option<String>,
-    /// Organization description
+    /// Organization description (not sent by the API)
     pub description: Option<String>,
-    /// Organization settings
+    /// Organization settings (not sent by the API)
     pub settings: Option<OrganizationSettings>,
-    /// When the organization was created
+    /// When the organization was created (not sent by the API)
     pub created_at: Option<Timestamp>,
-    /// When the organization was last updated
+    /// When the organization was last updated (not sent by the API)
     pub updated_at: Option<Timestamp>,
     /// Additional fields not yet modeled explicitly.
     #[serde(flatten, default)]
@@ -227,7 +227,7 @@ pub struct Member {
     pub role: MemberRole,
     /// Member status
     pub status: MemberStatus,
-    /// When the member was invited
+    /// When the member was invited, or joined if this was made from a [`User`]
     #[serde(default)]
     pub invited_at: Option<Timestamp>,
     /// When the member joined
@@ -255,7 +255,7 @@ open_string_enum! {
         Member = "member",
         /// Uses Claude Code
         ClaudeCodeUser = "claude_code_user",
-        /// Read-only access
+        /// Read-only access. The API has no such role, so it is sent as `user`
         Viewer = "viewer",
     }
 }
@@ -465,7 +465,8 @@ pub struct InviteListParams {
     pub email: Option<String>,
     /// Only invites that grant one of these roles.
     pub roles: Option<Vec<UserRole>>,
-    /// Only invites with one of these statuses.
+    /// Only invites with one of these statuses. The API takes accepted, expired and
+    /// pending.
     pub statuses: Option<Vec<InviteStatus>>,
 }
 
@@ -505,7 +506,8 @@ impl InviteListParams {
         self
     }
 
-    /// Only invites with one of these statuses.
+    /// Only invites with one of these statuses. The API takes accepted, expired and
+    /// pending.
     pub fn with_statuses(mut self, statuses: impl IntoIterator<Item = InviteStatus>) -> Self {
         self.statuses = Some(statuses.into_iter().collect());
         self
@@ -676,6 +678,9 @@ request_struct! {
     /// It needs [`beta_headers::ENTERPRISE_FRONTIER_SAFEGUARDS`]. The SDK adds
     /// that header to a create or update that sets this. To read it back with
     /// other calls, add the header to their options.
+    ///
+    /// With an Admin API key, only `safeguards_storage` can be set, only to `none`,
+    /// and only in an organization under zero data retention.
     ///
     /// [`beta_headers::ENTERPRISE_FRONTIER_SAFEGUARDS`]: crate::client::beta_headers::ENTERPRISE_FRONTIER_SAFEGUARDS
     pub struct InferenceDataPrivacy {

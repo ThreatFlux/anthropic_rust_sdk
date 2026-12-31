@@ -85,7 +85,11 @@ impl ToolRunner {
         self
     }
     /// Call an async user hook before execution. All calls in a turn are checked
-    /// and approved before any callback starts. No interactive approval is implicit.
+    /// and approved before any callback of that turn starts. No interactive
+    /// approval is implicit.
+    ///
+    /// An error of the hook, or one that takes too long, ends the run, whatever
+    /// [`ToolRunnerOptions::callback_errors`] says.
     pub fn with_execution_hook<F, Fut>(mut self, hook: F) -> Self
     where
         F: Fn(ToolCall) -> Fut + Send + Sync + 'static,

@@ -57,6 +57,9 @@ impl TelemetryDestinationsApi {
     }
 
     /// Update a telemetry destination. Fields left out of the request keep their value.
+    ///
+    /// The headers are the exception: a new host or port of the endpoint removes
+    /// them, so send them again.
     pub async fn update(
         &self,
         destination_id: &str,

@@ -237,8 +237,8 @@ Important current behavior:
 
 - Non-streaming calls retry connection/request failures, timeouts, HTTP 408,
   409 and 429, and every 5xx response. `max_retries = 3` permits up to four
-  attempts. The `x-should-retry` and `retry-after` response headers take
-  precedence. Multipart uploads are sent once.
+  attempts. The `x-should-retry`, `retry-after-ms` and `retry-after` response
+  headers take precedence. Multipart uploads are sent once.
 - The timeout of 10 minutes covers one attempt. On a stream it is the longest
   wait between reads, so a long stream is not cut off.
 - Streaming requests are not automatically retried or resumed.
@@ -287,9 +287,9 @@ documented limits; the Models API reports live values and each model's
 These models reject non-default `temperature`, `top_p` and `top_k` values with
 a 400 error. The SDK never sends sampling parameters unless asked:
 `creative()`, `analytical()`, `code_generation()` and `conversational()` presets
-omit their sampling values when the final model rejects them
-(`models::supports_sampling_parameters`), and `build_validated()` rejects
-explicit sampling values for those models. Haiku 5.5 runs adaptive thinking by
+send their sampling values only to models known to accept them, and
+`build_validated()` rejects explicit sampling values for models that refuse them
+(`models::supports_sampling_parameters`). Haiku 5.5 runs adaptive thinking by
 default, rejects `budget_tokens` and assistant prefill, and defaults to
 `medium` effort. Opus 5.6 and Sonnet 5.6 always use adaptive thinking and reject
 a forced tool choice and assistant prefill.

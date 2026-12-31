@@ -246,12 +246,13 @@ request_struct! {
         optional {
             /// URL to send to
             endpoint_url: String,
-            /// Headers to change, by name. `None` removes one, and a header left out stays.
-            /// Send `endpoint_url` along with a new value
+            /// Headers to change, by name. `None` removes one, and a header left out stays
+            /// unless `endpoint_url` has a new host or port. Send `endpoint_url` along with
+            /// a new value
             headers: HashMap<String, Option<SecretString>>,
-            /// Current state
+            /// State to switch to
             state: TelemetryDestinationStateParams,
-            /// Which workspaces are covered
+            /// Which workspaces to cover
             workspaces: TelemetryDestinationWorkspaces,
         }
         clearable {

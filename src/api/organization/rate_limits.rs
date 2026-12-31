@@ -85,7 +85,9 @@ impl WorkspaceRateLimitsApi {
             .await
     }
 
-    /// List rate limit of the workspaces, one page at a time.
+    /// List the workspace's own rate limits, one page at a time.
+    ///
+    /// Set `include_inherited` to list those of the organization too.
     pub async fn list(
         &self,
         params: Option<WorkspaceRateLimitListParams>,

@@ -68,8 +68,8 @@ Claude Haiku 5.5, Sonnet 5 and later, Opus 4.7 and later, and every Fable and
 Mythos model reject non-default `temperature`, `top_p` and `top_k` values.
 `build_validated()` rejects explicit ones for those models; see
 `config::models::supports_sampling_parameters`. Builder presets send their
-sampling values only to models that are known to accept them, so a model ID that
-the catalog does not know gets none.
+sampling values only to models that are known to accept them, retired ones
+included, so a model ID that the SDK does not know gets none.
 
 To make the environment-configured value effective, apply it explicitly:
 
@@ -167,9 +167,10 @@ Non-streaming `Client::request` and `Client::request_admin` calls retry:
 An `x-should-retry` response header overrules this list in either direction.
 
 `max_retries` counts attempts after the first request. The default of `3`
-therefore allows four total attempts. When the response has a `retry-after`
-header, in seconds or as a date, the next attempt waits that long. Otherwise the wait starts at half a
-second, doubles up to 8 seconds, and is shortened at random by up to a quarter.
+therefore allows four total attempts. When the response has a `retry-after-ms`
+header, or else a `retry-after` header in seconds or as a date, the next attempt
+waits that long, unless it is zero. Otherwise the wait starts at half a second,
+doubles up to 8 seconds, and is shortened at random by up to a quarter.
 The waits of one request add up to five minutes at most. If the next one would
 go past that, the error is returned at once and `retry_after()` says how long the
 service asked for. The request timeout applies to each attempt, so total
@@ -229,9 +230,10 @@ them.
 
 ## Error handling
 
-`AnthropicError` distinguishes API, authentication, configuration, rate-limit,
-timeout, network, stream, file, I/O, decoding, and catch-all failures. Useful
-helpers include:
+`AnthropicError` tells kinds of failure apart. A failed connection, an HTTP
+timeout and an unreadable response body are `Http`, and every error status is
+`Api`, 429 included. `Timeout` is for callbacks of the tool runner. Useful helpers
+include:
 
 - `status_code()` for an HTTP status when one is available;
 - `request_id()`, the ID to quote when you ask Anthropic about a request;
@@ -282,7 +284,9 @@ so:
 
 - configure the origin or gateway prefix expected before `/v1`;
 - require HTTPS outside controlled local tests;
-- do not let an untrusted tenant choose the base URL; and
+- do not let an untrusted tenant choose the base URL;
+- let it answer without a redirect to another host, port or scheme, which the SDK
+  does not follow, so that the credential goes nowhere else; and
 - verify the gateway's logging, retention, certificate, and forwarding policy.
 
 This client targets the Anthropic HTTP shape. A base URL alone does not add the
@@ -309,8 +313,11 @@ and test response deserialization before rollout. The API answers an unknown bet
 name with a 400.
 
 `client::beta_headers` has the names the SDK knows. Clients for beta endpoints
-add the name that their endpoint needs, so options are only for Messages betas
-and for names of your own. Memory stores accept only their own beta header: do
+add the name that their endpoint needs, so options are mostly for Messages betas
+and for names of your own. Three reads need one from you too:
+`Workspace::inference_data_privacy` needs `ENTERPRISE_FRONTIER_SAFEGUARDS`, all of
+`UserProfile::policy_attestations` needs `EFS_ATTESTATION`, and the files of a
+session need `with_managed_agents()`. Memory stores accept only their own beta header: do
 not add `with_managed_agents()` to those calls.
 
 The source also contains clients labeled beta or research preview. Treat their

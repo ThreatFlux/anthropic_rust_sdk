@@ -13,10 +13,10 @@ use std::path::Path;
 ///
 /// Preset sampling values (from [`ParameterBuilder::creative`] and the other
 /// presets) are resolved when the request is built: they are sent only when
-/// the final model accepts sampling parameters
-/// ([`crate::config::models::supports_sampling_parameters`]). Values set
+/// the final model is known to accept sampling parameters. Values set
 /// explicitly with [`MessageBuilder::temperature`], [`MessageBuilder::top_p`]
-/// or [`MessageBuilder::top_k`] are always sent as given.
+/// or [`MessageBuilder::top_k`] are sent for any model. A preset that comes
+/// after them replaces the temperature and top-p.
 #[derive(Debug, Clone)]
 pub struct MessageBuilder {
     request: MessageRequest,
@@ -86,13 +86,12 @@ impl MessageBuilder {
         self
     }
 
-    /// Set temperature (0.0 to 1.0)
+    /// Set temperature. A value outside 0.0 to 1.0 becomes the nearest limit.
     ///
-    /// An explicit value is always sent. Current models such as the default
+    /// An explicit value is sent for any model. Current models such as the default
     /// Claude Haiku 5.5 reject non-default values; see
     /// [`crate::config::models::supports_sampling_parameters`].
     pub fn temperature(mut self, temperature: f32) -> Self {
-        // Note: We clamp here for backwards compatibility, but validation will catch invalid values
         self.request.temperature = Some(temperature.clamp(0.0, 1.0));
         if let Some(preset) = self.preset_sampling.as_mut() {
             preset.temperature = None;
@@ -100,11 +99,10 @@ impl MessageBuilder {
         self
     }
 
-    /// Set top-p (0.0 to 1.0)
+    /// Set top-p. A value outside 0.0 to 1.0 becomes the nearest limit.
     ///
-    /// An explicit value is always sent; see [`MessageBuilder::temperature`].
+    /// An explicit value is sent for any model; see [`MessageBuilder::temperature`].
     pub fn top_p(mut self, top_p: f32) -> Self {
-        // Note: We clamp here for backwards compatibility, but validation will catch invalid values
         self.request.top_p = Some(top_p.clamp(0.0, 1.0));
         if let Some(preset) = self.preset_sampling.as_mut() {
             preset.top_p = None;
@@ -229,9 +227,10 @@ impl MessageBuilder {
         self
     }
 
-    /// Configure JSON-schema constrained output.
+    /// Constrain the output to a JSON schema. Other output settings, such as the
+    /// effort, are kept.
     pub fn output_json_schema(mut self, schema: serde_json::Value) -> Self {
-        self.request.output_config = Some(OutputConfig::json_schema(schema));
+        self.request = self.request.output_json_schema(schema);
         self
     }
 
@@ -391,7 +390,8 @@ impl MessageBuilder {
         Ok(self.user_with_base64_document(text, data, media_type))
     }
 
-    /// Add conversation history
+    /// Add conversation history. A system entry replaces the system prompt, so only
+    /// the last one counts.
     pub fn conversation(mut self, messages: &[(Role, &str)]) -> Self {
         for (role, content) in messages {
             match role {
@@ -414,7 +414,7 @@ impl MessageBuilder {
         self.user(question)
     }
 
-    /// Create a chat completion with conversation history
+    /// Add conversation history, like [`MessageBuilder::conversation`]
     pub fn chat(self, messages: &[(Role, &str)]) -> Self {
         self.conversation(messages)
     }
@@ -439,7 +439,10 @@ impl MessageBuilder {
         self
     }
 
-    /// Preset for code generation (includes stop sequences specific to code)
+    /// Preset for code generation.
+    ///
+    /// It makes a Markdown code fence a stop sequence, so ask for bare code: a
+    /// reply that opens with a fence ends there.
     pub fn code_generation(self) -> Self {
         ParameterBuilder::with_preset(self, PresetConfig::CODE_GENERATION)
             .stop_sequences(vec!["```".to_string()])

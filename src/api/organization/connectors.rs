@@ -88,7 +88,7 @@ impl ConnectorRequestBlocksApi {
             .await
     }
 
-    /// Block further requests for a connector.
+    /// Block a connector. Waiting requests for it are denied, and no more can be made.
     pub async fn set(
         &self,
         directory_connector_id: &str,

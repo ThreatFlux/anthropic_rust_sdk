@@ -2,6 +2,7 @@
 
 use crate::error::{AnthropicError, Result};
 use crate::models::macros::open_string_enum;
+use reqwest::header::HeaderValue;
 use std::time::Duration;
 use url::Url;
 
@@ -213,13 +214,13 @@ pub mod models {
     /// Models that support thinking (adaptive and/or extended).
     #[allow(deprecated)]
     pub fn supports_thinking(model: &str) -> bool {
-        supports_adaptive_thinking(model) || matches!(model, OPUS_4_5 | HAIKU_4_5)
+        supports_adaptive_thinking(model) || matches!(undated(model), OPUS_4_5 | HAIKU_4_5)
     }
 
     /// Models that support adaptive thinking (`thinking: {type: "adaptive"}`).
     pub fn supports_adaptive_thinking(model: &str) -> bool {
         matches!(
-            model,
+            undated(model),
             HAIKU_5_5
                 | OPUS_5_6
                 | SONNET_5_6
@@ -244,7 +245,7 @@ pub mod models {
     #[allow(deprecated)]
     pub fn supports_effort(model: &str) -> bool {
         matches!(
-            model,
+            undated(model),
             HAIKU_5_5
                 | OPUS_5_6
                 | SONNET_5_6
@@ -269,7 +270,7 @@ pub mod models {
     /// Models that support the `xhigh` effort level.
     pub fn supports_xhigh_effort(model: &str) -> bool {
         matches!(
-            model,
+            undated(model),
             HAIKU_5_5
                 | OPUS_5_6
                 | SONNET_5_6
@@ -290,7 +291,7 @@ pub mod models {
     /// Check if a model supports a 1M-token context window.
     pub fn supports_1m_context(model: &str) -> bool {
         matches!(
-            model,
+            undated(model),
             HAIKU_5_5
                 | OPUS_5_6
                 | SONNET_5_6
@@ -311,15 +312,12 @@ pub mod models {
         )
     }
 
-    /// Get maximum extended-thinking tokens for a model.
+    /// Always `None`: this catalog has no limits for thinking budgets.
     ///
-    /// Returns `None` for adaptive-thinking models, where `budget_tokens` is
-    /// removed/deprecated — use [`supports_adaptive_thinking`] and the `effort`
-    /// parameter instead.
-    pub fn max_thinking_tokens(model: &str) -> Option<u32> {
-        if supports_adaptive_thinking(model) {
-            return None;
-        }
+    /// Models that take `budget_tokens` accept any value from 1024 to below
+    /// `max_tokens`. For the others, see [`supports_adaptive_thinking`] and the
+    /// `effort` parameter.
+    pub fn max_thinking_tokens(_model: &str) -> Option<u32> {
         None
     }
 
@@ -331,13 +329,13 @@ pub mod models {
     /// catalog models and for IDs this catalog does not know, so new or custom IDs
     /// are never restricted locally.
     ///
-    /// Builder presets are stricter: they send sampling values only when
-    /// [`support`] reports [`Support::Supported`], because every model released
-    /// since Claude Opus 4.7 rejects them. API version `2026-10-21` rejects them
+    /// Builder presets are stricter: they send sampling values only to models that
+    /// are known to accept them, retired ones included, because every model
+    /// released since Claude Opus 4.7 rejects them. API version `2026-10-21` rejects them
     /// for all models.
     pub fn supports_sampling_parameters(model: &str) -> bool {
         !matches!(
-            model,
+            undated(model),
             HAIKU_5_5
                 | OPUS_5_6
                 | SONNET_5_6
@@ -377,7 +375,7 @@ pub mod models {
     /// (`max_tokens`) for authoritative live values.
     #[allow(deprecated)]
     pub fn max_output_tokens(model: &str) -> Option<u32> {
-        match model {
+        match undated(model) {
             HAIKU_4_5 | OPUS_4_5 => Some(64_000),
             _ if is_valid_model(model) => Some(128_000),
             _ => None,
@@ -434,7 +432,7 @@ pub mod models {
 
     /// Check if a model is a current (non-retired) catalog model.
     pub fn is_valid_model(model: &str) -> bool {
-        !model.is_empty() && all_models().contains(&model)
+        all_models().contains(&undated(model))
     }
 }
 
@@ -447,19 +445,21 @@ pub struct Config {
     pub admin_key: Option<String>,
     /// Base URL for the API
     pub base_url: Url,
-    /// Request timeout. A request that is not streamed must finish within it. A
-    /// streamed one must not go quiet for longer than it, however long the whole
-    /// response takes.
+    /// Request timeout, for each attempt. An attempt must finish within it, unless
+    /// its response is a stream or a file download. Those must not go quiet for
+    /// longer than it, however long the whole response takes.
     pub timeout: Duration,
     /// Maximum number of retry attempts
     pub max_retries: u32,
     /// User agent string
     pub user_agent: String,
-    /// Default model to use
+    /// Model name for your own use. The client does not read it: a request names
+    /// its model, and is for [`DEFAULT_MODEL`] when it does not.
     pub default_model: String,
-    /// Enable rate limiting
+    /// For your own use. The client does not limit its rate; see
+    /// [`utils::rate_limit`](crate::utils::rate_limit)
     pub enable_rate_limiting: bool,
-    /// Rate limit: requests per second
+    /// Requests per second, for your own use like `enable_rate_limiting`
     pub rate_limit_rps: u32,
     /// Version of the API to use, sent as `anthropic-version`
     pub api_version: ApiVersion,
@@ -506,6 +506,10 @@ impl Config {
     }
 
     /// Create configuration from environment variables
+    ///
+    /// A `.env` file in the working directory or above it is loaded into the
+    /// environment of the process first. Variables that are already set win. A
+    /// timeout or retry count that is not a number falls back to the default.
     pub fn from_env() -> Result<Self> {
         dotenvy::dotenv().ok(); // Ignore errors if .env file doesn't exist
 
@@ -649,8 +653,12 @@ impl Config {
             return Err(AnthropicError::config("API key cannot be empty"));
         }
 
-        if self.timeout.as_secs() == 0 {
+        if self.timeout.is_zero() {
             return Err(AnthropicError::config("Timeout must be greater than 0"));
+        }
+
+        if let Err(error) = HeaderValue::from_str(&self.user_agent) {
+            return Err(AnthropicError::config(format!("User agent: {error}")));
         }
 
         if self.default_model.is_empty() {

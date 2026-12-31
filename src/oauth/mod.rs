@@ -125,7 +125,8 @@ pub struct OAuthConfig {
     pub max_retries: u32,
     /// User agent.
     pub user_agent: String,
-    /// Refresh provider credentials before they enter this expiration window.
+    /// How long before they expire provider credentials are replaced. The next
+    /// request then gets new ones first.
     pub refresh_skew: Duration,
 }
 

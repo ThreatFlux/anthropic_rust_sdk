@@ -47,9 +47,11 @@ pub enum ToolRunnerTermination {
     UnsupportedReplay,
     /// `tool_use` was returned without a client tool invocation.
     NoClientToolCalls,
-    /// HTTP, response parsing, or incomplete SSE failed.
+    /// A model request failed: the client or the API refused it, HTTP failed, or
+    /// the response was incomplete or could not be read.
     TransportFailed,
-    /// A callback produced content above the configured byte limit.
+    /// A callback's content, or one of the runner's own notes, is above the
+    /// configured byte limit.
     ResultLimit,
 }
 

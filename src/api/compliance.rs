@@ -15,7 +15,7 @@ use crate::{
 ///
 /// It uses the client's Admin API key, which needs the
 /// `read:compliance_review_cases` scope, and `write:compliance_review_cases`
-/// to respond to a case.
+/// to respond to a case. [`get_item`](Self::get_item) takes another credential.
 #[derive(Clone)]
 pub struct ComplianceReviewApi {
     resource: Resource,
@@ -76,6 +76,11 @@ impl ComplianceReviewApi {
     }
 
     /// Get a flagged message or other item that a case lists.
+    ///
+    /// Set the client's Admin API key to a Compliance Access Key with the
+    /// `read:compliance_review_items` scope. A message that was recorded with a
+    /// user profile also needs an `anthropic-user-profile-id` header with the
+    /// profile's ID, set in `options`.
     pub async fn get_item(
         &self,
         item_id: &str,

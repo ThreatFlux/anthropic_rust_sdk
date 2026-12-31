@@ -18,7 +18,11 @@ pub struct ApiErrorDetails {
     pub request_id: Option<String>,
     /// Finer-grained code, such as `enforced_spend_limit_reached`
     pub error_code: Option<String>,
-    /// How long the API asks callers to wait, from the `retry-after` header
+    /// How long the API asks callers to wait.
+    ///
+    /// This is `retry-after-ms`, in milliseconds, when that header holds a usable
+    /// number. Otherwise it is `retry-after`, in seconds or as an HTTP date. A date
+    /// that has passed gives a wait of zero.
     pub retry_after: Option<Duration>,
     /// Whether the API says to retry, from the `x-should-retry` header
     pub should_retry: Option<bool>,
@@ -30,7 +34,8 @@ pub struct ApiErrorDetails {
 #[derive(Error, Debug)]
 #[non_exhaustive]
 pub enum AnthropicError {
-    /// HTTP request error (deprecated - use Network instead)
+    /// Transport failure: no connection, a timeout, or a response body that could
+    /// not be read or decoded
     #[error("HTTP request failed: {0}")]
     Http(#[from] reqwest::Error),
 
@@ -57,7 +62,8 @@ pub enum AnthropicError {
     #[error("Authentication error: {0}")]
     Auth(String),
 
-    /// Rate limit error
+    /// Rate limit error of your own code. A 429 from the API is
+    /// [`Api`](Self::Api)
     #[error("Rate limit exceeded: {0}")]
     RateLimit(String),
 
@@ -73,11 +79,13 @@ pub enum AnthropicError {
     #[error("File error: {0}")]
     File(String),
 
-    /// Network error (includes HTTP, connection, and timeout issues)
+    /// Network error of your own code. The client reports its own as
+    /// [`Http`](Self::Http)
     #[error("Network error: {0}")]
     Network(String),
 
-    /// Request timeout error
+    /// A callback or hook of the tool runner took too long. A request that did is
+    /// [`Http`](Self::Http)
     #[error("Request timeout: {0:?}")]
     Timeout(Duration),
 
@@ -220,7 +228,7 @@ impl AnthropicError {
     /// Check if this is a retryable error
     pub fn is_retryable(&self) -> bool {
         match self {
-            Self::Http(e) => e.is_timeout() || e.is_connect(),
+            Self::Http(e) => e.is_timeout() || e.is_connect() || e.is_request(),
             Self::Api {
                 status, details, ..
             } => details
@@ -258,7 +266,10 @@ impl AnthropicError {
         }
     }
 
-    /// Add context to an existing error
+    /// Put a context in front of the error's message.
+    ///
+    /// Variants that wrap another error, such as `Http` and `Io`, and `Timeout`
+    /// have no message of their own and are returned unchanged.
     pub fn with_context(self, context: impl Into<String>) -> Self {
         let context = context.into();
         match self {

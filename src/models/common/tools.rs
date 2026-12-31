@@ -1,15 +1,17 @@
 use super::super::macros::open_string_enum;
 use super::*;
 
-/// Tool definition for client-side function calling and server-side tools.
+/// Tool definition, for tools of your own and tools that Anthropic defines.
 ///
-/// Custom tools set `name`, `description`, and `input_schema`. Server tools
-/// (web search, code execution, bash, text editor, memory, ...) set `tool_type`
-/// to a versioned identifier and a fixed `name`; use the dedicated constructors.
+/// Custom tools set `name`, `description`, and `input_schema`. Tools that
+/// Anthropic defines set `tool_type` to a versioned identifier and a fixed
+/// `name`; use the dedicated constructors. The API runs some of them, such as
+/// web search and code execution. Your code runs the others, such as bash, the
+/// text editor and memory.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Tool {
-    /// Tool type. Omitted or `"custom"` for client tools; a versioned identifier for server
-    /// tools (e.g. `web_search_20260209`, `code_execution_20260120`).
+    /// Tool type. Omitted or `"custom"` for custom tools; a versioned identifier for
+    /// tools that Anthropic defines (e.g. `web_search_20260209`, `bash_20250124`).
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub tool_type: Option<String>,
     /// Tool name. Empty for a toolset, which is one entry that stands for many
@@ -28,14 +30,16 @@ pub struct Tool {
     /// Cache control breakpoint for prompt caching.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_control: Option<CacheControl>,
-    /// Extra server-tool configuration fields (e.g. `max_uses`, `allowed_domains`).
+    /// Extra configuration fields of tools that Anthropic defines (e.g. `max_uses`, `allowed_domains`).
     #[serde(flatten, default)]
     pub extra: HashMap<String, serde_json::Value>,
 }
 
 impl Tool {
-    /// Whether this is a client tool. An omitted type and the explicit `custom`
-    /// type both represent a client tool; server type tags require server execution.
+    /// Whether this is a custom tool: its type is omitted or `custom`.
+    ///
+    /// `false` for every tool that Anthropic defines, also for those that your code
+    /// runs, such as bash, the text editor and memory.
     pub fn is_client(&self) -> bool {
         self.tool_type
             .as_deref()
@@ -59,7 +63,7 @@ impl Tool {
         }
     }
 
-    /// Create a server-side tool by type + name.
+    /// Create a tool that Anthropic defines, by its versioned type and its name.
     pub fn server(tool_type: impl Into<String>, name: impl Into<String>) -> Self {
         Self {
             tool_type: Some(tool_type.into()),

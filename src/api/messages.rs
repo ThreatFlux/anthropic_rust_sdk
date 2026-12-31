@@ -151,6 +151,9 @@ impl MessagesApi {
 
     /// Create a message
     ///
+    /// The response comes as a whole, even if the request has `stream` set. For
+    /// a stream, use [`MessagesApi::create_stream`].
+    ///
     /// # Example
     /// ```rust,no_run
     /// use threatflux_anthropic_sdk::{Client, Config, models::message::MessageRequest};
@@ -169,9 +172,11 @@ impl MessagesApi {
     /// ```
     pub async fn create(
         &self,
-        request: MessageRequest,
+        mut request: MessageRequest,
         options: Option<RequestOptions>,
     ) -> Result<MessageResponse> {
+        // This call reads one JSON response, which a stream is not.
+        request.stream = None;
         let (body, options) = self.prepare_request(request, options)?;
         self.client
             .request(HttpMethod::Post, "/messages", Some(body), options)

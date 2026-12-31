@@ -5,7 +5,7 @@ use crate::{
     error::{is_retryable_status, AnthropicError, Result},
     types::HttpMethod,
 };
-use reqwest::{header::HeaderMap, multipart::Form, Client, ClientBuilder};
+use reqwest::{header::HeaderMap, multipart::Form, redirect::Policy, Client, ClientBuilder};
 use serde::de::DeserializeOwned;
 use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -18,6 +18,9 @@ const MAX_CONNECT_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Most bytes of an error body that are read. A documented error is far shorter.
 const MAX_ERROR_BODY: usize = 64 * 1024;
+
+/// Longest chain of redirects to follow for one request.
+const MAX_REDIRECTS: usize = 10;
 
 /// Longest wait for an error body once its headers are here.
 const MAX_ERROR_BODY_WAIT: Duration = Duration::from_secs(10);
@@ -81,7 +84,11 @@ impl HttpClient {
         config: &Config,
         timeouts: impl FnOnce(ClientBuilder) -> ClientBuilder,
     ) -> Client {
-        let mut builder = timeouts(ClientBuilder::new().user_agent(&config.user_agent));
+        let mut builder = timeouts(
+            ClientBuilder::new()
+                .user_agent(&config.user_agent)
+                .redirect(same_origin_redirects()),
+        );
 
         // Configure TLS
         #[cfg(feature = "native-tls")]
@@ -147,6 +154,8 @@ impl HttpClient {
     /// Make a streaming HTTP request with a deadline for the whole response,
     /// body included.
     ///
+    /// The status is not checked: an error response is returned as `Ok` here.
+    ///
     /// Use [`HttpClient::request_stream_with_deadline`] with `None` for a stream
     /// that may run for as long as data keeps arriving.
     pub async fn request_stream(
@@ -162,6 +171,8 @@ impl HttpClient {
     }
 
     /// Make a streaming HTTP request.
+    ///
+    /// The status is not checked: an error response is returned as `Ok` here.
     ///
     /// The configured timeout bounds the wait for the response head and for
     /// each read of the body, and starts again whenever data arrives. A
@@ -266,6 +277,27 @@ impl HttpClient {
             retry_after: crate::error::parse_retry_after(headers),
         }
     }
+}
+
+/// Follow a redirect only within the origin of the request.
+///
+/// Reqwest removes `Authorization` from a request that goes to another origin,
+/// but not `x-api-key`, so following one would hand the key to that server. The
+/// redirect is returned as the response instead, which makes it an API error.
+fn same_origin_redirects() -> Policy {
+    Policy::custom(|attempt| {
+        let previous = attempt.previous();
+        let same_origin = previous
+            .last()
+            .is_some_and(|url| url.origin() == attempt.url().origin());
+        if !same_origin {
+            attempt.stop()
+        } else if previous.len() > MAX_REDIRECTS {
+            attempt.error("too many redirects")
+        } else {
+            attempt.follow()
+        }
+    })
 }
 
 fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -392,7 +424,8 @@ pub struct RateLimitInfo {
     pub limit: Option<u32>,
     /// When the rate limit window resets
     pub reset: Option<jiff::Timestamp>,
-    /// How long to wait before retrying (from Retry-After header)
+    /// How long to wait before retrying: `retry-after-ms` if it holds a usable
+    /// number, otherwise `retry-after`, in seconds or as an HTTP date
     pub retry_after: Option<Duration>,
 }
 

@@ -25,7 +25,7 @@ impl ClaudeTagSlackChannelsApi {
         }
     }
 
-    /// Create a Slack channel.
+    /// Set up a channel that exists in Slack, or return it if it is set up already.
     pub async fn create(
         &self,
         request: ClaudeTagSlackChannelCreateRequest,
@@ -96,7 +96,11 @@ impl ClaudeTagSlackChannelsApi {
         )
     }
 
-    /// Delete a Slack channel.
+    /// Remove a channel, but not from Slack itself.
+    ///
+    /// Its settings, targets, sessions, memory, routines and artifacts are deleted
+    /// for good. The API refuses this while `enabled` is `true` for the channel, so
+    /// set it to `false` first.
     pub async fn delete(
         &self,
         id: &str,

@@ -39,8 +39,13 @@ pub struct RequestOptions {
     /// Custom headers to include in the request. The case of a name doesn't
     /// matter to HTTP, so a request is refused if two entries differ only in the
     /// case of the name and have different values.
+    ///
+    /// A header here replaces one that the SDK sets, such as the whole
+    /// `anthropic-beta` list. To add to that list, use `beta_features`. Calls that
+    /// take an Admin API key always send that key.
     pub headers: HashMap<String, String>,
-    /// Deadline for this request, response body included. It replaces the
+    /// Limit for one attempt, response body included. Retries and the waits
+    /// between them come on top, unless `no_retry` is set. It replaces the
     /// configured timeout. On a streamed response it ends the stream when it
     /// passes, even while data is arriving.
     pub timeout: Option<std::time::Duration>,
@@ -52,7 +57,8 @@ pub struct RequestOptions {
     pub enable_pdf_support: bool,
     /// Enable prompt caching beta feature
     pub enable_prompt_caching: bool,
-    /// Enable 1M context window for Sonnet 4
+    /// Send the beta header for the 1M context window of retired Sonnet models. It
+    /// has no effect since 2026-04-30
     pub enable_1m_context: bool,
     /// Enable thinking between tool calls on models before Claude 4.6
     pub enable_extended_thinking_tools: bool,
@@ -69,7 +75,8 @@ impl RequestOptions {
     }
 
     /// Add a custom header. It replaces one that was set before, whatever the
-    /// case of the name.
+    /// case of the name, and one that the SDK sets. See
+    /// [`headers`](Self::headers).
     pub fn with_header(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
         self.set_header(key, value);
         self
@@ -263,7 +270,10 @@ impl RequestOptions {
         self.with_beta_feature(crate::client::beta_headers::MANAGED_AGENTS)
     }
 
-    /// Create options for Claude 4 with extended thinking
+    /// Options for a thinking budget on models before Claude 4.6.
+    ///
+    /// Above 32,000 tokens they enable thinking between tool calls. Set the budget
+    /// itself on the request.
     pub fn for_claude_4_thinking(budget_tokens: u32) -> Self {
         let mut options = Self::new();
         if budget_tokens > 32000 {
@@ -272,7 +282,8 @@ impl RequestOptions {
         options
     }
 
-    /// Create options for Sonnet 4 with 1M context
+    /// Options that send the beta header for the 1M context window of retired
+    /// Sonnet models. It has no effect since 2026-04-30.
     pub fn for_sonnet_4_large_context() -> Self {
         Self {
             enable_1m_context: true,

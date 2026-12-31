@@ -212,7 +212,7 @@ impl PluginsApi {
         PluginVersionsApi::new(self.resource.client().clone(), plugin_id)
     }
 
-    /// Who has a plugin installed.
+    /// Which members a plugin of the organization is for.
     pub fn installation_settings(
         &self,
         plugin_id: impl Into<String>,
@@ -253,6 +253,9 @@ impl PluginsApi {
     }
 
     /// Choose the version of a plugin that members get.
+    ///
+    /// Versions uploaded later are stored, but members keep getting this one until
+    /// you choose another.
     pub async fn update(
         &self,
         plugin_id: &str,

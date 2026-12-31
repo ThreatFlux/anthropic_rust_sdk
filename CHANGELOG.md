@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## 0.7.0 in detail
 
 The new shapes were tested against the examples of the published API reference,
 not against the live service.
@@ -22,14 +22,14 @@ not against the live service.
 - **Breaking:** token-paged lists return `TokenPage<T>`. ID-paged lists send
   `after_id` and `before_id`, and token-paged ones `page`.
 - **Breaking:** message, stream event, batch, model, file, skill and Admin API types
-  have new fields, and several enums have new variants. Role and status enums of
-  the Admin API, `MessageBatchStatus`, `FileStatus` and `DreamStatus` keep values
-  that they do not know.
+  have new fields, and several enums have new variants. The role enums of the Admin
+  API, `InviteStatus`, `MessageBatchStatus`, `FileStatus` and `DreamStatus` keep
+  values that they do not know.
 - Objects told apart by `type` keep an unfamiliar kind in `Unknown`. One of a known
   kind with wrong fields is an error that names the problem.
 - The default timeout is 10 minutes, up from 60 seconds. On a stream it is the
   longest wait between reads, so a long stream is no longer cut off.
-- Retries follow `x-should-retry` and `retry-after`, and cover HTTP 408, 409 and
+- Retries follow `x-should-retry`, `retry-after-ms` and `retry-after`, and cover HTTP 408, 409 and
   every 5xx status, 529 included.
 - `output_format` is sent as `output_config.format`, in batches too.
 - Builder presets send sampling values only to models known to accept them.
@@ -41,7 +41,12 @@ not against the live service.
   [migration guide](docs/migration-0.7.md) says when to send them.
 - `wait_until_idle` and `wait_for_completion` end at `max_wait` even during a
   request or a pause. With zero they fail without a request.
-- User Profiles sends no beta header. Memory stores send only their own.
+- User Profiles sends a beta header only for policy attestations, eligibility lists
+  and Google data controls. Memory stores send only their own.
+- Model checks such as `context_window` and `supports_effort` accept a dated snapshot
+  ID.
+- `is_retryable` is also true for a request that could not be sent, which the client
+  retries too.
 
 ### Added
 
@@ -72,6 +77,17 @@ not against the live service.
 
 ### Fixed
 
+- A redirect to another host, port or scheme is not followed. That server would have
+  received the API key.
+- A streamed tool call without arguments no longer fails to collect.
+- `create` for messages and completions leaves out `stream`, which made the response
+  unreadable. `output_json_schema` keeps the effort that was set before.
+- A user agent that is no valid header is an error, not a panic, and a timeout below
+  one second is accepted.
+- Session event streams report why an event could not be read, and what an API error
+  event says.
+- `RateLimiter` counts only requests that had to wait as rate limited, and takes a
+  window of any length.
 - Canceling a batch, and reading an errored batch row, no longer fail.
 - An API error event ends a collected stream with the message of the API.
 - `Debug` output of `Config` leaves the API keys out.

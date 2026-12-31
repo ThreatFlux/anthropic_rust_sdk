@@ -19,10 +19,9 @@ open_string_enum! {
 
 /// Information about an available model.
 ///
-/// Field set is a superset of the Anthropic Models API response so that both
-/// the list endpoint (`id`, `type`, `display_name`, `created_at`) and the
-/// retrieve endpoint (`max_input_tokens`, `max_tokens`, nested `capabilities`)
-/// deserialize. Fields absent from a given response default to `None`.
+/// Listing models and getting one return the same fields. Some fields here are
+/// not sent by the API and are for other sources. Fields absent from a response
+/// are `None`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Model {
     /// Unique identifier for the model
@@ -33,7 +32,7 @@ pub struct Model {
     /// Human-readable display name
     #[serde(default)]
     pub display_name: String,
-    /// Model description
+    /// Model description (not sent by the API)
     #[serde(default)]
     pub description: Option<String>,
     /// Maximum context window in tokens (Models API: `max_input_tokens`)
@@ -42,13 +41,13 @@ pub struct Model {
     /// Maximum output tokens (Models API: `max_tokens`)
     #[serde(default)]
     pub max_tokens: Option<u32>,
-    /// Maximum output tokens (legacy alias; populated from custom responses)
+    /// Older name of `max_tokens` (not sent by the API)
     #[serde(default)]
     pub max_output_tokens: Option<u32>,
-    /// Input cost per token (in cents), when provided
+    /// Input cost per token in cents (not sent by the API)
     #[serde(default)]
     pub input_cost_per_token: Option<f64>,
-    /// Output cost per token (in cents), when provided
+    /// Output cost per token in cents (not sent by the API)
     #[serde(default)]
     pub output_cost_per_token: Option<f64>,
     /// Full capability metadata, including unknown and conditional feature data.
@@ -165,7 +164,10 @@ impl Model {
         self.has_capability("vision") || self.has_capability("image_input")
     }
 
-    /// Check if the model supports tool use
+    /// Whether the capabilities list `tool_use` or `tools`.
+    ///
+    /// The API reports neither, so this is `false` for models from it, although
+    /// they all support tools.
     pub fn supports_tools(&self) -> bool {
         self.has_capability("tool_use") || self.has_capability("tools")
     }

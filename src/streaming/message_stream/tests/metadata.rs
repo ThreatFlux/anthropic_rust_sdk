@@ -127,6 +127,25 @@ fn signed_thinking_compaction_fallback_and_unknown_blocks_remain_lossless() {
 }
 
 #[test]
+fn a_tool_call_without_arguments_keeps_its_first_input() {
+    let events = [
+        start(),
+        block(
+            0,
+            json!({"type":"tool_use","id":"tool_1","name":"now","input":{}}),
+        ),
+        delta(0, json!({"type":"input_json_delta","partial_json":""})),
+        stop_block(0),
+        stop(),
+    ];
+    let content = accumulator(&events).unwrap().content;
+    assert_eq!(
+        serde_json::to_value(content).unwrap()[0]["input"],
+        json!({})
+    );
+}
+
+#[test]
 fn unknown_content_deltas_and_malformed_tool_json_never_become_success() {
     for input in ["{\"x\":", "\"string\"", "null", "[]", "true"] {
         let events = vec![

@@ -79,7 +79,8 @@ impl TunnelsApi {
         })
     }
 
-    /// Archive a tunnel.
+    /// Archive a tunnel for good. Its certificates are archived too, and its token
+    /// stops working.
     pub async fn archive(
         &self,
         tunnel_id: &str,

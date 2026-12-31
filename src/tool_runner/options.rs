@@ -15,6 +15,8 @@ pub struct ToolCall {
 }
 
 /// Callback error handling. Remote error content never includes callback details.
+///
+/// An error of the execution hook always stops the run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CallbackErrorPolicy {

@@ -8,7 +8,8 @@ pub enum ToolResultContent {
     Text(String),
     /// Structured content blocks.
     Blocks(Vec<ContentBlock>),
-    /// Arbitrary JSON payload.
+    /// Another JSON value, kept from a stored history. The API takes only text or
+    /// blocks, so a request with it is refused before it is sent.
     Json(serde_json::Value),
 }
 
@@ -356,7 +357,10 @@ impl ContentBlock {
         self
     }
 
-    /// Create a JSON tool result content block.
+    /// Create a tool result from JSON.
+    ///
+    /// The API takes only a string or an array of content blocks. Anything else is
+    /// refused before it is sent, so turn other JSON into text first.
     pub fn tool_result_json(tool_use_id: impl Into<String>, content: serde_json::Value) -> Self {
         Self::ToolResult {
             tool_use_id: tool_use_id.into(),

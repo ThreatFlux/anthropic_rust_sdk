@@ -247,9 +247,9 @@ response_struct! {
 response_struct! {
     /// An entity that a platform sends requests for.
     ///
-    /// The optional fields other than `name` are absent when a request selects
-    /// an older version with a `user-profiles-…` beta header. What only those
-    /// versions return is in `extra`.
+    /// Some optional fields are absent when a request selects an older version
+    /// with a `user-profiles-…` beta header. What only those versions return is in
+    /// `extra`.
     pub struct UserProfile {
         required {
             /// ID
@@ -555,7 +555,7 @@ response_struct! {
             project_number: String,
         }
         optional {
-            /// Cloud KMS key that the bucket encrypts with by default
+            /// Cloud KMS key that the bucket encrypts with by default, if it has one
             kms_key_name: String,
             /// Location of the bucket
             location: String,

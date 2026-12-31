@@ -9,6 +9,16 @@ use crate::{
     },
 };
 use serde_json::Value;
+use std::collections::HashMap;
+
+/// The message and type of an error event, for the text of an error.
+pub(crate) fn describe_error_event(event: &HashMap<String, Value>) -> String {
+    let detail = |name: &str| {
+        let value = event.get("error").and_then(|error| error.get(name));
+        value.and_then(Value::as_str).unwrap_or("unknown")
+    };
+    format!("{} ({})", detail("message"), detail("type"))
+}
 
 pub(super) struct MessageAccumulator {
     message: Option<MessageResponse>,
@@ -39,17 +49,10 @@ impl MessageAccumulator {
         }
         match event {
             StreamEvent::Ping | StreamEvent::Unknown { .. } => Ok(()),
-            StreamEvent::Error { error } => {
-                let detail = |name: &str| {
-                    let value = error.get("error").and_then(|error| error.get(name));
-                    value.and_then(|value| value.as_str()).unwrap_or("unknown")
-                };
-                Err(AnthropicError::stream(format!(
-                    "API returned an error event during message streaming: {} ({})",
-                    detail("message"),
-                    detail("type")
-                )))
-            }
+            StreamEvent::Error { error } => Err(AnthropicError::stream(format!(
+                "API returned an error event during message streaming: {}",
+                describe_error_event(&error)
+            ))),
             StreamEvent::MessageStart { message } => self.start(message),
             StreamEvent::ContentBlockStart {
                 index,
@@ -147,7 +150,10 @@ impl MessageAccumulator {
 
     fn stop_block(&mut self, index: usize) -> Result<()> {
         self.require_open(index)?;
-        if let Some(input) = self.inputs[index].take() {
+        // A tool without arguments can stream an empty string. Its input is then
+        // the one from the start of the block.
+        let streamed = self.inputs[index].take();
+        if let Some(input) = streamed.filter(|input| !input.is_empty()) {
             let value: Value = serde_json::from_str(&input)
                 .map_err(|_| AnthropicError::stream("Invalid completed tool input JSON"))?;
             if !value.is_object() {

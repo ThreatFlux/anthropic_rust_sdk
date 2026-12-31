@@ -13,16 +13,19 @@
 //!
 //! ## Operational behavior
 //!
-//! - Non-streaming requests retry network errors, timeouts, HTTP 408, 409 and 429,
-//!   and every 5xx response by default. Multipart uploads are sent once. Use
-//!   [`RequestOptions::no_retry`] when a mutation must not be replayed
-//!   automatically.
+//! - Non-streaming requests retry timeouts, failures to connect or send, HTTP 408,
+//!   409 and 429, and every 5xx response by default. An `x-should-retry` header
+//!   overrules that, and the waits add up to 5 minutes at most. Multipart uploads
+//!   and file downloads are sent once. Use [`RequestOptions::no_retry`] when a
+//!   mutation must not be replayed automatically.
 //! - Streaming requests are not automatically reconnected, resumed, or retried.
 //! - Request timeouts apply per attempt; total retry time can be longer. On a
 //!   stream the configured timeout is the longest wait between reads.
 //! - Rate-limiter utilities are available in [`utils::rate_limit`], but
 //!   [`Client`] does not automatically apply them in the current implementation.
 //! - A custom base URL receives the configured credential and must be trusted.
+//!   Redirects to another host, port or scheme are not followed, so that no other
+//!   server gets it.
 //!
 //! ## Quick Start
 //!

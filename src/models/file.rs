@@ -46,7 +46,7 @@ pub struct File {
     pub scope: Option<FileScope>,
     /// When the file was uploaded
     pub created_at: Timestamp,
-    /// When the file was last modified
+    /// Not a field of the API
     pub updated_at: Option<Timestamp>,
     /// Not a field of the API
     pub status: Option<FileStatus>,
@@ -169,8 +169,9 @@ pub struct FileListResponse {
 
 /// Optional filters for listing files.
 ///
-/// Current token pagination and ID lookup. `scope_id` is available on the beta
-/// Managed Agents Files path; callers explicitly select its beta header.
+/// Current token pagination and ID lookup. `scope_id` belongs to the Managed
+/// Agents beta, so add its header with
+/// [`RequestOptions::with_managed_agents`](crate::types::RequestOptions::with_managed_agents).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct FileListParams {
     /// Restrict results to files scoped to this id (e.g. a session id for
@@ -363,17 +364,20 @@ impl std::str::FromStr for FilePurpose {
 }
 
 impl File {
-    /// Check if the file is ready for use
+    /// Whether `status` says that the file is ready. The API sends no status, so
+    /// this is `false` for its files. An uploaded file is ready to use.
     pub fn is_ready(&self) -> bool {
         matches!(self.status, Some(FileStatus::Ready))
     }
 
-    /// Check if the file is still processing
+    /// Whether `status` says that the file is still processing. The API sends no
+    /// status, so this is `false` for its files.
     pub fn is_processing(&self) -> bool {
         matches!(self.status, Some(FileStatus::Processing))
     }
 
-    /// Check if the file has an error
+    /// Whether `status` says that the file has an error. The API sends no status,
+    /// so this is `false` for its files.
     pub fn has_error(&self) -> bool {
         matches!(self.status, Some(FileStatus::Error))
     }

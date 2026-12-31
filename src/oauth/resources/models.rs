@@ -384,7 +384,7 @@ pub struct ServiceAccountUpdate {
 pub struct IssuerCreate {
     /// Unique slug.
     pub name: String,
-    /// HTTPS OIDC issuer URL.
+    /// OIDC issuer URL. It has to be HTTPS when the keys are found through it.
     pub issuer_url: String,
     /// Signing key retrieval configuration.
     pub jwks: Jwks,
@@ -424,7 +424,7 @@ pub struct IssuerUpdate {
     /// Replay checks.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub check_jti: Option<bool>,
-    /// Stop polling keys.
+    /// `false` resumes polling that the API paused. `true` is refused.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub jwks_polling_disabled: Option<bool>,
     /// Maximum subject JWT lifetime.
@@ -461,6 +461,9 @@ pub struct RuleCreate {
 }
 impl RuleCreate {
     /// Configure a workspace developer rule with an explicit account and workspace.
+    ///
+    /// Then set `subject_prefix`, `claims` or `condition` on `match`. A rule that
+    /// matches every subject is refused before it is sent.
     pub fn new(
         name: impl Into<String>,
         issuer: impl Into<String>,

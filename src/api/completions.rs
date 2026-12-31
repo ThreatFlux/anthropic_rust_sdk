@@ -20,11 +20,14 @@ impl CompletionsApi {
     }
 
     /// Create a legacy text completion.
+    ///
+    /// The response comes as a whole, even if the request has `stream` set.
     pub async fn create(
         &self,
-        request: CompletionRequest,
+        mut request: CompletionRequest,
         options: Option<RequestOptions>,
     ) -> Result<CompletionResponse> {
+        request.stream = None;
         let body = serde_json::to_value(request)?;
         self.client
             .request(HttpMethod::Post, "/complete", Some(body), options)

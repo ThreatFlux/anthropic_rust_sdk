@@ -37,6 +37,10 @@ impl GoogleDataControlsApi {
     }
 
     /// Change a project's data controls.
+    ///
+    /// The API refuses an Admin API key here with a 403. It takes an
+    /// organization-scoped API key of a user or service account, which goes in
+    /// [`Config::admin_key`](crate::Config::admin_key) too.
     pub async fn update(
         &self,
         project_number: &str,

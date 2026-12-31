@@ -212,6 +212,9 @@ impl ClaudeTagBundleCredentialsApi {
     }
 
     /// Update a credential. Fields left out of the request keep their value.
+    ///
+    /// Send the secret again when the update changes a setting in `auth` or lets the
+    /// credential match more requests.
     pub async fn update(
         &self,
         credential_id: &str,
@@ -315,6 +318,8 @@ impl ClaudeTagBundleDomainsApi {
     }
 
     /// Update a domain rule. Fields left out of the request keep their value.
+    ///
+    /// A new `action` needs `ports`, `methods` and `path_patterns` along with it.
     pub async fn update(
         &self,
         domain_id: &str,

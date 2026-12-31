@@ -139,7 +139,7 @@ impl Message {
         self
     }
 
-    /// Get the text content of the message (concatenated if multiple text blocks)
+    /// The text of the message. Text blocks are joined with a space.
     pub fn text(&self) -> String {
         self.content
             .iter()
@@ -157,7 +157,8 @@ impl Message {
 /// retained only for older models.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ThinkingConfig {
-    /// Type of thinking mode: `"adaptive"`, `"enabled"`, or `"disabled"`.
+    /// Type of thinking mode: `"adaptive"`, `"between_tools"`, `"enabled"` or
+    /// `"disabled"`.
     #[serde(rename = "type")]
     pub thinking_type: String,
     /// Maximum tokens to allocate for thinking (`"enabled"`, legacy models only).
@@ -287,11 +288,12 @@ pub enum OutputEffort {
     Low,
     /// Medium effort / latency.
     Medium,
-    /// High effort / latency (default).
+    /// High effort / latency. Which level is the default depends on the model.
     High,
-    /// Extra-high effort (Opus 4.7+ / Fable 5) — best for coding/agentic work.
+    /// Extra-high effort, for coding and agentic work. See
+    /// [`supports_xhigh_effort`](crate::config::models::supports_xhigh_effort).
     XHigh,
-    /// Maximum effort / latency (Opus 4.6+, Sonnet 4.6, Fable 5).
+    /// Maximum effort / latency (Claude 4.6 and later models).
     Max,
 }
 
@@ -456,7 +458,7 @@ impl From<Vec<SystemBlock>> for SystemPrompt {
 
 /// A refusal-fallback model entry for the server-side `fallbacks` parameter
 /// (Claude Fable 5). On a policy decline the API re-serves the request on the
-/// fallback model in the same call. Requires the `server-side-fallback-2026-06-01`
+/// fallback model in the same call. Requires the `server-side-fallback-2026-07-01`
 /// beta header (see [`crate::types::RequestOptions::with_server_side_fallback`]).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Fallback {
@@ -709,7 +711,8 @@ pub struct MessageRequest {
     /// Structured output format shortcut, sent as `output_config.format`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output_format: Option<OutputFormat>,
-    /// Credit token returned by a previous server-side fallback response.
+    /// Token from the `stop_details` of a refusal, sent when you retry the request
+    /// on another model yourself. It can't be combined with `fallbacks`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fallback_credit_token: Option<FallbackCreditToken>,
     /// Optional diagnostic controls for the request.
@@ -1008,7 +1011,8 @@ impl MessageRequest {
         self
     }
 
-    /// Set a server-side fallback credit token.
+    /// Set the token from the `stop_details` of a refusal, to retry on another
+    /// model. It can't be combined with `fallbacks`.
     pub fn fallback_credit_token(mut self, token: impl Into<String>) -> Self {
         self.fallback_credit_token = Some(FallbackCreditToken::new(token));
         self
@@ -1036,9 +1040,11 @@ impl MessageRequest {
         self
     }
 
-    /// Configure JSON-schema constrained output.
+    /// Constrain the output to a JSON schema. Other output settings, such as the
+    /// effort, are kept.
     pub fn output_json_schema(mut self, schema: serde_json::Value) -> Self {
-        self.output_config = Some(OutputConfig::json_schema(schema));
+        let config = self.output_config.take().unwrap_or_default();
+        self.output_config = Some(config.with_format(OutputFormat::json_schema(schema)));
         self
     }
 
@@ -1135,7 +1141,8 @@ pub struct MessageResponse {
     pub stop_reason: Option<StopReason>,
     /// Stop sequence that caused the message to stop
     pub stop_sequence: Option<String>,
-    /// Structured stop details (populated on `refusal`)
+    /// Structured stop details, set on `refusal`, and on other stop reasons when
+    /// the request has `resumption` enabled
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop_details: Option<StopDetails>,
     /// Token usage information
@@ -1217,7 +1224,7 @@ impl MessageResponse {
 }
 
 impl MessageResponse {
-    /// Get the text content of the response
+    /// The text of the response. Text blocks are joined with a space.
     pub fn text(&self) -> String {
         self.content
             .iter()

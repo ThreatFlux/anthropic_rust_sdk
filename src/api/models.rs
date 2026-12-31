@@ -164,7 +164,8 @@ impl ModelsApi {
             .await
     }
 
-    /// Get models by capability (e.g., vision, tool use)
+    /// Get the models that have a capability, by its key in
+    /// [`Model::capabilities`], such as `image_input`
     pub async fn list_by_capability(
         &self,
         capability: &str,
@@ -184,7 +185,7 @@ impl ModelsApi {
             .collect())
     }
 
-    /// Check if a model exists
+    /// Whether a model can be retrieved. Any error gives `false`, not only a 404.
     pub async fn exists(&self, model_id: &str, options: Option<RequestOptions>) -> bool {
         self.get(model_id, options).await.is_ok()
     }

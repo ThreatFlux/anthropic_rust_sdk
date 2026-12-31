@@ -1,7 +1,8 @@
 //! HTTP client for the Anthropic API
 
 /// The `anthropic-version` this SDK sends unless
-/// [`Config::api_version`](crate::Config::api_version) names another.
+/// [`Config::api_version`](crate::Config::api_version) or a request's own
+/// `anthropic-version` header names another.
 pub const API_VERSION: &str = "2023-06-01";
 
 /// Beta headers for various features.
@@ -426,6 +427,8 @@ impl Client {
     }
 
     /// Make a streaming request.
+    ///
+    /// The status is not checked: an error response is returned as `Ok` here.
     ///
     /// [`Config::timeout`](crate::Config::timeout) bounds the wait for the
     /// response head and for each read of the body, not the whole stream, so a

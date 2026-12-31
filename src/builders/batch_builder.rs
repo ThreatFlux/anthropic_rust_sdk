@@ -62,7 +62,8 @@ impl BatchBuilder {
         self.add_request(custom_id, request)
     }
 
-    /// Add a conversation request
+    /// Add a conversation request. A system entry replaces the system prompt, so
+    /// only the last one counts.
     pub fn add_conversation(
         self,
         custom_id: impl Into<String>,
@@ -195,7 +196,10 @@ impl BatchBuilder {
         self
     }
 
-    /// Add requests from a template
+    /// Add one request for each substitution.
+    ///
+    /// Each fills a single `{key}` of the template, so a template with several
+    /// different keys needs another way to fill them.
     pub fn add_from_template(
         mut self,
         template_custom_id: impl Into<String>,

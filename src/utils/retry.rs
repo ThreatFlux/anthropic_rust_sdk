@@ -210,13 +210,7 @@ impl RetryClient {
     /// Determine if an error should trigger a retry
     fn should_retry(&self, error: &AnthropicError) -> bool {
         match error {
-            AnthropicError::Http(reqwest_error) => {
-                // Retry on network errors (connection failed, timeout, etc.)
-                reqwest_error.is_timeout()
-                    || reqwest_error.is_connect()
-                    || reqwest_error.is_request()
-            }
-            AnthropicError::Api { .. } => error.is_retryable(),
+            AnthropicError::Http(_) | AnthropicError::Api { .. } => error.is_retryable(),
             AnthropicError::RateLimit(_) => true,
             AnthropicError::Timeout(_) => true,
             _ => false,
@@ -271,7 +265,8 @@ impl RetryClient {
 /// Retry policy configuration
 #[derive(Debug, Clone)]
 pub struct RetryPolicy {
-    /// Maximum number of retry attempts
+    /// Maximum number of retry attempts. For your own use:
+    /// [`RetryPolicy::create_backoff`] does not read it
     pub max_retries: u32,
     /// Initial delay between retries
     pub initial_delay: Duration,
@@ -281,7 +276,8 @@ pub struct RetryPolicy {
     pub backoff_multiplier: f64,
     /// Maximum total time to spend retrying
     pub max_elapsed_time: Option<Duration>,
-    /// Jitter to add to delays (prevents thundering herd)
+    /// Whether to vary delays at random. For your own use:
+    /// [`RetryPolicy::create_backoff`] does not read it
     pub jitter: bool,
 }
 
@@ -359,11 +355,12 @@ pub struct RetryStats {
     pub total_requests: u64,
     /// Number of requests that succeeded on first try
     pub successful_first_try: u64,
-    /// Number of requests that required retries
+    /// Number of requests that succeeded after a retry
     pub retried_requests: u64,
-    /// Number of requests that failed after all retries
+    /// Number of requests that failed, retried or not
     pub failed_requests: u64,
-    /// Total number of retry attempts made
+    /// Number of retries that those requests took
+    /// ([`retried_requests`](Self::retried_requests))
     pub total_retry_attempts: u64,
     /// Total time spent waiting for retries
     pub total_retry_delay: Duration,
@@ -380,7 +377,7 @@ impl RetryStats {
         successful as f64 / self.total_requests as f64
     }
 
-    /// Get retry rate (requests that required retries)
+    /// Share of the requests that succeeded after a retry
     pub fn retry_rate(&self) -> f64 {
         if self.total_requests == 0 {
             return 0.0;
@@ -389,7 +386,7 @@ impl RetryStats {
         self.retried_requests as f64 / self.total_requests as f64
     }
 
-    /// Get average retries per request
+    /// Retries of requests that succeeded, per request made
     pub fn average_retries(&self) -> f64 {
         if self.total_requests == 0 {
             return 0.0;
