@@ -167,8 +167,11 @@ When a tool run ends early, `ToolRunnerResult::messages` now ends with an error
 result for each call that never started. Before, those calls had no result, and
 the API refuses such a history. Remove code that adds these results itself. Calls
 in `started_calls` can still lack a result, because only you know what they did.
-So do all calls of a reply that paused with a resumption token, which has to come
-last when you send the token back.
+
+A reply that paused with a resumption token has to come last when you send the
+token back. So nothing follows it in `messages`, and its calls have no result. If
+background calls from earlier turns were still open, their final results are in
+the new `unsent_results`. Put them into the next user message that you write.
 
 **Silent** changes to what a request sends:
 

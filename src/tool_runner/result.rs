@@ -64,11 +64,12 @@ pub struct ToolRunnerResult {
     /// started; reconcile the IDs in `started_calls` before resuming the
     /// conversation.
     ///
-    /// If the last response came with a resumption token, the calls of its turn stay
-    /// without a result, because the API takes the token only for a history that ends
-    /// with that turn. Run these messages again with
+    /// If the last response came with a resumption token, nothing follows its turn
+    /// here, not even results for its calls, because the API takes the token only for
+    /// such a history. Run these messages again with
     /// [`Resumption::from_token`](crate::models::Resumption::from_token) to continue
-    /// it. To send a new user message instead, answer the calls first.
+    /// the turn. To send a new user message instead, start it with a result for each
+    /// call of the turn. In both cases, see `unsent_results` too.
     pub messages: Vec<Message>,
     /// Complete received response snapshots, with original metadata and usage.
     pub responses: Vec<MessageResponse>,
@@ -79,6 +80,12 @@ pub struct ToolRunnerResult {
     pub started_calls: Vec<String>,
     /// IDs whose callbacks completed successfully or produced sanitized errors.
     pub completed_calls: Vec<String>,
+    /// Final results of background calls from earlier turns, if the last response
+    /// came with a resumption token. They cannot go into `messages`, which has to end
+    /// with the paused turn. Put them into the next user message that you write
+    /// yourself, after the turn was continued or instead of continuing it. Empty in
+    /// every other case.
+    pub unsent_results: Vec<ContentBlock>,
     /// Stop cause. If a background callback had already ended the run, that is the
     /// cause, whatever came of a request under way. Only `Cancelled` goes first,
     /// and then `error` still holds the callback's error.
@@ -88,15 +95,16 @@ pub struct ToolRunnerResult {
 }
 impl ToolRunnerResult {
     /// Add a response to the history. An empty one gets a message only if
-    /// `keep_empty` is set.
+    /// `keep_empty` is set and nothing can continue it.
     pub(super) fn record_response(&mut self, response: &MessageResponse, keep_empty: bool) {
         self.usage.push(response.usage.clone());
         self.responses.push(response.clone());
         let content = response.content.clone();
+        let is_left_out = content.is_empty() && (!keep_empty || self.can_be_resumed());
         match self.messages.last_mut() {
             // The response continues this turn, and a turn is one message.
             Some(last) if last.role == Role::Assistant => last.content.extend(content),
-            _ if content.is_empty() && !keep_empty => {}
+            _ if is_left_out => {}
             _ => self.messages.push(Message::new(Role::Assistant, content)),
         }
     }
@@ -138,12 +146,14 @@ impl ToolRunnerResult {
     }
 
     /// Answer the calls of the latest turn that never started, since the API
-    /// refuses a history with an unanswered call. It refuses the token of a paused
-    /// turn, though, if anything follows the turn.
+    /// refuses a history with an unanswered call. A paused turn stays as it is.
     pub(super) fn answer_unstarted_calls(&mut self) {
+        if self.can_be_resumed() {
+            return;
+        }
         let (turn, sent) = match self.messages.as_slice() {
             [.., turn, sent] if sent.role == Role::User => (turn, sent.content.as_slice()),
-            [.., turn] if !self.can_be_resumed() => (turn, &[][..]),
+            [.., turn] => (turn, &[][..]),
             _ => return,
         };
         // Without a response, the turn is the caller's own.

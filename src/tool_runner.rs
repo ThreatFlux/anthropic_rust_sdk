@@ -149,6 +149,7 @@ impl ToolRunner {
             usage: Vec::new(),
             started_calls: Vec::new(),
             completed_calls: Vec::new(),
+            unsent_results: Vec::new(),
             termination: ToolRunnerTermination::InvalidRequest,
             error: None,
         };

@@ -175,6 +175,10 @@ impl BackgroundCalls {
                 ToolResultStatus::Failed,
             )
         }));
+        if result.can_be_resumed() {
+            result.unsent_results = late;
+            return;
+        }
         let answer = self.wait_answer(!late.is_empty(), Duration::ZERO);
         self.add_late_results(result, late, &answer);
     }

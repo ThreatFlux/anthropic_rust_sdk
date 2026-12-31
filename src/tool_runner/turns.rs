@@ -82,7 +82,7 @@ impl ToolRunner {
         // An empty turn in the history can keep the model from reporting a late result.
         result.record_response(&response, !state.background.enabled);
         let calls = client_calls(result);
-        if state.background.has_open_calls() || !result.can_be_resumed() {
+        if !result.can_be_resumed() {
             // Before anything can end the run, so that no `wait` stays unanswered.
             state.background.take_waits(calls.clone());
         }

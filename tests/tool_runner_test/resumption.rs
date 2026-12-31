@@ -1,6 +1,9 @@
 //! Runs that start by continuing a paused reply.
 
-use super::{background::*, *};
+use super::{
+    background::{stopped as stopped_build, *},
+    *,
+};
 use threatflux_anthropic_sdk::{
     models::{common::Role, message::FallbackCreditToken, Message, Resumption},
     tool_runner::ToolRunnerResult,
@@ -97,12 +100,48 @@ async fn a_failed_resume_leaves_the_paused_reply_as_it_was() {
 
 /// The API takes the token only if nothing follows the paused reply.
 #[tokio::test]
-async fn a_paused_reply_with_a_wait_can_be_continued() {
-    let reply = paused(vec![tool_call("w", "wait", json!({}))], "token_1");
-    let registry = build_registry(|_| async { Ok(ToolResultContent::Text("built".into())) });
-    let (result, _) = run(vec![reply], request(), registry).await;
-    assert_eq!(result.termination, ToolRunnerTermination::MaxTokens);
-    assert_eq!(result.messages.len(), 2);
+async fn nothing_follows_a_paused_reply() {
+    let wait = tool_call("w", "wait", json!({}));
+    let builds = || build_registry(|_| async { Ok(ToolResultContent::Text("built".into())) });
+    for (content, registry, expected) in [
+        (vec![wait], builds(), 2),
+        // Without a complete block there is nothing to send back.
+        (vec![], builds(), 1),
+        (vec![], counting(), 1),
+    ] {
+        let (result, _) = run(vec![paused(content, "token_1")], request(), registry).await;
+        assert_eq!(result.termination, ToolRunnerTermination::MaxTokens);
+        assert_eq!(result.messages.len(), expected);
+        assert!(result.unsent_results.is_empty());
+    }
+}
+
+/// The final result of a background call that is still open at the pause comes
+/// apart, and the history can be continued as it is.
+#[tokio::test]
+async fn a_pause_with_an_open_background_call_can_be_continued() {
+    let registry = || {
+        let mut registry = build_registry(|_| futures::future::pending());
+        let found = |_: Input| async { Ok(ToolResultContent::Text("found".into())) };
+        registry.register_typed(tool("lookup"), found).unwrap();
+        registry
+    };
+    let lookup = tool_call("b", "lookup", json!({"value": 1}));
+    let replies = vec![call("a", "build"), paused(vec![lookup.clone()], "token_1")];
+    let (stopped, _) = run(replies, current_request(), registry()).await;
+    assert_eq!(stopped.termination, ToolRunnerTermination::MaxTokens);
+    assert_eq!(json!(stopped.unsent_results), json!([stopped_build("a")]));
+    assert_eq!(json!(stopped.messages)[2]["content"], json!([running("a")]));
+    assert_eq!(json!(stopped.messages)[3]["content"], json!([lookup]));
+    assert_eq!(stopped.messages.len(), 4);
+
+    let mut again = current_request().resumption(Resumption::from_token("token_1"));
+    again.messages = stopped.messages.clone();
+    let replies = vec![response(vec![], Some("tool_use")), text("done")];
+    let (result, sent) = run(replies, again, registry()).await;
+    assert_eq!(result.termination, ToolRunnerTermination::EndTurn);
+    assert_eq!(sent[0]["messages"], json!(stopped.messages));
+    assert_eq!(last(&sent[1]), &json!([tool_result("b", "found")]));
 }
 
 #[tokio::test]
