@@ -43,9 +43,11 @@ the field, and leave it alone to keep the stored value.
 
 **Fields the SDK does not model.** Rebuilt requests have `with_extra(name, value)`.
 Rebuilt response structs keep unknown fields in `extra`, and the constant `type`
-field is there too. An enum variant that lists its fields itself, such as
-`DreamInput::Sessions`, has no `extra` and drops others. The `object_type` field is
-gone from Managed Agents and User Profiles types.
+field is there too. An enum variant keeps unknown fields when it wraps such a
+struct, like `SessionResourceParams::MemoryStore`, or has its own `extra`, like
+every known kind of `SessionEvent`. Other variants drop them, such as
+`DreamInput::Sessions`. The `object_type` field is gone from Managed Agents and
+User Profiles types.
 
 **Maps and lists.** Setters replace a whole map or list. `metadata(key, value)`
 and helpers such as `add_tool` are gone from the rebuilt requests.

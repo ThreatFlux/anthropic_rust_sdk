@@ -79,9 +79,9 @@ open_tagged_enum! {
         /// Switched on
         #[serde(rename = "enabled")]
         Enabled {
-            /// Whether the agent may define unsaved agents when it starts session threads
+            /// Whether a run's plan may define unsaved agents
             inline_agents: MultiagentInlineAgents,
-            /// Saved agents that this agent may start as session threads
+            /// Saved agents that a run's plan may use
             predefined_agents: Vec<AgentReference>,
         },
         /// Switched off
@@ -190,10 +190,10 @@ open_tagged_enum! {
         /// Switched on
         #[serde(rename = "enabled")]
         Enabled {
-            /// Whether the agent may define unsaved agents when it starts session threads
+            /// Whether a run's plan may define unsaved agents
             #[serde(default, skip_serializing_if = "Option::is_none")]
             inline_agents: Option<MultiagentInlineAgents>,
-            /// Saved agents that this agent may start as session threads
+            /// Saved agents that a run's plan may use
             #[serde(default, skip_serializing_if = "Option::is_none")]
             predefined_agents: Option<Vec<MultiagentPredefinedAgent>>,
         },

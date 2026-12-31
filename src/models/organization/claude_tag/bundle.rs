@@ -52,9 +52,9 @@ response_struct! {
             token_endpoint: String,
         }
         optional {
-            /// Scope
+            /// The token's `scope` claim
             scope: String,
-            /// What the provider calls the identity
+            /// The token's `sub` claim
             subject: String,
         }
     }
@@ -85,9 +85,10 @@ open_tagged_enum! {
         /// `gcp_service_account_key`
         #[serde(rename = "gcp_service_account_key")]
         GcpServiceAccountKey {
-            /// Scope
+            /// OAuth scopes, separated by spaces
             scope: String,
-            /// What the provider calls the identity
+            /// Email address of the Google Workspace user to act as. `None` acts as the service
+            /// account
             #[serde(default, skip_serializing_if = "Option::is_none")]
             subject: Option<String>,
         },
@@ -328,9 +329,9 @@ request_struct! {
         optional {
             /// How long each token is valid
             jwt_lifetime_seconds: i64,
-            /// Scope
+            /// The token's `scope` claim
             scope: String,
-            /// What the provider calls the identity
+            /// The token's `sub` claim
             subject: String,
         }
     }
@@ -357,11 +358,12 @@ open_tagged_enum! {
         /// `gcp_service_account_key`
         #[serde(rename = "gcp_service_account_key")]
         GcpServiceAccountKey {
-            /// Name of the key
-            key: String,
-            /// Scope
+            /// The JSON key file of the service account. It is never returned
+            key: SecretString,
+            /// OAuth scopes, separated by spaces
             scope: String,
-            /// What the provider calls the identity
+            /// Email address of the Google Workspace user to act as. `None` acts as the service
+            /// account
             #[serde(default, skip_serializing_if = "Option::is_none")]
             subject: Option<String>,
         },
@@ -387,9 +389,9 @@ request_struct! {
         clearable {
             /// How long each token is valid
             jwt_lifetime_seconds: i64,
-            /// Scope
+            /// The token's `scope` claim
             scope: String,
-            /// What the provider calls the identity
+            /// The token's `sub` claim
             subject: String,
         }
     }
@@ -416,13 +418,14 @@ open_tagged_enum! {
         /// `gcp_service_account_key`
         #[serde(rename = "gcp_service_account_key")]
         GcpServiceAccountKey {
-            /// Name of the key
+            /// The JSON key file of the service account. It is never returned
             #[serde(default, skip_serializing_if = "Option::is_none")]
-            key: Option<String>,
-            /// Scope
+            key: Option<SecretString>,
+            /// OAuth scopes, separated by spaces
             #[serde(default, skip_serializing_if = "Option::is_none")]
             scope: Option<String>,
-            /// What the provider calls the identity
+            /// Email address of the Google Workspace user to act as. `None` acts as the service
+            /// account
             #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
             subject: FieldUpdate<String>,
         },

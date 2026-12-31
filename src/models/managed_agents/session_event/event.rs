@@ -52,7 +52,7 @@ open_tagged_enum! {
         UserToolConfirmation {
             /// ID
             id: String,
-            /// Outcome
+            /// Whether the call may run
             result: ToolConfirmation,
             /// ID of the tool-use event that this answers
             tool_use_id: String,
@@ -101,7 +101,7 @@ open_tagged_enum! {
             input: HashMap<String, Value>,
             /// Name
             name: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// What the policy decided for this call
             #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -123,7 +123,7 @@ open_tagged_enum! {
             id: String,
             /// Content
             content: Vec<ContentBlock>,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// Fields this SDK does not model
             #[serde(flatten, default)]
@@ -134,7 +134,7 @@ open_tagged_enum! {
         AgentThinking {
             /// ID
             id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// Fields this SDK does not model
             #[serde(flatten, default)]
@@ -151,7 +151,7 @@ open_tagged_enum! {
             mcp_server_name: String,
             /// Name
             name: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// What the policy decided for this call
             #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -173,7 +173,7 @@ open_tagged_enum! {
             id: String,
             /// ID of the `agent.mcp_tool_use` event that this answers
             mcp_tool_use_id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// Content
             #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -194,7 +194,7 @@ open_tagged_enum! {
             input: HashMap<String, Value>,
             /// Name
             name: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// What the policy decided for this call
             #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -214,7 +214,7 @@ open_tagged_enum! {
         AgentToolResult {
             /// ID
             id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// ID of the tool-use event that this answers
             tool_use_id: String,
@@ -237,7 +237,7 @@ open_tagged_enum! {
             content: Vec<ContentBlock>,
             /// ID of the thread that sent the message
             from_session_thread_id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// Name of the agent that sent it. Absent for the primary agent
             #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -253,7 +253,7 @@ open_tagged_enum! {
             id: String,
             /// Content
             content: Vec<ContentBlock>,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// ID of the thread that receives the message
             to_session_thread_id: String,
@@ -269,7 +269,7 @@ open_tagged_enum! {
         AgentThreadContextCompacted {
             /// ID
             id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// Fields this SDK does not model
             #[serde(flatten, default)]
@@ -282,7 +282,7 @@ open_tagged_enum! {
             id: String,
             /// What went wrong
             error: SessionError,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// Fields this SDK does not model
             #[serde(flatten, default)]
@@ -293,7 +293,7 @@ open_tagged_enum! {
         SessionStatusRescheduled {
             /// ID
             id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// Fields this SDK does not model
             #[serde(flatten, default)]
@@ -304,7 +304,7 @@ open_tagged_enum! {
         SessionStatusRunning {
             /// ID
             id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// Fields this SDK does not model
             #[serde(flatten, default)]
@@ -315,7 +315,7 @@ open_tagged_enum! {
         SessionStatusIdle {
             /// ID
             id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// More about why the session stopped
             #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -331,7 +331,7 @@ open_tagged_enum! {
         SessionStatusTerminated {
             /// ID
             id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// Fields this SDK does not model
             #[serde(flatten, default)]
@@ -344,7 +344,7 @@ open_tagged_enum! {
             id: String,
             /// Name of the agent that the thread runs
             agent_name: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// ID of the session thread
             session_thread_id: String,
@@ -364,7 +364,7 @@ open_tagged_enum! {
             iteration: i64,
             /// ID of the outcome
             outcome_id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// Fields this SDK does not model
             #[serde(flatten, default)]
@@ -383,7 +383,7 @@ open_tagged_enum! {
             outcome_evaluation_start_id: String,
             /// ID of the outcome
             outcome_id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// Outcome
             result: String,
@@ -398,7 +398,7 @@ open_tagged_enum! {
         SpanModelRequestStart {
             /// ID
             id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// Fields this SDK does not model
             #[serde(flatten, default)]
@@ -409,14 +409,14 @@ open_tagged_enum! {
         SpanModelRequestEnd {
             /// ID
             id: String,
-            /// Whether the tool failed
+            /// Whether the model request failed
             #[serde(default, skip_serializing_if = "Option::is_none")]
             is_error: Option<bool>,
             /// ID of the event that opened this model request
             model_request_start_id: String,
             /// Tokens used by the model request
             model_usage: SpanModelUsage,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// Fields this SDK does not model
             #[serde(flatten, default)]
@@ -431,7 +431,7 @@ open_tagged_enum! {
             iteration: i64,
             /// ID of the outcome
             outcome_id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// Fields this SDK does not model
             #[serde(flatten, default)]
@@ -449,7 +449,7 @@ open_tagged_enum! {
             max_iterations: Option<i64>,
             /// ID of the outcome
             outcome_id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// How to grade the outcome
             rubric: OutcomeRubric,
@@ -462,7 +462,7 @@ open_tagged_enum! {
         SessionDeleted {
             /// ID
             id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// Fields this SDK does not model
             #[serde(flatten, default)]
@@ -475,7 +475,7 @@ open_tagged_enum! {
             id: String,
             /// Name of the agent that the thread runs
             agent_name: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// ID of the session thread
             session_thread_id: String,
@@ -490,14 +490,14 @@ open_tagged_enum! {
             id: String,
             /// Name of the agent that the thread runs
             agent_name: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// ID of the session thread
             session_thread_id: String,
-            /// More about why the session stopped
+            /// More about why the thread stopped
             #[serde(default, skip_serializing_if = "Option::is_none")]
             stop_details: Option<SessionRefusalStopDetails>,
-            /// Why the session stopped
+            /// Why the thread stopped
             stop_reason: SessionStopReason,
             /// Fields this SDK does not model
             #[serde(flatten, default)]
@@ -510,7 +510,7 @@ open_tagged_enum! {
             id: String,
             /// Name of the agent that the thread runs
             agent_name: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// ID of the session thread
             session_thread_id: String,
@@ -548,7 +548,7 @@ open_tagged_enum! {
             id: String,
             /// Name of the agent that the thread runs
             agent_name: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// ID of the session thread
             session_thread_id: String,
@@ -561,18 +561,19 @@ open_tagged_enum! {
         SessionUpdated {
             /// ID
             id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
-            /// The agent and the version of it to run
+            /// The agent's settings after the update. `None` when they did not change
             #[serde(default, skip_serializing_if = "Option::is_none")]
             agent: Option<Box<SessionAgent>>,
-            /// Spending limit. `None` means no limit
+            /// New spending limit. `None` when it was removed or did not change
             #[serde(default, skip_serializing_if = "Option::is_none")]
             budget: Option<BudgetLimit>,
-            /// Your own key-value pairs
+            /// All key-value pairs after the update. `None` when they did not change or were
+            /// cleared
             #[serde(default, skip_serializing_if = "Option::is_none")]
             metadata: Option<HashMap<String, String>>,
-            /// Title
+            /// New title. `None` when it did not change
             #[serde(default, skip_serializing_if = "Option::is_none")]
             title: Option<String>,
             /// Fields this SDK does not model
@@ -598,7 +599,7 @@ open_tagged_enum! {
         SessionUsage {
             /// ID
             id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// Tokens used
             usage: SessionUsageSnapshot,
@@ -621,9 +622,9 @@ open_tagged_enum! {
             name: String,
             /// The planned phases, in order
             phases: Vec<WorkflowRunPhase>,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
-            /// ID of the workflow run, when one is involved
+            /// ID of the workflow run
             workflow_run_id: String,
             /// Fields this SDK does not model
             #[serde(flatten, default)]
@@ -634,11 +635,11 @@ open_tagged_enum! {
         WorkflowRunStatusEnded {
             /// ID
             id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// Outcome
             result: WorkflowRunResult,
-            /// ID of the workflow run, when one is involved
+            /// ID of the workflow run
             workflow_run_id: String,
             /// Fields this SDK does not model
             #[serde(flatten, default)]
@@ -649,9 +650,9 @@ open_tagged_enum! {
         WorkflowRunPhaseStarted {
             /// ID
             id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
-            /// ID of the workflow run, when one is involved
+            /// ID of the workflow run
             workflow_run_id: String,
             /// ID of the phase
             workflow_run_phase_id: String,
@@ -666,9 +667,9 @@ open_tagged_enum! {
             id: String,
             /// ID of the event that opened the phase
             phase_started_id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
-            /// ID of the workflow run, when one is involved
+            /// ID of the workflow run
             workflow_run_id: String,
             /// ID of the phase
             workflow_run_phase_id: String,
@@ -681,9 +682,9 @@ open_tagged_enum! {
         WorkflowRunStatusRunning {
             /// ID
             id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
-            /// ID of the workflow run, when one is involved
+            /// ID of the workflow run
             workflow_run_id: String,
             /// Fields this SDK does not model
             #[serde(flatten, default)]
@@ -694,9 +695,9 @@ open_tagged_enum! {
         WorkflowRunStatusIdle {
             /// ID
             id: String,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
-            /// ID of the workflow run, when one is involved
+            /// ID of the workflow run
             workflow_run_id: String,
             /// Fields this SDK does not model
             #[serde(flatten, default)]
@@ -709,7 +710,7 @@ open_tagged_enum! {
             id: String,
             /// What went wrong
             error: WorkflowRunError,
-            /// When the event was processed. `None` while it is queued
+            /// When the event was processed
             processed_at: Timestamp,
             /// ID of the workflow run, when one is involved
             #[serde(default, skip_serializing_if = "Option::is_none")]

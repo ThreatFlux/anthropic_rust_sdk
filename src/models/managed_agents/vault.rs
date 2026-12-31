@@ -38,7 +38,7 @@ response_struct! {
         optional {
             /// OAuth resource indicator
             resource: String,
-            /// Who can see the environment
+            /// OAuth scope to ask for
             scope: String,
         }
     }
@@ -66,7 +66,7 @@ open_tagged_enum! {
         /// Only the hosts listed
         #[serde(rename = "limited")]
         Limited {
-            /// Domains that the container can reach
+            /// Hosts that the secret may be sent to
             allowed_hosts: Vec<String>,
         },
     }
@@ -99,7 +99,7 @@ open_tagged_enum! {
         EnvironmentVariable {
             /// Where in a request the secret may be filled in
             injection_location: InjectionLocation,
-            /// What can be reached over the network
+            /// Which hosts the secret may be sent to
             networking: CredentialNetworking,
             /// Name of the environment variable
             secret_name: String,
@@ -309,7 +309,7 @@ request_struct! {
         optional {
             /// OAuth resource indicator
             resource: String,
-            /// Who can see the environment
+            /// OAuth scope to ask for
             scope: String,
         }
     }
@@ -343,7 +343,7 @@ open_tagged_enum! {
         /// Only the hosts listed
         #[serde(rename = "limited")]
         Limited {
-            /// Domains that the container can reach
+            /// Hosts that the secret may be sent to
             allowed_hosts: Vec<String>,
         },
     }
@@ -365,7 +365,7 @@ request_struct! {
     /// Environment variable, as sent in a request.
     pub struct EnvironmentVariableParams {
         required {
-            /// What can be reached over the network
+            /// Which hosts the secret may be sent to
             networking: CredentialNetworkingParams,
             /// Name of the environment variable
             secret_name: String,
@@ -431,7 +431,7 @@ request_struct! {
         clearable {
             /// Token used to get new access tokens
             refresh_token: SecretString,
-            /// Who can see the environment
+            /// OAuth scope to ask for
             scope: String,
         }
     }
@@ -479,7 +479,7 @@ open_tagged_enum! {
             /// Where in a request the secret may be filled in
             #[serde(default, skip_serializing_if = "Option::is_none")]
             injection_location: Option<InjectionLocationUpdate>,
-            /// What can be reached over the network
+            /// Which hosts the secret may be sent to
             #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
             networking: FieldUpdate<CredentialNetworkingParams>,
             /// The secret to fill in. It is never returned

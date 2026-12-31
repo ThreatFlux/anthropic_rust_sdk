@@ -121,8 +121,9 @@ fn a_dream_request_refuses_malformed_inputs_and_keeps_future_ones() {
     assert_eq!(serde_json::to_value(request).unwrap()["inputs"], future);
 }
 
-/// The promise of `docs/api-coverage.md`: structs with `extra` keep fields from a
-/// newer API, variants that list their fields themselves do not.
+/// The promise of `docs/api-coverage.md`: fields from a newer API are kept where
+/// there is an `extra`, and only there. The session event tests cover variants
+/// with an `extra` of their own.
 #[test]
 fn unknown_fields_survive_where_there_is_an_extra() {
     let inputs = json!([{"type":"sessions","session_ids":[],"future":true}]);

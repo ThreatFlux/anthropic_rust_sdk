@@ -67,7 +67,7 @@ response_struct! {
         required {
             /// ID
             id: String,
-            /// The dimensions that this row stands for
+            /// What the limits are for
             group: RateLimitGroup,
             /// The limits
             limits: Vec<RateLimitValue>,
@@ -115,7 +115,7 @@ response_struct! {
     /// A rate limit of a workspace.
     pub struct WorkspaceRateLimit {
         required {
-            /// The dimensions that this row stands for
+            /// What the limits are for
             group: RateLimitGroup,
             /// The limits
             limits: Vec<WorkspaceRateLimitValue>,

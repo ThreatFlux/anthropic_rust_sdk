@@ -87,9 +87,9 @@ open_tagged_enum! {
         /// Switched on
         #[serde(rename = "enabled")]
         Enabled {
-            /// Whether the agent may define unsaved agents when it starts session threads
+            /// Whether a run's plan may define unsaved agents
             inline_agents: MultiagentInlineAgents,
-            /// Saved agents that this agent may start as session threads
+            /// Saved agents that a run's plan may use
             predefined_agents: Vec<SessionThreadAgent>,
         },
         /// Switched off
@@ -365,7 +365,7 @@ open_tagged_enum! {
         /// An answer to a tool call that waited for confirmation
         #[serde(rename = "user.tool_confirmation")]
         UserToolConfirmation {
-            /// Outcome
+            /// Whether the call may run
             result: ToolConfirmation,
             /// ID of the tool-use event that this answers
             tool_use_id: String,

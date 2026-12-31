@@ -7,7 +7,10 @@ use threatflux_anthropic_sdk::{
         common::ResumptionState,
         managed_agents::EnvironmentWork,
         message::FieldUpdate,
-        organization::{ClaudeTagSettingsUpdate, SpendLimitListParams, SpendLimitSetRequest},
+        organization::{
+            ClaudeTagBundleCredentialAuthParams, ClaudeTagBundleCredentialAuthUpdate,
+            ClaudeTagSettingsUpdate, SpendLimitListParams, SpendLimitSetRequest,
+        },
         webhook::WebhookEvent,
     },
     Client, Config,
@@ -77,6 +80,13 @@ fn keys_and_worker_secrets_are_not_printed() {
     assert!(!format!("{work:?}").contains("private-value"));
     let secret = work.secret.as_ref().map(|secret| secret.expose_secret());
     assert_eq!(secret, Some("private-value"));
+
+    let key = json!({"type": "gcp_service_account_key", "key": "private-value", "scope": "s"});
+    let auth: ClaudeTagBundleCredentialAuthParams = serde_json::from_value(key.clone()).unwrap();
+    let update: ClaudeTagBundleCredentialAuthUpdate = serde_json::from_value(key.clone()).unwrap();
+    assert!(!format!("{auth:?} {update:?}").contains("private-value"));
+    assert_eq!(serde_json::to_value(auth).unwrap(), key);
+    assert_eq!(serde_json::to_value(update).unwrap(), key);
 }
 
 #[tokio::test]

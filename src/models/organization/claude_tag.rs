@@ -116,19 +116,19 @@ response_struct! {
     /// Where each setting comes from.
     pub struct ClaudeTagSettingSources {
         required {
-            /// Instructions for Claude
+            /// Every level that adds to `instructions`, broadest first
             instructions: Vec<ClaudeTagSettingSource>,
         }
         optional {
-            /// Whether it is switched on
+            /// Where `enabled` comes from
             enabled: ClaudeTagSettingSource,
-            /// ID of the environment that Claude works in
+            /// Where `environment_id` comes from
             environment_id: ClaudeTagSettingSource,
-            /// What Claude does while a Slack guest is in the channel
+            /// Where `guest_policy` comes from
             guest_policy: ClaudeTagSettingSource,
-            /// Model
+            /// Where `model` comes from
             model: ClaudeTagSettingSource,
-            /// When Claude replies in the channel
+            /// Where `reply_mode` comes from
             reply_mode: ClaudeTagSettingSource,
         }
     }

@@ -83,7 +83,7 @@ open_tagged_enum! {
         /// The organization
         #[serde(rename = "organization")]
         Organization {
-            /// ID of the child organization, for a parent organization
+            /// ID of the organization
             organization_id: String,
         },
         /// One tool of a connector
@@ -99,7 +99,7 @@ open_tagged_enum! {
         ConnectorScope {
             /// ID of the connector
             connector_id: String,
-            /// Scope
+            /// Name of the scope
             scope: String,
         },
         /// A connector
@@ -118,7 +118,7 @@ response_struct! {
     /// Something that a role allows.
     pub struct RbacRolePermission {
         required {
-            /// What happens to matching requests
+            /// What the role may do with the resource
             action: String,
             /// What the permission is for
             resource: RbacRolePermissionResource,

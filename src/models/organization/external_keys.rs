@@ -54,7 +54,7 @@ open_tagged_enum! {
         /// Google Cloud
         #[serde(rename = "gcp")]
         Gcp {
-            /// Name of the key in the vault
+            /// Full resource name of the Cloud KMS key
             key_name: String,
         },
         /// Microsoft Azure

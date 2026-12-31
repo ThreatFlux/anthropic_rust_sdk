@@ -45,7 +45,7 @@ open_tagged_enum! {
         /// An amount
         #[serde(rename = "amount")]
         Amount {
-            /// Amount in cents, after discounts, as a decimal string
+            /// The limit before the raise, in cents, as a decimal string
             amount: String,
         },
         /// The limit of a broader level
@@ -161,7 +161,7 @@ open_tagged_enum! {
         /// Approved automatically
         #[serde(rename = "auto_approval")]
         AutoApproval {
-            /// Amount in cents, after discounts, as a decimal string
+            /// The new limit in cents, as a decimal string
             amount: String,
             /// Currency of the amounts
             currency: String,

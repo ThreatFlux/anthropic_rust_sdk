@@ -173,13 +173,13 @@ open_tagged_enum! {
         /// `only`
         #[serde(rename = "only")]
         Only {
-            /// Tools that the agent can use
+            /// Tools whose results count
             tools: Vec<WebFetchUrlSourceToolReference>,
         },
         /// `except`
         #[serde(rename = "except")]
         Except {
-            /// Tools that the agent can use
+            /// Tools whose results do not count
             tools: Vec<WebFetchUrlSourceToolReference>,
         },
     }
@@ -223,7 +223,7 @@ request_struct! {
             country: String,
             /// State or region
             region: String,
-            /// IANA time zone of the expression
+            /// IANA time zone of the user
             timezone: String,
         }
     }

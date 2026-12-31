@@ -188,7 +188,7 @@ request_struct! {
             limit: u32,
             /// Token from the previous page's `next_page`
             page: String,
-            /// Only sessions with one of these statuses
+            /// Only threads with one of these statuses
             statuses: Vec<SessionThreadStatus>,
         }
     }

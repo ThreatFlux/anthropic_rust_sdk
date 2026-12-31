@@ -157,6 +157,13 @@ fn every_kind_of_session_event_is_read_completely() {
         assert!(!format!("{read:?}").contains("Unknown("), "{event}");
         assert_eq!(read.id(), event.get("id").and_then(Value::as_str));
         assert_eq!(wire(read), event);
+
+        // Every variant has an `extra` for fields that the SDK does not model.
+        let mut newer = event;
+        newer["future"] = json!({"kept": true});
+        let read: SessionEvent = serde_json::from_value(newer.clone()).unwrap();
+        assert!(!format!("{read:?}").contains("Unknown("), "{newer}");
+        assert_eq!(wire(read), newer);
     }
 }
 

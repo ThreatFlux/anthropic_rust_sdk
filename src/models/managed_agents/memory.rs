@@ -254,7 +254,8 @@ request_struct! {
     /// Filters and paging for a list of memories.
     pub struct MemoryListParams {
         optional {
-            /// Items waiting to be picked up
+            /// How far below the path prefix to list. 0 lists everything below it, and 1 groups
+            /// deeper memories
             depth: i64,
             /// Page size
             limit: u32,

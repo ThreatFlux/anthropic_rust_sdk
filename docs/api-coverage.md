@@ -115,8 +115,9 @@ the beta header that its endpoints need.
   and metadata. Unsupported delta accumulation fails explicitly while raw events
   remain available. Managed Agents, User Profiles, Dreams, Tunnels and the
   organization types keep unknown kinds and enum values as received, and refuse a
-  known kind with wrong fields. Unknown fields are kept in the structs that have
-  `extra`. Enum variants that list their fields themselves, such as
+  known kind with wrong fields. Unknown fields are kept wherever there is an
+  `extra`: in a struct, in an enum variant that wraps one, or in the variant
+  itself, as in every known kind of `SessionEvent`. Variants without one, such as
   `DreamInput::Sessions`, drop them, and so can other older resource types.
 - Non-streaming retry behavior applies below each resource client. Read
   [configuration and operations](configuration.md#retries-and-idempotency)
