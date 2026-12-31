@@ -6,11 +6,12 @@
 //! Unknown objects round-trip unchanged; known optional null/missing fields may
 //! normalize to omission, and nullable cache counters normalize to zero.
 
+use super::macros::{open_string_enum, open_tagged_enum};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 
-crate::models::macros::open_string_enum! {
+open_string_enum! {
     /// Sort direction of a list.
     pub enum SortOrder {
         /// Oldest or smallest first

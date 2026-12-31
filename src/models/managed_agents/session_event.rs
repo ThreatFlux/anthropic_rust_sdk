@@ -6,7 +6,7 @@ pub use event::*;
 
 use crate::api::resource::page_params;
 use crate::models::common::{ContentBlock, SortOrder};
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use crate::models::managed_agents::agent::AgentSpeed;
 use crate::models::managed_agents::session::{
     MonetaryAmount, OutcomeRubric, SendEvent, SessionCacheCreationUsage, SessionServerToolUsage,
@@ -14,8 +14,6 @@ use crate::models::managed_agents::session::{
 };
 use crate::types::TokenPage;
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 open_string_enum! {
     /// What a permission policy decided for a tool call.
@@ -29,70 +27,61 @@ open_string_enum! {
     }
 }
 
-/// What the `auto` policy decided for a tool call.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum AgentAutoEvaluatedPermission {
-    /// Allow it
-    #[serde(rename = "allow")]
-    Allow,
-    /// Ask for confirmation
-    #[serde(rename = "ask")]
-    Ask {
-        /// Machine-readable reason for the judgement
-        reason_code: String,
-    },
-    /// Deny it
-    #[serde(rename = "deny")]
-    Deny {
-        /// Machine-readable reason for the judgement
-        reason_code: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// What the `auto` policy decided for a tool call.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum AgentAutoEvaluatedPermission {
+        /// Allow it
+        #[serde(rename = "allow")]
+        Allow,
+        /// Ask for confirmation
+        #[serde(rename = "ask")]
+        Ask {
+            /// Machine-readable reason for the judgement
+            reason_code: String,
+        },
+        /// Deny it
+        #[serde(rename = "deny")]
+        Deny {
+            /// Machine-readable reason for the judgement
+            reason_code: String,
+        },
+    }
 }
 
-/// Which policy decided about a tool call.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum AgentToolEvaluation {
-    /// Every call runs
-    #[serde(rename = "always_allow")]
-    AlwaysAllow,
-    /// Every call waits for confirmation
-    #[serde(rename = "always_ask")]
-    AlwaysAsk,
-    /// A classifier decides call by call
-    #[serde(rename = "auto")]
-    Auto {
-        /// What the policy decided for this call
-        evaluated_permission: AgentAutoEvaluatedPermission,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Which policy decided about a tool call.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum AgentToolEvaluation {
+        /// Every call runs
+        #[serde(rename = "always_allow")]
+        AlwaysAllow,
+        /// Every call waits for confirmation
+        #[serde(rename = "always_ask")]
+        AlwaysAsk,
+        /// A classifier decides call by call
+        #[serde(rename = "auto")]
+        Auto {
+            /// What the policy decided for this call
+            evaluated_permission: AgentAutoEvaluatedPermission,
+        },
+    }
 }
 
-/// Whether a session retries by itself after an error.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum RetryStatus {
-    /// The session retries by itself
-    #[serde(rename = "retrying")]
-    Retrying,
-    /// The retries are used up and the session waits for input
-    #[serde(rename = "exhausted")]
-    Exhausted,
-    /// The session cannot go on
-    #[serde(rename = "terminal")]
-    Terminal,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether a session retries by itself after an error.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum RetryStatus {
+        /// The session retries by itself
+        #[serde(rename = "retrying")]
+        Retrying,
+        /// The retries are used up and the session waits for input
+        #[serde(rename = "exhausted")]
+        Exhausted,
+        /// The session cannot go on
+        #[serde(rename = "terminal")]
+        Terminal,
+    }
 }
 
 response_struct! {
@@ -154,32 +143,29 @@ response_struct! {
     }
 }
 
-/// Why a session stopped.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum SessionStopReason {
-    /// The agent finished its turn
-    #[serde(rename = "end_turn")]
-    EndTurn,
-    /// The agent waits for a tool result or a confirmation
-    #[serde(rename = "requires_action")]
-    RequiresAction {
-        /// IDs of the events that the agent waits on
-        event_ids: Vec<String>,
-    },
-    /// The retries are used up
-    #[serde(rename = "retries_exhausted")]
-    RetriesExhausted,
-    /// `budget_reached`
-    #[serde(rename = "budget_reached")]
-    BudgetReached,
-    /// The model refused
-    #[serde(rename = "refusal")]
-    Refusal,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Why a session stopped.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SessionStopReason {
+        /// The agent finished its turn
+        #[serde(rename = "end_turn")]
+        EndTurn,
+        /// The agent waits for a tool result or a confirmation
+        #[serde(rename = "requires_action")]
+        RequiresAction {
+            /// IDs of the events that the agent waits on
+            event_ids: Vec<String>,
+        },
+        /// The retries are used up
+        #[serde(rename = "retries_exhausted")]
+        RetriesExhausted,
+        /// `budget_reached`
+        #[serde(rename = "budget_reached")]
+        BudgetReached,
+        /// The model refused
+        #[serde(rename = "refusal")]
+        Refusal,
+    }
 }
 
 response_struct! {
@@ -253,26 +239,23 @@ response_struct! {
     }
 }
 
-/// How a workflow run ended.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum WorkflowRunResult {
-    /// Finished
-    #[serde(rename = "completed")]
-    Completed,
-    /// An error
-    #[serde(rename = "error")]
-    Error {
-        /// What went wrong
-        error: WorkflowRunError,
-    },
-    /// Stopped
-    #[serde(rename = "stopped")]
-    Stopped,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// How a workflow run ended.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum WorkflowRunResult {
+        /// Finished
+        #[serde(rename = "completed")]
+        Completed,
+        /// An error
+        #[serde(rename = "error")]
+        Error {
+            /// What went wrong
+            error: WorkflowRunError,
+        },
+        /// Stopped
+        #[serde(rename = "stopped")]
+        Stopped,
+    }
 }
 
 response_struct! {
@@ -285,26 +268,23 @@ response_struct! {
     }
 }
 
-/// The event that a stream is about to deliver in pieces.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum StartEventPreview {
-    /// `agent.message`
-    #[serde(rename = "agent.message")]
-    AgentMessage {
-        /// ID
-        id: String,
-    },
-    /// `agent.thinking`
-    #[serde(rename = "agent.thinking")]
-    AgentThinking {
-        /// ID
-        id: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// The event that a stream is about to deliver in pieces.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum StartEventPreview {
+        /// `agent.message`
+        #[serde(rename = "agent.message")]
+        AgentMessage {
+            /// ID
+            id: String,
+        },
+        /// `agent.thinking`
+        #[serde(rename = "agent.thinking")]
+        AgentThinking {
+            /// ID
+            id: String,
+        },
+    }
 }
 
 response_struct! {

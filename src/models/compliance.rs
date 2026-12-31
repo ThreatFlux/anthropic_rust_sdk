@@ -3,11 +3,10 @@
 
 use crate::api::resource::page_params;
 use crate::models::common::SortOrder;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use crate::models::message::MessageResponse;
 use crate::types::TokenPage;
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 open_string_enum! {
@@ -54,16 +53,14 @@ open_string_enum! {
     }
 }
 
-/// What Anthropic did before it sent a case.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum ReviewEnforcementAction {
-    /// One message or more ended in a refusal
-    Refusal,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// What Anthropic did before it sent a case.
+    #[derive(Debug, Clone, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum ReviewEnforcementAction {
+        /// One message or more ended in a refusal
+        Refusal,
+    }
 }
 
 open_string_enum! {
@@ -89,21 +86,19 @@ response_struct! {
     }
 }
 
-/// Whether Anthropic waits for a response to a case.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum ReviewCaseStatus {
-    /// Waiting for a response
-    Open,
-    /// Closed for good
-    Closed {
-        /// Why it was closed
-        reason: ReviewCaseCloseReason,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether Anthropic waits for a response to a case.
+    #[derive(Debug, Clone, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum ReviewCaseStatus {
+        /// Waiting for a response
+        Open,
+        /// Closed for good
+        Closed {
+            /// Why it was closed
+            reason: ReviewCaseCloseReason,
+        },
+    }
 }
 
 response_struct! {
@@ -344,66 +339,60 @@ page_params!(
     optional ReviewCaseListParams, ReviewNoticeListParams
 );
 
-/// Who sent a message.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum ReviewActor {
-    /// A user
-    UserActor {
-        /// ID of the user
-        user_id: String,
-        /// Email address, if it is known
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        email_address: Option<String>,
-    },
-    /// An API key
-    ApiActor {
-        /// ID of the API key
-        api_key_id: String,
-    },
-    /// A service account
-    ServiceAccountActor {
-        /// ID of the service account
-        service_account_id: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Who sent a message.
+    #[derive(Debug, Clone, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum ReviewActor {
+        /// A user
+        UserActor {
+            /// ID of the user
+            user_id: String,
+            /// Email address, if it is known
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            email_address: Option<String>,
+        },
+        /// An API key
+        ApiActor {
+            /// ID of the API key
+            api_key_id: String,
+        },
+        /// A service account
+        ServiceAccountActor {
+            /// ID of the service account
+            service_account_id: String,
+        },
+    }
 }
 
-/// Why a message's content is not returned.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum ContentUnavailableReason {
-    /// No copy was stored
-    NotCaptured,
-    /// The stored copy can't be returned
-    StoredCopyUnavailable,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Why a message's content is not returned.
+    #[derive(Debug, Clone, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum ContentUnavailableReason {
+        /// No copy was stored
+        NotCaptured,
+        /// The stored copy can't be returned
+        StoredCopyUnavailable,
+    }
 }
 
-/// A stored request and its response.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum ReviewMessageContent {
-    /// A call that created a message. Both parts are JSON as received, so that
-    /// a review sees all of what was stored
-    CreateMessage {
-        /// Body of the request, without thinking blocks
-        request: Value,
-        /// The model's message, without thinking blocks, or `None` when none
-        /// was stored
-        #[serde(default)]
-        response: Option<Value>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// A stored request and its response.
+    #[derive(Debug, Clone, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum ReviewMessageContent {
+        /// A call that created a message. Both parts are JSON as received, so that
+        /// a review sees all of what was stored
+        CreateMessage {
+            /// Body of the request, without thinking blocks
+            request: Value,
+            /// The model's message, without thinking blocks, or `None` when none
+            /// was stored
+            #[serde(default)]
+            response: Option<Value>,
+        },
+    }
 }
 
 impl ReviewMessageContent {
@@ -434,28 +423,24 @@ response_struct! {
     }
 }
 
-/// What a review item holds.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum ReviewItemDetails {
-    /// A message sent to Claude
-    Message(ReviewMessageDetails),
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// What a review item holds.
+    #[derive(Debug, Clone, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum ReviewItemDetails {
+        /// A message sent to Claude
+        Message(ReviewMessageDetails),
+    }
 }
 
-/// Why a review item can be read.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum ReviewReadReason {
-    /// Anthropic flagged it for the organization to review
-    SafeguardsReview,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Why a review item can be read.
+    #[derive(Debug, Clone, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum ReviewReadReason {
+        /// Anthropic flagged it for the organization to review
+        SafeguardsReview,
+    }
 }
 
 response_struct! {

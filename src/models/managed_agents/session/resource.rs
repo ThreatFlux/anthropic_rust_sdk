@@ -1,33 +1,28 @@
 //! Files, repositories and memory stores of a session.
 
 use crate::api::resource::page_params;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use crate::models::secret::SecretString;
 use crate::types::TokenPage;
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-/// What to check out of a repository.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum RepositoryCheckout {
-    /// A branch
-    #[serde(rename = "branch")]
-    Branch {
-        /// Name
-        name: String,
-    },
-    /// A single commit
-    #[serde(rename = "commit")]
-    Commit {
-        /// Commit to check out, as a full SHA
-        sha: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// What to check out of a repository.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum RepositoryCheckout {
+        /// A branch
+        #[serde(rename = "branch")]
+        Branch {
+            /// Name
+            name: String,
+        },
+        /// A single commit
+        #[serde(rename = "commit")]
+        Commit {
+            /// Commit to check out, as a full SHA
+            sha: String,
+        },
+    }
 }
 
 response_struct! {
@@ -102,23 +97,20 @@ request_struct! {
     }
 }
 
-/// A file, repository or memory store in a session's container.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum SessionResource {
-    /// A GitHub repository
-    #[serde(rename = "github_repository")]
-    GithubRepository(GithubRepositoryResource),
-    /// A file
-    #[serde(rename = "file")]
-    File(FileResource),
-    /// A memory store
-    #[serde(rename = "memory_store")]
-    MemoryStore(MemoryStoreResource),
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// A file, repository or memory store in a session's container.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SessionResource {
+        /// A GitHub repository
+        #[serde(rename = "github_repository")]
+        GithubRepository(GithubRepositoryResource),
+        /// A file
+        #[serde(rename = "file")]
+        File(FileResource),
+        /// A memory store
+        #[serde(rename = "memory_store")]
+        MemoryStore(MemoryStoreResource),
+    }
 }
 
 response_struct! {
@@ -151,29 +143,26 @@ request_struct! {
     }
 }
 
-/// A file, repository or memory store to put into a session's container.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum SessionResourceParams {
-    /// A GitHub repository
-    #[serde(rename = "github_repository")]
-    GithubRepository(GithubRepositoryResourceParams),
-    /// A file
-    #[serde(rename = "file")]
-    File {
-        /// ID of the file
-        file_id: String,
-        /// Where it appears in the container
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        mount_path: Option<String>,
-    },
-    /// A memory store
-    #[serde(rename = "memory_store")]
-    MemoryStore(MemoryStoreResource),
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// A file, repository or memory store to put into a session's container.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SessionResourceParams {
+        /// A GitHub repository
+        #[serde(rename = "github_repository")]
+        GithubRepository(GithubRepositoryResourceParams),
+        /// A file
+        #[serde(rename = "file")]
+        File {
+            /// ID of the file
+            file_id: String,
+            /// Where it appears in the container
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            mount_path: Option<String>,
+        },
+        /// A memory store
+        #[serde(rename = "memory_store")]
+        MemoryStore(MemoryStoreResource),
+    }
 }
 
 request_struct! {

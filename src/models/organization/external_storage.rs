@@ -1,78 +1,70 @@
 //! Storage in your own buckets.
 
 use crate::api::resource::page_params;
-use crate::models::macros::{request_struct, response_struct};
+use crate::models::macros::{open_tagged_enum, request_struct, response_struct};
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-/// A bucket at a cloud provider.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ExternalStorageProviderConfig {
-    /// Amazon Web Services
-    #[serde(rename = "aws")]
-    Aws {
-        /// ID of the AWS account
-        account_id: String,
-        /// Name of the bucket
-        bucket_name: String,
-        /// Region
-        region: String,
-    },
-    /// Google Cloud
-    #[serde(rename = "gcp")]
-    Gcp {
-        /// Name of the bucket
-        bucket_name: String,
-        /// Number of the Google Cloud project
-        project_number: String,
-        /// Region
-        region: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// A bucket at a cloud provider.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ExternalStorageProviderConfig {
+        /// Amazon Web Services
+        #[serde(rename = "aws")]
+        Aws {
+            /// ID of the AWS account
+            account_id: String,
+            /// Name of the bucket
+            bucket_name: String,
+            /// Region
+            region: String,
+        },
+        /// Google Cloud
+        #[serde(rename = "gcp")]
+        Gcp {
+            /// Name of the bucket
+            bucket_name: String,
+            /// Number of the Google Cloud project
+            project_number: String,
+            /// Region
+            region: String,
+        },
+    }
 }
 
-/// Status of a bucket.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ExternalStorageStatus {
-    /// Not checked yet
-    #[serde(rename = "pending_configuration")]
-    PendingConfiguration,
-    /// Ready to be activated
-    #[serde(rename = "available")]
-    Available {
-        /// Whether the last check passed
-        healthy: bool,
-        /// When the last check ran
-        last_checked_at: Timestamp,
-    },
-    /// In use
-    #[serde(rename = "active")]
-    Active {
-        /// Whether the last check passed
-        healthy: bool,
-        /// When the last check ran
-        last_checked_at: Timestamp,
-    },
-    /// Being replaced
-    #[serde(rename = "draining")]
-    Draining {
-        /// Whether the last check passed
-        healthy: bool,
-        /// When the last check ran
-        last_checked_at: Timestamp,
-        /// Whether removal has begun, which cannot be undone
-        removal_started: bool,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Status of a bucket.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ExternalStorageStatus {
+        /// Not checked yet
+        #[serde(rename = "pending_configuration")]
+        PendingConfiguration,
+        /// Ready to be activated
+        #[serde(rename = "available")]
+        Available {
+            /// Whether the last check passed
+            healthy: bool,
+            /// When the last check ran
+            last_checked_at: Timestamp,
+        },
+        /// In use
+        #[serde(rename = "active")]
+        Active {
+            /// Whether the last check passed
+            healthy: bool,
+            /// When the last check ran
+            last_checked_at: Timestamp,
+        },
+        /// Being replaced
+        #[serde(rename = "draining")]
+        Draining {
+            /// Whether the last check passed
+            healthy: bool,
+            /// When the last check ran
+            last_checked_at: Timestamp,
+            /// Whether removal has begun, which cannot be undone
+            removal_started: bool,
+        },
+    }
 }
 
 response_struct! {

@@ -1,10 +1,8 @@
 //! RBAC groups and roles.
 
 use crate::api::resource::page_params;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 response_struct! {
     /// A user in an RBAC group.
@@ -78,45 +76,42 @@ response_struct! {
     }
 }
 
-/// What a permission is for.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum RbacRolePermissionResource {
-    /// The organization
-    #[serde(rename = "organization")]
-    Organization {
-        /// ID of the child organization, for a parent organization
-        organization_id: String,
-    },
-    /// One tool of a connector
-    #[serde(rename = "connector_tool")]
-    ConnectorTool {
-        /// ID of the connector
-        connector_id: String,
-        /// Name of the tool, or `*` for all others
-        tool_name: String,
-    },
-    /// One scope of a connector
-    #[serde(rename = "connector_scope")]
-    ConnectorScope {
-        /// ID of the connector
-        connector_id: String,
-        /// Scope
-        scope: String,
-    },
-    /// A connector
-    #[serde(rename = "connector")]
-    Connector {
-        /// ID of the connector
-        connector_id: String,
-    },
-    /// Every connector
-    #[serde(rename = "all_connectors")]
-    AllConnectors,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// What a permission is for.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum RbacRolePermissionResource {
+        /// The organization
+        #[serde(rename = "organization")]
+        Organization {
+            /// ID of the child organization, for a parent organization
+            organization_id: String,
+        },
+        /// One tool of a connector
+        #[serde(rename = "connector_tool")]
+        ConnectorTool {
+            /// ID of the connector
+            connector_id: String,
+            /// Name of the tool, or `*` for all others
+            tool_name: String,
+        },
+        /// One scope of a connector
+        #[serde(rename = "connector_scope")]
+        ConnectorScope {
+            /// ID of the connector
+            connector_id: String,
+            /// Scope
+            scope: String,
+        },
+        /// A connector
+        #[serde(rename = "connector")]
+        Connector {
+            /// ID of the connector
+            connector_id: String,
+        },
+        /// Every connector
+        #[serde(rename = "all_connectors")]
+        AllConnectors,
+    }
 }
 
 response_struct! {
@@ -131,20 +126,17 @@ response_struct! {
     }
 }
 
-/// Whether a role is one of Anthropic's.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum RbacRoleSource {
-    /// One of Anthropic's
-    #[serde(rename = "built_in")]
-    BuiltIn,
-    /// One of your own
-    #[serde(rename = "custom")]
-    Custom,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether a role is one of Anthropic's.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum RbacRoleSource {
+        /// One of Anthropic's
+        #[serde(rename = "built_in")]
+        BuiltIn,
+        /// One of your own
+        #[serde(rename = "custom")]
+        Custom,
+    }
 }
 
 response_struct! {

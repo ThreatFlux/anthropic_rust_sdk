@@ -1,11 +1,9 @@
 //! Memory stores, memories and their history.
 
 use crate::api::resource::page_params;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use crate::types::TokenPage;
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::HashMap;
 
 response_struct! {
@@ -36,23 +34,20 @@ response_struct! {
     }
 }
 
-/// An entry in a listing of a memory store.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum MemoryListItem {
-    /// A memory
-    #[serde(rename = "memory")]
-    Memory(Memory),
-    /// Memories below a common path
-    #[serde(rename = "memory_prefix")]
-    MemoryPrefix {
-        /// Path in the store, starting with `/`
-        path: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// An entry in a listing of a memory store.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum MemoryListItem {
+        /// A memory
+        #[serde(rename = "memory")]
+        Memory(Memory),
+        /// Memories below a common path
+        #[serde(rename = "memory_prefix")]
+        MemoryPrefix {
+            /// Path in the store, starting with `/`
+            path: String,
+        },
+    }
 }
 
 response_struct! {
@@ -111,38 +106,35 @@ open_string_enum! {
     }
 }
 
-/// Who changed a memory.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum MemoryActor {
-    /// An agent in a session
-    #[serde(rename = "session_actor")]
-    SessionActor {
-        /// ID of the session
-        session_id: String,
-    },
-    /// A request with an API key
-    #[serde(rename = "api_actor")]
-    ApiActor {
-        /// ID of the API key
-        api_key_id: String,
-    },
-    /// A person
-    #[serde(rename = "user_actor")]
-    UserActor {
-        /// ID of the user
-        user_id: String,
-    },
-    /// A service account
-    #[serde(rename = "service_account_actor")]
-    ServiceAccountActor {
-        /// ID of the service account
-        service_account_id: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Who changed a memory.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum MemoryActor {
+        /// An agent in a session
+        #[serde(rename = "session_actor")]
+        SessionActor {
+            /// ID of the session
+            session_id: String,
+        },
+        /// A request with an API key
+        #[serde(rename = "api_actor")]
+        ApiActor {
+            /// ID of the API key
+            api_key_id: String,
+        },
+        /// A person
+        #[serde(rename = "user_actor")]
+        UserActor {
+            /// ID of the user
+            user_id: String,
+        },
+        /// A service account
+        #[serde(rename = "service_account_actor")]
+        ServiceAccountActor {
+            /// ID of the service account
+            service_account_id: String,
+        },
+    }
 }
 
 response_struct! {

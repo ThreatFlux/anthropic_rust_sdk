@@ -1,56 +1,51 @@
 //! Rate limits.
 
 use crate::api::resource::page_params;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 
-/// What a rate limit is for.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum RateLimitGroup {
-    /// Messages, for a group of models
-    #[serde(rename = "model_group")]
-    ModelGroup {
-        /// ID
-        id: String,
-        /// Name shown to people
-        display_name: String,
-    },
-    /// Message Batches
-    #[serde(rename = "batch")]
-    Batch {
-        /// ID
-        id: String,
-    },
-    /// Token counting
-    #[serde(rename = "token_count")]
-    TokenCount {
-        /// ID
-        id: String,
-    },
-    /// Files
-    #[serde(rename = "files")]
-    Files {
-        /// ID
-        id: String,
-    },
-    /// Skills
-    #[serde(rename = "skills")]
-    Skills {
-        /// ID
-        id: String,
-    },
-    /// Web search
-    #[serde(rename = "web_search")]
-    WebSearch {
-        /// ID
-        id: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// What a rate limit is for.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum RateLimitGroup {
+        /// Messages, for a group of models
+        #[serde(rename = "model_group")]
+        ModelGroup {
+            /// ID
+            id: String,
+            /// Name shown to people
+            display_name: String,
+        },
+        /// Message Batches
+        #[serde(rename = "batch")]
+        Batch {
+            /// ID
+            id: String,
+        },
+        /// Token counting
+        #[serde(rename = "token_count")]
+        TokenCount {
+            /// ID
+            id: String,
+        },
+        /// Files
+        #[serde(rename = "files")]
+        Files {
+            /// ID
+            id: String,
+        },
+        /// Skills
+        #[serde(rename = "skills")]
+        Skills {
+            /// ID
+            id: String,
+        },
+        /// Web search
+        #[serde(rename = "web_search")]
+        WebSearch {
+            /// ID
+            id: String,
+        },
+    }
 }
 
 response_struct! {
@@ -84,20 +79,17 @@ response_struct! {
     }
 }
 
-/// Whether a workspace has its own value.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum WorkspaceRateLimitValueSource {
-    /// The workspace
-    #[serde(rename = "workspace")]
-    Workspace,
-    /// The organization
-    #[serde(rename = "organization")]
-    Organization,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether a workspace has its own value.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum WorkspaceRateLimitValueSource {
+        /// The workspace
+        #[serde(rename = "workspace")]
+        Workspace,
+        /// The organization
+        #[serde(rename = "organization")]
+        Organization,
+    }
 }
 
 response_struct! {

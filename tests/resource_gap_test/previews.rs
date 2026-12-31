@@ -82,6 +82,46 @@ fn dreams_keep_values_from_a_newer_api() {
 }
 
 #[test]
+fn a_dream_request_refuses_malformed_inputs_and_keeps_future_ones() {
+    let read = |field: &str, value: serde_json::Value| {
+        let mut request = json!({"model":"claude-opus-5-6","inputs":[]});
+        request[field] = value;
+        serde_json::from_value::<DreamCreateRequest>(request)
+    };
+    let malformed = [
+        (
+            "inputs",
+            json!([{"type":"sessions","session_ids":42}]),
+            "invalid type: integer `42`",
+        ),
+        (
+            "inputs",
+            json!([{"type":"memory_store"}]),
+            "missing field `memory_store_id`",
+        ),
+        (
+            "inputs",
+            json!([{"session_ids":["session_1"]}]),
+            "missing field `type`",
+        ),
+        (
+            "output_behavior",
+            json!({"type":"update_existing"}),
+            "missing field `memory_store_id`",
+        ),
+    ];
+    for (field, value, expected) in malformed {
+        let error = read(field, value).unwrap_err().to_string();
+        assert!(error.contains(expected), "{error}");
+    }
+
+    let future = json!([{"type":"files","file_ids":["file_1"],"depth":null}]);
+    let request = read("inputs", future.clone()).unwrap();
+    assert!(matches!(request.inputs[0], DreamInput::Unknown(_)));
+    assert_eq!(serde_json::to_value(request).unwrap()["inputs"], future);
+}
+
+#[test]
 fn a_dream_can_update_the_store_it_reads() {
     let request = DreamCreateRequest::new(Vec::new(), "claude-opus-5-6").output_behavior(
         DreamOutputBehavior::UpdateExisting {

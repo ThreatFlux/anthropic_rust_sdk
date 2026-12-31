@@ -1,11 +1,9 @@
 //! Where telemetry is sent.
 
 use crate::api::resource::page_params;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use crate::models::secret::SecretString;
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::HashMap;
 
 response_struct! {
@@ -32,45 +30,39 @@ response_struct! {
     }
 }
 
-/// Why a destination is switched off.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum TelemetryDestinationDisabledReason {
-    /// Switched off through the API
-    #[serde(rename = "caller")]
-    Caller,
-    /// Deliveries kept failing
-    #[serde(rename = "sustained_failure")]
-    SustainedFailure,
-    /// The address cannot be reached
-    #[serde(rename = "invalid_address")]
-    InvalidAddress,
-    /// The endpoint redirects
-    #[serde(rename = "redirect")]
-    Redirect,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Why a destination is switched off.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum TelemetryDestinationDisabledReason {
+        /// Switched off through the API
+        #[serde(rename = "caller")]
+        Caller,
+        /// Deliveries kept failing
+        #[serde(rename = "sustained_failure")]
+        SustainedFailure,
+        /// The address cannot be reached
+        #[serde(rename = "invalid_address")]
+        InvalidAddress,
+        /// The endpoint redirects
+        #[serde(rename = "redirect")]
+        Redirect,
+    }
 }
 
-/// Whether a destination is switched on.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum TelemetryDestinationState {
-    /// Switched on
-    #[serde(rename = "enabled")]
-    Enabled,
-    /// Switched off
-    #[serde(rename = "disabled")]
-    Disabled {
-        /// Reason
-        reason: TelemetryDestinationDisabledReason,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether a destination is switched on.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum TelemetryDestinationState {
+        /// Switched on
+        #[serde(rename = "enabled")]
+        Enabled,
+        /// Switched off
+        #[serde(rename = "disabled")]
+        Disabled {
+            /// Reason
+            reason: TelemetryDestinationDisabledReason,
+        },
+    }
 }
 
 open_string_enum! {
@@ -99,31 +91,28 @@ request_struct! {
     }
 }
 
-/// Which workspaces a destination covers.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum TelemetryDestinationWorkspaces {
-    /// Every workspace
-    #[serde(rename = "all")]
-    All,
-    /// Only the listed workspaces
-    #[serde(rename = "include")]
-    Include {
-        /// IDs of the workspaces
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        workspace_ids: Option<Vec<String>>,
-    },
-    /// All but the listed workspaces
-    #[serde(rename = "exclude")]
-    Exclude {
-        /// IDs of the workspaces
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        workspace_ids: Option<Vec<String>>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Which workspaces a destination covers.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum TelemetryDestinationWorkspaces {
+        /// Every workspace
+        #[serde(rename = "all")]
+        All,
+        /// Only the listed workspaces
+        #[serde(rename = "include")]
+        Include {
+            /// IDs of the workspaces
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            workspace_ids: Option<Vec<String>>,
+        },
+        /// All but the listed workspaces
+        #[serde(rename = "exclude")]
+        Exclude {
+            /// IDs of the workspaces
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            workspace_ids: Option<Vec<String>>,
+        },
+    }
 }
 
 response_struct! {
@@ -166,23 +155,20 @@ response_struct! {
     }
 }
 
-/// Whether a test delivery worked.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum TelemetryDestinationTestOutcome {
-    /// It worked
-    #[serde(rename = "success")]
-    Success,
-    /// It failed
-    #[serde(rename = "failure")]
-    Failure {
-        /// What went wrong
-        error: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether a test delivery worked.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum TelemetryDestinationTestOutcome {
+        /// It worked
+        #[serde(rename = "success")]
+        Success,
+        /// It failed
+        #[serde(rename = "failure")]
+        Failure {
+            /// What went wrong
+            error: String,
+        },
+    }
 }
 
 response_struct! {
@@ -221,20 +207,17 @@ response_struct! {
     }
 }
 
-/// Whether to switch a destination on.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum TelemetryDestinationStateParams {
-    /// Switched on
-    #[serde(rename = "enabled")]
-    Enabled,
-    /// Switched off
-    #[serde(rename = "disabled")]
-    Disabled,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether to switch a destination on.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum TelemetryDestinationStateParams {
+        /// Switched on
+        #[serde(rename = "enabled")]
+        Enabled,
+        /// Switched off
+        #[serde(rename = "disabled")]
+        Disabled,
+    }
 }
 
 request_struct! {

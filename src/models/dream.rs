@@ -1,41 +1,36 @@
 //! Dreams API models (research preview: dreaming-2026-04-21).
 
-use super::macros::{open_string_enum, request_struct, response_struct};
+use super::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use crate::types::{Pagination, TokenPage};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-/// What a dream reads. A request takes one memory store and one list of
-/// sessions.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum DreamInput {
-    /// The memory store to reorganize
-    MemoryStore { memory_store_id: String },
-    /// Up to 100 sessions whose transcripts are read
-    Sessions { session_ids: Vec<String> },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// What a dream reads. A request takes one memory store and one list of
+    /// sessions.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum DreamInput {
+        /// The memory store to reorganize
+        MemoryStore { memory_store_id: String },
+        /// Up to 100 sessions whose transcripts are read
+        Sessions { session_ids: Vec<String> },
+    }
 }
 
-/// Where a dream writes its result.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum DreamOutputBehavior {
-    /// Into a new memory store, which is the default
-    CreateNew,
-    /// Into the memory store that the dream reads
-    UpdateExisting {
-        /// The same ID as in the `memory_store` input
-        memory_store_id: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Where a dream writes its result.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum DreamOutputBehavior {
+        /// Into a new memory store, which is the default
+        CreateNew,
+        /// Into the memory store that the dream reads
+        UpdateExisting {
+            /// The same ID as in the `memory_store` input
+            memory_store_id: String,
+        },
+    }
 }
 
 response_struct! {

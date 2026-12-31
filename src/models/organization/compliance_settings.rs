@@ -1,23 +1,18 @@
 //! Compliance settings.
 
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 
-/// Whether the Compliance API is on.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ComplianceApiState {
-    /// Switched on
-    #[serde(rename = "enabled")]
-    Enabled,
-    /// Switched off
-    #[serde(rename = "disabled")]
-    Disabled,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether the Compliance API is on.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ComplianceApiState {
+        /// Switched on
+        #[serde(rename = "enabled")]
+        Enabled,
+        /// Switched off
+        #[serde(rename = "disabled")]
+        Disabled,
+    }
 }
 
 open_string_enum! {

@@ -1,10 +1,8 @@
 //! Spend limits.
 
 use crate::api::resource::page_params;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 response_struct! {
     /// A user with a spend limit.
@@ -24,42 +22,36 @@ response_struct! {
     }
 }
 
-/// Who a spend limit or a request is about.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum SpendLimitActor {
-    /// A person
-    #[serde(rename = "user_actor")]
-    UserActor(SpendLimitUser),
-    /// An API key with a limited scope
-    #[serde(rename = "scoped_api_key_actor")]
-    ScopedApiKeyActor {
-        /// ID of the API key
-        scoped_api_key_id: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Who a spend limit or a request is about.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SpendLimitActor {
+        /// A person
+        #[serde(rename = "user_actor")]
+        UserActor(SpendLimitUser),
+        /// An API key with a limited scope
+        #[serde(rename = "scoped_api_key_actor")]
+        ScopedApiKeyActor {
+            /// ID of the API key
+            scoped_api_key_id: String,
+        },
+    }
 }
 
-/// What applies after an automatic raise.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum SpendLimitAutoRaiseRevertsTo {
-    /// An amount
-    #[serde(rename = "amount")]
-    Amount {
-        /// Amount in cents, after discounts, as a decimal string
-        amount: String,
-    },
-    /// The limit of a broader level
-    #[serde(rename = "inherited")]
-    Inherited,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// What applies after an automatic raise.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SpendLimitAutoRaiseRevertsTo {
+        /// An amount
+        #[serde(rename = "amount")]
+        Amount {
+            /// Amount in cents, after discounts, as a decimal string
+            amount: String,
+        },
+        /// The limit of a broader level
+        #[serde(rename = "inherited")]
+        Inherited,
+    }
 }
 
 response_struct! {
@@ -88,50 +80,47 @@ open_string_enum! {
     }
 }
 
-/// What a spend limit covers.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum SpendLimitScope {
-    /// A member
-    #[serde(rename = "user")]
-    User {
-        /// ID of the user
-        user_id: String,
-    },
-    /// A seat tier
-    #[serde(rename = "seat_tier")]
-    SeatTier {
-        /// Seat tier
-        seat_tier: String,
-    },
-    /// An RBAC group
-    #[serde(rename = "rbac_group")]
-    RbacGroup {
-        /// ID of the RBAC group
-        rbac_group_id: String,
-    },
-    /// A service that the organization runs
-    #[serde(rename = "organization_service")]
-    OrganizationService {
-        /// Which of Anthropic's processes did it
-        service: String,
-    },
-    /// The organization
-    #[serde(rename = "organization")]
-    Organization,
-    /// The workspace
-    #[serde(rename = "workspace")]
-    Workspace {
-        /// ID of the workspace
-        workspace_id: String,
-    },
-    /// A usage tier
-    #[serde(rename = "usage_tier")]
-    UsageTier,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// What a spend limit covers.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SpendLimitScope {
+        /// A member
+        #[serde(rename = "user")]
+        User {
+            /// ID of the user
+            user_id: String,
+        },
+        /// A seat tier
+        #[serde(rename = "seat_tier")]
+        SeatTier {
+            /// Seat tier
+            seat_tier: String,
+        },
+        /// An RBAC group
+        #[serde(rename = "rbac_group")]
+        RbacGroup {
+            /// ID of the RBAC group
+            rbac_group_id: String,
+        },
+        /// A service that the organization runs
+        #[serde(rename = "organization_service")]
+        OrganizationService {
+            /// Which of Anthropic's processes did it
+            service: String,
+        },
+        /// The organization
+        #[serde(rename = "organization")]
+        Organization,
+        /// The workspace
+        #[serde(rename = "workspace")]
+        Workspace {
+            /// ID of the workspace
+            workspace_id: String,
+        },
+        /// A usage tier
+        #[serde(rename = "usage_tier")]
+        UsageTier,
+    }
 }
 
 response_struct! {
@@ -162,27 +151,24 @@ response_struct! {
     }
 }
 
-/// How a request was decided.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum SpendLimitIncreaseRequestResolution {
-    /// Decided by a person
-    #[serde(rename = "decision")]
-    Decision,
-    /// Approved automatically
-    #[serde(rename = "auto_approval")]
-    AutoApproval {
-        /// Amount in cents, after discounts, as a decimal string
-        amount: String,
-        /// Currency of the amounts
-        currency: String,
-        /// How much was added, in cents
-        increase_amount: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// How a request was decided.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SpendLimitIncreaseRequestResolution {
+        /// Decided by a person
+        #[serde(rename = "decision")]
+        Decision,
+        /// Approved automatically
+        #[serde(rename = "auto_approval")]
+        AutoApproval {
+            /// Amount in cents, after discounts, as a decimal string
+            amount: String,
+            /// Currency of the amounts
+            currency: String,
+            /// How much was added, in cents
+            increase_amount: String,
+        },
+    }
 }
 
 open_string_enum! {
@@ -315,29 +301,26 @@ open_string_enum! {
     }
 }
 
-/// What a new spend limit covers.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum SpendLimitScopeParams {
-    /// A member
-    #[serde(rename = "user")]
-    User {
-        /// ID of the user
-        user_id: String,
-    },
-    /// The organization
-    #[serde(rename = "organization")]
-    Organization,
-    /// The workspace
-    #[serde(rename = "workspace")]
-    Workspace {
-        /// ID of the workspace
-        workspace_id: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// What a new spend limit covers.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SpendLimitScopeParams {
+        /// A member
+        #[serde(rename = "user")]
+        User {
+            /// ID of the user
+            user_id: String,
+        },
+        /// The organization
+        #[serde(rename = "organization")]
+        Organization,
+        /// The workspace
+        #[serde(rename = "workspace")]
+        Workspace {
+            /// ID of the workspace
+            workspace_id: String,
+        },
+    }
 }
 
 request_struct! {

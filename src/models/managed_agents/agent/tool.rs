@@ -1,7 +1,6 @@
 //! Tools of an agent and when they may run.
 
-use crate::models::macros::{open_string_enum, request_struct};
-use serde::{Deserialize, Serialize};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -31,23 +30,20 @@ request_struct! {
     }
 }
 
-/// When a tool call needs confirmation.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum PermissionPolicy {
-    /// Every call runs
-    #[serde(rename = "always_allow")]
-    AlwaysAllow,
-    /// Every call waits for confirmation
-    #[serde(rename = "always_ask")]
-    AlwaysAsk,
-    /// A classifier decides call by call
-    #[serde(rename = "auto")]
-    Auto,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// When a tool call needs confirmation.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum PermissionPolicy {
+        /// Every call runs
+        #[serde(rename = "always_allow")]
+        AlwaysAllow,
+        /// Every call waits for confirmation
+        #[serde(rename = "always_ask")]
+        AlwaysAsk,
+        /// A classifier decides call by call
+        #[serde(rename = "auto")]
+        Auto,
+    }
 }
 
 request_struct! {
@@ -121,39 +117,36 @@ request_struct! {
     }
 }
 
-/// Tools of a saved agent, with every setting filled in.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum AgentTool {
-    /// The built-in tools
-    #[serde(rename = "agent_toolset_20260401")]
-    AgentToolset {
-        /// Settings of single tools, which override `default_config`
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        configs: Option<Vec<AgentToolConfig>>,
-        /// Settings of the tools that `configs` does not list
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        default_config: Option<AgentToolDefaults>,
-    },
-    /// The tools of an MCP server
-    #[serde(rename = "mcp_toolset")]
-    McpToolset {
-        /// Settings of single tools, which override `default_config`
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        configs: Option<Vec<McpToolConfig>>,
-        /// Settings of the tools that `configs` does not list
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        default_config: Option<McpToolDefaults>,
-        /// Name of the MCP server, as in the agent's `mcp_servers`
-        mcp_server_name: String,
-    },
-    /// A skill of your own
-    #[serde(rename = "custom")]
-    Custom(CustomTool),
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Tools of a saved agent, with every setting filled in.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum AgentTool {
+        /// The built-in tools
+        #[serde(rename = "agent_toolset_20260401")]
+        AgentToolset {
+            /// Settings of single tools, which override `default_config`
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            configs: Option<Vec<AgentToolConfig>>,
+            /// Settings of the tools that `configs` does not list
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            default_config: Option<AgentToolDefaults>,
+        },
+        /// The tools of an MCP server
+        #[serde(rename = "mcp_toolset")]
+        McpToolset {
+            /// Settings of single tools, which override `default_config`
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            configs: Option<Vec<McpToolConfig>>,
+            /// Settings of the tools that `configs` does not list
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            default_config: Option<McpToolDefaults>,
+            /// Name of the MCP server, as in the agent's `mcp_servers`
+            mcp_server_name: String,
+        },
+        /// A skill of your own
+        #[serde(rename = "custom")]
+        Custom(CustomTool),
+    }
 }
 
 request_struct! {
@@ -167,48 +160,42 @@ request_struct! {
     }
 }
 
-/// Which tools' results count as a source of URLs.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum WebFetchUrlSourceToolFilter {
-    /// `all`
-    #[serde(rename = "all")]
-    All,
-    /// None
-    #[serde(rename = "none")]
-    None,
-    /// `only`
-    #[serde(rename = "only")]
-    Only {
-        /// Tools that the agent can use
-        tools: Vec<WebFetchUrlSourceToolReference>,
-    },
-    /// `except`
-    #[serde(rename = "except")]
-    Except {
-        /// Tools that the agent can use
-        tools: Vec<WebFetchUrlSourceToolReference>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Which tools' results count as a source of URLs.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum WebFetchUrlSourceToolFilter {
+        /// `all`
+        #[serde(rename = "all")]
+        All,
+        /// None
+        #[serde(rename = "none")]
+        None,
+        /// `only`
+        #[serde(rename = "only")]
+        Only {
+            /// Tools that the agent can use
+            tools: Vec<WebFetchUrlSourceToolReference>,
+        },
+        /// `except`
+        #[serde(rename = "except")]
+        Except {
+            /// Tools that the agent can use
+            tools: Vec<WebFetchUrlSourceToolReference>,
+        },
+    }
 }
 
-/// Whether user messages count as a source of URLs.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum WebFetchUrlSourceUserInput {
-    /// `all`
-    #[serde(rename = "all")]
-    All,
-    /// None
-    #[serde(rename = "none")]
-    None,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether user messages count as a source of URLs.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum WebFetchUrlSourceUserInput {
+        /// `all`
+        #[serde(rename = "all")]
+        All,
+        /// None
+        #[serde(rename = "none")]
+        None,
+    }
 }
 
 request_struct! {

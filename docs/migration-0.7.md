@@ -30,7 +30,9 @@ fields. In a test, build a response with `serde_json::from_value`.
 
 **Unknown values.** String enums keep a value they do not know in
 `Unknown(String)`, and tagged objects keep the JSON in `Unknown(Value)`. A unit
-`Unknown` variant that existed before now holds the value.
+`Unknown` variant that existed before now holds the value. Only an unfamiliar
+`type` gets there: an object whose `type` the SDK knows still fails to read when
+its other fields are wrong.
 
 **Fields that an update can clear.** In update requests these fields are
 `FieldUpdate<T>`. The setter sends a value. Assign `FieldUpdate::Null` to clear

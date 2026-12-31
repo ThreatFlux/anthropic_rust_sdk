@@ -223,3 +223,22 @@ fn an_api_key_names_its_workspace_under_both_versions() {
     let future = key(json!({"scope": {"type": "region", "id": 1}}));
     assert!(matches!(future.scope, Some(ApiKeyScope::Unknown(_))));
 }
+
+#[test]
+fn inference_locations_refuse_a_list_with_a_wrong_entry() {
+    let read = |json: &Value| serde_json::from_value::<AllowedInferenceGeos>(json.clone());
+    let error = read(&json!(["us", 1])).unwrap_err().to_string();
+    assert!(error.contains("invalid type: integer `1`"), "{error}");
+    let kept = [
+        json!("unrestricted"),
+        json!(["us", "mars"]),
+        json!({"except": ["us"]}),
+    ];
+    for json in &kept {
+        assert_eq!(&serde_json::to_value(read(json).unwrap()).unwrap(), json);
+    }
+    assert!(matches!(
+        read(&kept[2]),
+        Ok(AllowedInferenceGeos::Unknown(_))
+    ));
+}

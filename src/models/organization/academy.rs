@@ -2,10 +2,8 @@
 
 use crate::api::resource::page_params;
 use crate::models::common::SortOrder;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 response_struct! {
     /// The member who takes a course.
@@ -21,30 +19,27 @@ response_struct! {
     }
 }
 
-/// How far a member got in a course.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum AcademyEnrollmentStatus {
-    /// Signed up
-    #[serde(rename = "enrolled")]
-    Enrolled,
-    /// Started
-    #[serde(rename = "in_progress")]
-    InProgress,
-    /// Finished
-    #[serde(rename = "completed")]
-    Completed {
-        /// When the course was completed, if known
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        completed_at: Option<Timestamp>,
-    },
-    /// Given up
-    #[serde(rename = "withdrawn")]
-    Withdrawn,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// How far a member got in a course.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum AcademyEnrollmentStatus {
+        /// Signed up
+        #[serde(rename = "enrolled")]
+        Enrolled,
+        /// Started
+        #[serde(rename = "in_progress")]
+        InProgress,
+        /// Finished
+        #[serde(rename = "completed")]
+        Completed {
+            /// When the course was completed, if known
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            completed_at: Option<Timestamp>,
+        },
+        /// Given up
+        #[serde(rename = "withdrawn")]
+        Withdrawn,
+    }
 }
 
 response_struct! {

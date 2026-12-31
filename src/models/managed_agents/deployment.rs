@@ -6,11 +6,9 @@ use super::session::{
     SessionResourceParams,
 };
 use crate::api::resource::page_params;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use crate::types::TokenPage;
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::HashMap;
 
 response_struct! {
@@ -26,23 +24,20 @@ response_struct! {
     }
 }
 
-/// What started a deployment run.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum DeploymentTrigger {
-    /// By the schedule
-    #[serde(rename = "schedule")]
-    Schedule {
-        /// When the schedule was due, before jitter
-        scheduled_at: Timestamp,
-    },
-    /// By hand
-    #[serde(rename = "manual")]
-    Manual,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// What started a deployment run.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum DeploymentTrigger {
+        /// By the schedule
+        #[serde(rename = "schedule")]
+        Schedule {
+            /// When the schedule was due, before jitter
+            scheduled_at: Timestamp,
+        },
+        /// By hand
+        #[serde(rename = "manual")]
+        Manual,
+    }
 }
 
 response_struct! {
@@ -69,118 +64,109 @@ response_struct! {
     }
 }
 
-/// The error that paused a deployment.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum DeploymentPausedError {
-    /// `environment_archived_error`
-    #[serde(rename = "environment_archived_error")]
-    EnvironmentArchivedError,
-    /// `agent_archived_error`
-    #[serde(rename = "agent_archived_error")]
-    AgentArchivedError,
-    /// `environment_not_found_error`
-    #[serde(rename = "environment_not_found_error")]
-    EnvironmentNotFoundError,
-    /// `vault_not_found_error`
-    #[serde(rename = "vault_not_found_error")]
-    VaultNotFoundError,
-    /// `file_not_found_error`
-    #[serde(rename = "file_not_found_error")]
-    FileNotFoundError,
-    /// `session_resource_not_found_error`
-    #[serde(rename = "session_resource_not_found_error")]
-    SessionResourceNotFoundError,
-    /// `workspace_archived_error`
-    #[serde(rename = "workspace_archived_error")]
-    WorkspaceArchivedError,
-    /// `organization_disabled_error`
-    #[serde(rename = "organization_disabled_error")]
-    OrganizationDisabledError,
-    /// `memory_store_archived_error`
-    #[serde(rename = "memory_store_archived_error")]
-    MemoryStoreArchivedError,
-    /// `skill_not_found_error`
-    #[serde(rename = "skill_not_found_error")]
-    SkillNotFoundError,
-    /// `vault_archived_error`
-    #[serde(rename = "vault_archived_error")]
-    VaultArchivedError,
-    /// `unknown_error`
-    #[serde(rename = "unknown_error")]
-    UnknownError,
-    /// `self_hosted_resources_unsupported_error`
-    #[serde(rename = "self_hosted_resources_unsupported_error")]
-    SelfHostedResourcesUnsupportedError,
-    /// `mcp_egress_blocked_error`
-    #[serde(rename = "mcp_egress_blocked_error")]
-    McpEgressBlockedError,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// The error that paused a deployment.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum DeploymentPausedError {
+        /// `environment_archived_error`
+        #[serde(rename = "environment_archived_error")]
+        EnvironmentArchivedError,
+        /// `agent_archived_error`
+        #[serde(rename = "agent_archived_error")]
+        AgentArchivedError,
+        /// `environment_not_found_error`
+        #[serde(rename = "environment_not_found_error")]
+        EnvironmentNotFoundError,
+        /// `vault_not_found_error`
+        #[serde(rename = "vault_not_found_error")]
+        VaultNotFoundError,
+        /// `file_not_found_error`
+        #[serde(rename = "file_not_found_error")]
+        FileNotFoundError,
+        /// `session_resource_not_found_error`
+        #[serde(rename = "session_resource_not_found_error")]
+        SessionResourceNotFoundError,
+        /// `workspace_archived_error`
+        #[serde(rename = "workspace_archived_error")]
+        WorkspaceArchivedError,
+        /// `organization_disabled_error`
+        #[serde(rename = "organization_disabled_error")]
+        OrganizationDisabledError,
+        /// `memory_store_archived_error`
+        #[serde(rename = "memory_store_archived_error")]
+        MemoryStoreArchivedError,
+        /// `skill_not_found_error`
+        #[serde(rename = "skill_not_found_error")]
+        SkillNotFoundError,
+        /// `vault_archived_error`
+        #[serde(rename = "vault_archived_error")]
+        VaultArchivedError,
+        /// `unknown_error`
+        #[serde(rename = "unknown_error")]
+        UnknownError,
+        /// `self_hosted_resources_unsupported_error`
+        #[serde(rename = "self_hosted_resources_unsupported_error")]
+        SelfHostedResourcesUnsupportedError,
+        /// `mcp_egress_blocked_error`
+        #[serde(rename = "mcp_egress_blocked_error")]
+        McpEgressBlockedError,
+    }
 }
 
-/// Why a deployment is paused.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum DeploymentPausedReason {
-    /// By hand
-    #[serde(rename = "manual")]
-    Manual,
-    /// An error
-    #[serde(rename = "error")]
-    Error {
-        /// What went wrong
-        error: DeploymentPausedError,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Why a deployment is paused.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum DeploymentPausedReason {
+        /// By hand
+        #[serde(rename = "manual")]
+        Manual,
+        /// An error
+        #[serde(rename = "error")]
+        Error {
+            /// What went wrong
+            error: DeploymentPausedError,
+        },
+    }
 }
 
-/// A file, repository or memory store that a deployment gives to its sessions.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum DeploymentResource {
-    /// A GitHub repository
-    #[serde(rename = "github_repository")]
-    GithubRepository {
-        /// URL
-        url: String,
-        /// Branch or commit to check out. The default branch when unset
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        checkout: Option<RepositoryCheckout>,
-        /// Where it appears in the container
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        mount_path: Option<String>,
-    },
-    /// A file
-    #[serde(rename = "file")]
-    File {
-        /// ID of the file
-        file_id: String,
-        /// Where it appears in the container
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        mount_path: Option<String>,
-    },
-    /// A memory store
-    #[serde(rename = "memory_store")]
-    MemoryStore {
-        /// ID of the memory store
-        memory_store_id: String,
-        /// Whether the agent may write to the store
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        access: Option<MemoryStoreAccess>,
-        /// How the agent should use the store in this session
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        instructions: Option<String>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// A file, repository or memory store that a deployment gives to its sessions.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum DeploymentResource {
+        /// A GitHub repository
+        #[serde(rename = "github_repository")]
+        GithubRepository {
+            /// URL
+            url: String,
+            /// Branch or commit to check out. The default branch when unset
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            checkout: Option<RepositoryCheckout>,
+            /// Where it appears in the container
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            mount_path: Option<String>,
+        },
+        /// A file
+        #[serde(rename = "file")]
+        File {
+            /// ID of the file
+            file_id: String,
+            /// Where it appears in the container
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            mount_path: Option<String>,
+        },
+        /// A memory store
+        #[serde(rename = "memory_store")]
+        MemoryStore {
+            /// ID of the memory store
+            memory_store_id: String,
+            /// Whether the agent may write to the store
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            access: Option<MemoryStoreAccess>,
+            /// How the agent should use the store in this session
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            instructions: Option<String>,
+        },
+    }
 }
 
 request_struct! {

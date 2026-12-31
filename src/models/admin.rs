@@ -1,7 +1,7 @@
 //! Admin API data models
 
 use super::common::VecPush;
-use super::macros::{open_string_enum, request_struct};
+use super::macros::{open_string_enum, open_tagged_enum, request_struct};
 use crate::types::{PaginatedResponse, Pagination};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -534,7 +534,7 @@ open_string_enum! {
 }
 
 /// Which inference locations a workspace permits.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum AllowedInferenceGeos {
@@ -546,6 +546,22 @@ pub enum AllowedInferenceGeos {
     /// A form this SDK does not know, kept as received
     #[serde(untagged)]
     Unknown(serde_json::Value),
+}
+
+impl<'de> Deserialize<'de> for AllowedInferenceGeos {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        if value == "unrestricted" {
+            return Ok(Self::Unrestricted);
+        }
+        // An array is always a list of locations, so a wrong one is an error.
+        if value.is_array() {
+            return serde_json::from_value(value)
+                .map(Self::Only)
+                .map_err(serde::de::Error::custom);
+        }
+        Ok(Self::Unknown(value))
+    }
 }
 
 /// Workspace data residency settings.
@@ -637,23 +653,21 @@ impl From<HumanReviewMode> for HumanReview {
     }
 }
 
-/// Where a kind of retained data goes.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum RetainedDataStorage {
-    /// No External Storage
-    Internal,
-    /// External Storage of the organization
-    External {
-        /// ID of the External Storage
-        external_storage_id: String,
-    },
-    /// Nothing is kept, under zero data retention. Not for transcripts
-    None,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(serde_json::Value),
+open_tagged_enum! {
+    /// Where a kind of retained data goes.
+    #[derive(Debug, Clone, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum RetainedDataStorage {
+        /// No External Storage
+        Internal,
+        /// External Storage of the organization
+        External {
+            /// ID of the External Storage
+            external_storage_id: String,
+        },
+        /// Nothing is kept, under zero data retention. Not for transcripts
+        None,
+    }
 }
 
 request_struct! {
@@ -1287,41 +1301,37 @@ open_string_enum! {
     }
 }
 
-/// Who an API key acts as.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum ApiKeyPrincipal {
-    /// A user
-    UserActor {
-        /// ID of the user
-        user_id: String,
-    },
-    /// A service account
-    ServiceAccountActor {
-        /// ID of the service account
-        service_account_id: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(serde_json::Value),
+open_tagged_enum! {
+    /// Who an API key acts as.
+    #[derive(Debug, Clone, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum ApiKeyPrincipal {
+        /// A user
+        UserActor {
+            /// ID of the user
+            user_id: String,
+        },
+        /// A service account
+        ServiceAccountActor {
+            /// ID of the service account
+            service_account_id: String,
+        },
+    }
 }
 
-/// Where an API key belongs.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum ApiKeyScope {
-    /// The organization
-    Organization,
-    /// One workspace, which can be the default one
-    Workspace {
-        /// ID of the workspace
-        workspace_id: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(serde_json::Value),
+open_tagged_enum! {
+    /// Where an API key belongs.
+    #[derive(Debug, Clone, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum ApiKeyScope {
+        /// The organization
+        Organization,
+        /// One workspace, which can be the default one
+        Workspace {
+            /// ID of the workspace
+            workspace_id: String,
+        },
+    }
 }
 
 /// API key information

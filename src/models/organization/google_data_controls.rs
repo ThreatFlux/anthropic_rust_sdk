@@ -1,9 +1,7 @@
 //! Encryption keys and storage of Google Cloud projects.
 
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::HashMap;
 
 response_struct! {
@@ -38,76 +36,70 @@ response_struct! {
     }
 }
 
-/// State of the key of a region.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum GoogleCmekRegionStatus {
-    /// Not set up
-    #[serde(rename = "not_configured")]
-    NotConfigured {
-        /// ID of the key in use, while a new one is not ready
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        effective_external_key_id: Option<String>,
-    },
-    /// Not finished yet
-    #[serde(rename = "pending")]
-    Pending {
-        /// ID of the key in use, while a new one is not ready
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        effective_external_key_id: Option<String>,
-        /// What went wrong
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        error: Option<String>,
-    },
-    /// In use
-    #[serde(rename = "active")]
-    Active(GoogleCmekRegionActive),
-    /// Failed
-    #[serde(rename = "failed")]
-    Failed {
-        /// ID of the key in use, while a new one is not ready
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        effective_external_key_id: Option<String>,
-        /// What went wrong
-        error: String,
-    },
-    /// Suspended by Anthropic
-    #[serde(rename = "suspended")]
-    Suspended {
-        /// ID of the key in use, while a new one is not ready
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        effective_external_key_id: Option<String>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// State of the key of a region.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum GoogleCmekRegionStatus {
+        /// Not set up
+        #[serde(rename = "not_configured")]
+        NotConfigured {
+            /// ID of the key in use, while a new one is not ready
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            effective_external_key_id: Option<String>,
+        },
+        /// Not finished yet
+        #[serde(rename = "pending")]
+        Pending {
+            /// ID of the key in use, while a new one is not ready
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            effective_external_key_id: Option<String>,
+            /// What went wrong
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            error: Option<String>,
+        },
+        /// In use
+        #[serde(rename = "active")]
+        Active(GoogleCmekRegionActive),
+        /// Failed
+        #[serde(rename = "failed")]
+        Failed {
+            /// ID of the key in use, while a new one is not ready
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            effective_external_key_id: Option<String>,
+            /// What went wrong
+            error: String,
+        },
+        /// Suspended by Anthropic
+        #[serde(rename = "suspended")]
+        Suspended {
+            /// ID of the key in use, while a new one is not ready
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            effective_external_key_id: Option<String>,
+        },
+    }
 }
 
-/// Whether your own keys encrypt the project's data.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum GoogleCmekControl {
-    /// Switched off
-    #[serde(rename = "disabled")]
-    Disabled {
-        /// Keys that were replaced
-        retired_keys: Vec<GoogleRetiredKey>,
-    },
-    /// Switched on
-    #[serde(rename = "enabled")]
-    Enabled {
-        /// ID of the external key, by region
-        external_key_ids: HashMap<String, String>,
-        /// Keys that were replaced
-        retired_keys: Vec<GoogleRetiredKey>,
-        /// Status
-        status: HashMap<String, GoogleCmekRegionStatus>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether your own keys encrypt the project's data.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum GoogleCmekControl {
+        /// Switched off
+        #[serde(rename = "disabled")]
+        Disabled {
+            /// Keys that were replaced
+            retired_keys: Vec<GoogleRetiredKey>,
+        },
+        /// Switched on
+        #[serde(rename = "enabled")]
+        Enabled {
+            /// ID of the external key, by region
+            external_key_ids: HashMap<String, String>,
+            /// Keys that were replaced
+            retired_keys: Vec<GoogleRetiredKey>,
+            /// Status
+            status: HashMap<String, GoogleCmekRegionStatus>,
+        },
+    }
 }
 
 response_struct! {
@@ -218,83 +210,77 @@ response_struct! {
     }
 }
 
-/// State of the bucket of a region.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum GoogleStorageRegionStatus {
-    /// Not set up
-    #[serde(rename = "not_configured")]
-    NotConfigured {
-        /// The bucket in use, while a new one is not ready
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        effective_bucket: Option<GoogleEffectiveBucket>,
-    },
-    /// Not finished yet
-    #[serde(rename = "pending")]
-    Pending {
-        /// The bucket in use, while a new one is not ready
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        effective_bucket: Option<GoogleEffectiveBucket>,
-        /// Checks that failed
-        failed_checks: Vec<GoogleStorageFailedCheck>,
-    },
-    /// In use
-    #[serde(rename = "active")]
-    Active {
-        /// The bucket in use, while a new one is not ready
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        effective_bucket: Option<GoogleEffectiveBucket>,
-        /// Checks that failed
-        failed_checks: Vec<GoogleStorageFailedCheck>,
-        /// When it last became active
-        validated_at: Timestamp,
-    },
-    /// Failed
-    #[serde(rename = "failed")]
-    Failed {
-        /// The bucket in use, while a new one is not ready
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        effective_bucket: Option<GoogleEffectiveBucket>,
-        /// Checks that failed
-        failed_checks: Vec<GoogleStorageFailedCheck>,
-    },
-    /// Suspended by Anthropic
-    #[serde(rename = "suspended")]
-    Suspended {
-        /// The bucket in use, while a new one is not ready
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        effective_bucket: Option<GoogleEffectiveBucket>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// State of the bucket of a region.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum GoogleStorageRegionStatus {
+        /// Not set up
+        #[serde(rename = "not_configured")]
+        NotConfigured {
+            /// The bucket in use, while a new one is not ready
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            effective_bucket: Option<GoogleEffectiveBucket>,
+        },
+        /// Not finished yet
+        #[serde(rename = "pending")]
+        Pending {
+            /// The bucket in use, while a new one is not ready
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            effective_bucket: Option<GoogleEffectiveBucket>,
+            /// Checks that failed
+            failed_checks: Vec<GoogleStorageFailedCheck>,
+        },
+        /// In use
+        #[serde(rename = "active")]
+        Active {
+            /// The bucket in use, while a new one is not ready
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            effective_bucket: Option<GoogleEffectiveBucket>,
+            /// Checks that failed
+            failed_checks: Vec<GoogleStorageFailedCheck>,
+            /// When it last became active
+            validated_at: Timestamp,
+        },
+        /// Failed
+        #[serde(rename = "failed")]
+        Failed {
+            /// The bucket in use, while a new one is not ready
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            effective_bucket: Option<GoogleEffectiveBucket>,
+            /// Checks that failed
+            failed_checks: Vec<GoogleStorageFailedCheck>,
+        },
+        /// Suspended by Anthropic
+        #[serde(rename = "suspended")]
+        Suspended {
+            /// The bucket in use, while a new one is not ready
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            effective_bucket: Option<GoogleEffectiveBucket>,
+        },
+    }
 }
 
-/// Whether the project's data is stored in your own buckets.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum GoogleStorageControl {
-    /// Switched off
-    #[serde(rename = "disabled")]
-    Disabled {
-        /// Buckets that were replaced
-        retired_buckets: Vec<GoogleRetiredBucket>,
-    },
-    /// Switched on
-    #[serde(rename = "enabled")]
-    Enabled {
-        /// The bucket, by region
-        buckets: HashMap<String, GoogleStorageBucket>,
-        /// Buckets that were replaced
-        retired_buckets: Vec<GoogleRetiredBucket>,
-        /// Status
-        status: HashMap<String, GoogleStorageRegionStatus>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether the project's data is stored in your own buckets.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum GoogleStorageControl {
+        /// Switched off
+        #[serde(rename = "disabled")]
+        Disabled {
+            /// Buckets that were replaced
+            retired_buckets: Vec<GoogleRetiredBucket>,
+        },
+        /// Switched on
+        #[serde(rename = "enabled")]
+        Enabled {
+            /// The bucket, by region
+            buckets: HashMap<String, GoogleStorageBucket>,
+            /// Buckets that were replaced
+            retired_buckets: Vec<GoogleRetiredBucket>,
+            /// Status
+            status: HashMap<String, GoogleStorageRegionStatus>,
+        },
+    }
 }
 
 response_struct! {
@@ -313,24 +299,21 @@ response_struct! {
     }
 }
 
-/// Whether your own keys should encrypt the project's data.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum GoogleCmekControlParams {
-    /// Switched off
-    #[serde(rename = "disabled")]
-    Disabled,
-    /// Switched on
-    #[serde(rename = "enabled")]
-    Enabled {
-        /// ID of the external key, by region
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        external_key_ids: Option<HashMap<String, Option<String>>>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether your own keys should encrypt the project's data.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum GoogleCmekControlParams {
+        /// Switched off
+        #[serde(rename = "disabled")]
+        Disabled,
+        /// Switched on
+        #[serde(rename = "enabled")]
+        Enabled {
+            /// ID of the external key, by region
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            external_key_ids: Option<HashMap<String, Option<String>>>,
+        },
+    }
 }
 
 request_struct! {
@@ -345,24 +328,21 @@ request_struct! {
     }
 }
 
-/// Whether the project's data should be stored in your own buckets.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum GoogleStorageControlParams {
-    /// Switched off
-    #[serde(rename = "disabled")]
-    Disabled,
-    /// Switched on
-    #[serde(rename = "enabled")]
-    Enabled {
-        /// The bucket, by region
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        buckets: Option<HashMap<String, Option<GoogleBucketReference>>>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether the project's data should be stored in your own buckets.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum GoogleStorageControlParams {
+        /// Switched off
+        #[serde(rename = "disabled")]
+        Disabled,
+        /// Switched on
+        #[serde(rename = "enabled")]
+        Enabled {
+            /// The bucket, by region
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            buckets: Option<HashMap<String, Option<GoogleBucketReference>>>,
+        },
+    }
 }
 
 request_struct! {

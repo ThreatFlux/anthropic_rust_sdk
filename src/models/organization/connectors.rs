@@ -1,10 +1,8 @@
 //! Connectors, and requests for them.
 
 use crate::api::resource::page_params;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 response_struct! {
     /// A connector in Anthropic's directory.
@@ -48,32 +46,29 @@ response_struct! {
     }
 }
 
-/// Who did something with a connector.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ConnectorActor {
-    /// A person
-    #[serde(rename = "user_actor")]
-    UserActor {
-        /// Email address. `None` without a verified one
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        email_address: Option<String>,
-        /// Name
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        name: Option<String>,
-        /// ID of the user
-        user_id: String,
-    },
-    /// An API key
-    #[serde(rename = "api_actor")]
-    ApiActor {
-        /// ID of the API key
-        api_key_id: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Who did something with a connector.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ConnectorActor {
+        /// A person
+        #[serde(rename = "user_actor")]
+        UserActor {
+            /// Email address. `None` without a verified one
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            email_address: Option<String>,
+            /// Name
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            name: Option<String>,
+            /// ID of the user
+            user_id: String,
+        },
+        /// An API key
+        #[serde(rename = "api_actor")]
+        ApiActor {
+            /// ID of the API key
+            api_key_id: String,
+        },
+    }
 }
 
 open_string_enum! {
@@ -140,39 +135,36 @@ response_struct! {
     }
 }
 
-/// Who added a connector.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ConnectorCreator {
-    /// A person
-    #[serde(rename = "user_actor")]
-    UserActor {
-        /// Email address. `None` without a verified one
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        email_address: Option<String>,
-        /// Name
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        name: Option<String>,
-        /// ID of the user
-        user_id: String,
-    },
-    /// An API key
-    #[serde(rename = "api_actor")]
-    ApiActor {
-        /// ID of the API key
-        api_key_id: String,
-    },
-    /// Anthropic
-    #[serde(rename = "system_actor")]
-    SystemActor {
-        /// Which of Anthropic's processes did it
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        service: Option<String>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Who added a connector.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ConnectorCreator {
+        /// A person
+        #[serde(rename = "user_actor")]
+        UserActor {
+            /// Email address. `None` without a verified one
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            email_address: Option<String>,
+            /// Name
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            name: Option<String>,
+            /// ID of the user
+            user_id: String,
+        },
+        /// An API key
+        #[serde(rename = "api_actor")]
+        ApiActor {
+            /// ID of the API key
+            api_key_id: String,
+        },
+        /// Anthropic
+        #[serde(rename = "system_actor")]
+        SystemActor {
+            /// Which of Anthropic's processes did it
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            service: Option<String>,
+        },
+    }
 }
 
 open_string_enum! {

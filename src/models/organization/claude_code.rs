@@ -1,26 +1,22 @@
 //! Managed settings of Claude Code.
 
 use crate::api::resource::page_params;
-use crate::models::macros::{request_struct, response_struct};
+use crate::models::macros::{open_tagged_enum, request_struct, response_struct};
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 
-/// Whether everyone gets the same settings.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ClaudeCodeSettingsMode {
-    /// The organization
-    #[serde(rename = "organization")]
-    Organization,
-    /// Each RBAC group has its own
-    #[serde(rename = "rbac_groups")]
-    RbacGroups,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether everyone gets the same settings.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ClaudeCodeSettingsMode {
+        /// The organization
+        #[serde(rename = "organization")]
+        Organization,
+        /// Each RBAC group has its own
+        #[serde(rename = "rbac_groups")]
+        RbacGroups,
+    }
 }
 
 response_struct! {
@@ -53,23 +49,20 @@ response_struct! {
     }
 }
 
-/// Whether a group still exists.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ClaudeCodeRbacGroupStatus {
-    /// In use
-    #[serde(rename = "active")]
-    Active,
-    /// Deleted
-    #[serde(rename = "deleted")]
-    Deleted,
-    /// Not known
-    #[serde(rename = "unknown")]
-    NotKnown,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether a group still exists.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ClaudeCodeRbacGroupStatus {
+        /// In use
+        #[serde(rename = "active")]
+        Active,
+        /// Deleted
+        #[serde(rename = "deleted")]
+        Deleted,
+        /// Not known
+        #[serde(rename = "unknown")]
+        NotKnown,
+    }
 }
 
 response_struct! {

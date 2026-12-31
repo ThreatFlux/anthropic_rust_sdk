@@ -1,7 +1,7 @@
 //! Threads of a session.
 
 use crate::api::resource::page_params;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use crate::models::managed_agents::agent::{
     AgentModel, AgentSkill, AgentTool, ExecutionIdentity, McpServer,
 };
@@ -10,8 +10,6 @@ use crate::models::managed_agents::session::{
 };
 use crate::types::TokenPage;
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 response_struct! {
     /// An agent as a session thread runs it.
@@ -69,26 +67,23 @@ response_struct! {
     }
 }
 
-/// Which agent a thread runs.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ThreadAgent {
-    /// A saved agent
-    #[serde(rename = "agent")]
-    Agent(SessionThreadAgent),
-    /// A model to consult, which runs no tools
-    #[serde(rename = "advisor")]
-    Advisor {
-        /// Model ID
-        model: String,
-    },
-    /// An agent that was defined while a session ran.
-    #[serde(rename = "inline")]
-    Inline(InlineAgent),
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Which agent a thread runs.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ThreadAgent {
+        /// A saved agent
+        #[serde(rename = "agent")]
+        Agent(SessionThreadAgent),
+        /// A model to consult, which runs no tools
+        #[serde(rename = "advisor")]
+        Advisor {
+            /// Model ID
+            model: String,
+        },
+        /// An agent that was defined while a session ran.
+        #[serde(rename = "inline")]
+        Inline(InlineAgent),
+    }
 }
 
 response_struct! {

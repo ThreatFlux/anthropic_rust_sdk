@@ -25,6 +25,8 @@ not against the live service.
   have new fields, and several enums have new variants. Role and status enums of
   the Admin API, `MessageBatchStatus`, `FileStatus` and `DreamStatus` keep values
   that they do not know.
+- Objects told apart by `type` keep an unfamiliar kind in `Unknown`. One of a known
+  kind with wrong fields is an error that names the problem.
 - The default timeout is 10 minutes, up from 60 seconds. On a stream it is the
   longest wait between reads, so a long stream is no longer cut off.
 - Retries follow `x-should-retry` and `retry-after`, and cover HTTP 408, 409 and

@@ -1,42 +1,34 @@
 //! The IP allowlist.
 
-use crate::models::macros::{request_struct, response_struct};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use crate::models::macros::{open_tagged_enum, request_struct, response_struct};
 
-/// Where admins can reach the settings page from.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum IpAllowlistAdminAccess {
-    /// From any address
-    #[serde(rename = "any_address")]
-    AnyAddress,
-    /// Only from listed addresses
-    #[serde(rename = "listed_addresses_only")]
-    ListedAddressesOnly,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Where admins can reach the settings page from.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum IpAllowlistAdminAccess {
+        /// From any address
+        #[serde(rename = "any_address")]
+        AnyAddress,
+        /// Only from listed addresses
+        #[serde(rename = "listed_addresses_only")]
+        ListedAddressesOnly,
+    }
 }
 
-/// Whether the list is enforced.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum IpAllowlistEnforcement {
-    /// Switched on
-    #[serde(rename = "enabled")]
-    Enabled {
-        /// Whether admins can reach the settings page from any address
-        admin_access: IpAllowlistAdminAccess,
-    },
-    /// Switched off
-    #[serde(rename = "disabled")]
-    Disabled,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether the list is enforced.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum IpAllowlistEnforcement {
+        /// Switched on
+        #[serde(rename = "enabled")]
+        Enabled {
+            /// Whether admins can reach the settings page from any address
+            admin_access: IpAllowlistAdminAccess,
+        },
+        /// Switched off
+        #[serde(rename = "disabled")]
+        Disabled,
+    }
 }
 
 response_struct! {

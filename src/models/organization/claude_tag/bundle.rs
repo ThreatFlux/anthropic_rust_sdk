@@ -1,12 +1,10 @@
 //! Access bundles: credentials, domains, plugins and repositories.
 
 use crate::api::resource::page_params;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use crate::models::message::FieldUpdate;
 use crate::models::secret::SecretString;
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 response_struct! {
     /// Instructions, credentials and access that Claude gets in some places in Slack.
@@ -62,56 +60,53 @@ response_struct! {
     }
 }
 
-/// How a credential authenticates, without its secrets.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ClaudeTagBundleCredentialAuth {
-    /// A bearer token
-    #[serde(rename = "bearer")]
-    Bearer {
-        /// Headers to send with requests
-        headers: Vec<ClaudeTagBundleCredentialHeader>,
-    },
-    /// A user name and password
-    #[serde(rename = "basic")]
-    Basic,
-    /// `anthropic_oidc`
-    #[serde(rename = "anthropic_oidc")]
-    AnthropicOidc,
-    /// `aws_sigv4`
-    #[serde(rename = "aws_sigv4")]
-    AwsSigv4,
-    /// `body_param`
-    #[serde(rename = "body_param")]
-    BodyParam,
-    /// `gcp_service_account_key`
-    #[serde(rename = "gcp_service_account_key")]
-    GcpServiceAccountKey {
-        /// Scope
-        scope: String,
-        /// What the provider calls the identity
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        subject: Option<String>,
-    },
-    /// OAuth, for an MCP server
-    #[serde(rename = "mcp_oauth")]
-    McpOauth,
-    /// `oauth2_authorization_code`
-    #[serde(rename = "oauth2_authorization_code")]
-    Oauth2AuthorizationCode,
-    /// `oauth2_client_credentials`
-    #[serde(rename = "oauth2_client_credentials")]
-    Oauth2ClientCredentials,
-    /// OAuth with a signed token.
-    #[serde(rename = "oauth2_jwt_bearer")]
-    Oauth2JwtBearer(ClaudeTagBundleJwtBearerAuth),
-    /// `gcp_iap`
-    #[serde(rename = "gcp_iap")]
-    GcpIap,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// How a credential authenticates, without its secrets.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ClaudeTagBundleCredentialAuth {
+        /// A bearer token
+        #[serde(rename = "bearer")]
+        Bearer {
+            /// Headers to send with requests
+            headers: Vec<ClaudeTagBundleCredentialHeader>,
+        },
+        /// A user name and password
+        #[serde(rename = "basic")]
+        Basic,
+        /// `anthropic_oidc`
+        #[serde(rename = "anthropic_oidc")]
+        AnthropicOidc,
+        /// `aws_sigv4`
+        #[serde(rename = "aws_sigv4")]
+        AwsSigv4,
+        /// `body_param`
+        #[serde(rename = "body_param")]
+        BodyParam,
+        /// `gcp_service_account_key`
+        #[serde(rename = "gcp_service_account_key")]
+        GcpServiceAccountKey {
+            /// Scope
+            scope: String,
+            /// What the provider calls the identity
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            subject: Option<String>,
+        },
+        /// OAuth, for an MCP server
+        #[serde(rename = "mcp_oauth")]
+        McpOauth,
+        /// `oauth2_authorization_code`
+        #[serde(rename = "oauth2_authorization_code")]
+        Oauth2AuthorizationCode,
+        /// `oauth2_client_credentials`
+        #[serde(rename = "oauth2_client_credentials")]
+        Oauth2ClientCredentials,
+        /// OAuth with a signed token.
+        #[serde(rename = "oauth2_jwt_bearer")]
+        Oauth2JwtBearer(ClaudeTagBundleJwtBearerAuth),
+        /// `gcp_iap`
+        #[serde(rename = "gcp_iap")]
+        GcpIap,
+    }
 }
 
 response_struct! {
@@ -154,20 +149,17 @@ response_struct! {
     }
 }
 
-/// What happens to matching requests.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ClaudeTagBundleDomainAction {
-    /// Allow it
-    #[serde(rename = "allow")]
-    Allow,
-    /// Block it
-    #[serde(rename = "block")]
-    Block,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// What happens to matching requests.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ClaudeTagBundleDomainAction {
+        /// Allow it
+        #[serde(rename = "allow")]
+        Allow,
+        /// Block it
+        #[serde(rename = "block")]
+        Block,
+    }
 }
 
 open_string_enum! {
@@ -269,34 +261,31 @@ response_struct! {
     }
 }
 
-/// A place in Slack that a bundle applies to.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ClaudeTagBundleTarget {
-    /// A Slack channel
-    #[serde(rename = "slack_channel")]
-    SlackChannel {
-        /// ID
-        id: String,
-        /// When it was created
-        created_at: Timestamp,
-        /// ID of the Slack channel
-        slack_channel_id: String,
-    },
-    /// A Slack workspace
-    #[serde(rename = "slack_workspace")]
-    SlackWorkspace {
-        /// ID
-        id: String,
-        /// When it was created
-        created_at: Timestamp,
-        /// ID of the Slack workspace
-        slack_workspace_id: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// A place in Slack that a bundle applies to.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ClaudeTagBundleTarget {
+        /// A Slack channel
+        #[serde(rename = "slack_channel")]
+        SlackChannel {
+            /// ID
+            id: String,
+            /// When it was created
+            created_at: Timestamp,
+            /// ID of the Slack channel
+            slack_channel_id: String,
+        },
+        /// A Slack workspace
+        #[serde(rename = "slack_workspace")]
+        SlackWorkspace {
+            /// ID
+            id: String,
+            /// When it was created
+            created_at: Timestamp,
+            /// ID of the Slack workspace
+            slack_workspace_id: String,
+        },
+    }
 }
 
 response_struct! {
@@ -347,42 +336,39 @@ request_struct! {
     }
 }
 
-/// How a new credential authenticates, with its secrets.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ClaudeTagBundleCredentialAuthParams {
-    /// A bearer token
-    #[serde(rename = "bearer")]
-    Bearer {
-        /// Headers to send with requests
-        headers: Vec<ClaudeTagBundleCredentialHeaderParams>,
-    },
-    /// A user name and password
-    #[serde(rename = "basic")]
-    Basic {
-        /// Password
-        password: SecretString,
-        /// User name
-        username: String,
-    },
-    /// `gcp_service_account_key`
-    #[serde(rename = "gcp_service_account_key")]
-    GcpServiceAccountKey {
-        /// Name of the key
-        key: String,
-        /// Scope
-        scope: String,
-        /// What the provider calls the identity
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        subject: Option<String>,
-    },
-    /// OAuth with a signed token, and the key to sign with.
-    #[serde(rename = "oauth2_jwt_bearer")]
-    Oauth2JwtBearer(ClaudeTagBundleJwtBearerAuthParams),
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// How a new credential authenticates, with its secrets.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ClaudeTagBundleCredentialAuthParams {
+        /// A bearer token
+        #[serde(rename = "bearer")]
+        Bearer {
+            /// Headers to send with requests
+            headers: Vec<ClaudeTagBundleCredentialHeaderParams>,
+        },
+        /// A user name and password
+        #[serde(rename = "basic")]
+        Basic {
+            /// Password
+            password: SecretString,
+            /// User name
+            username: String,
+        },
+        /// `gcp_service_account_key`
+        #[serde(rename = "gcp_service_account_key")]
+        GcpServiceAccountKey {
+            /// Name of the key
+            key: String,
+            /// Scope
+            scope: String,
+            /// What the provider calls the identity
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            subject: Option<String>,
+        },
+        /// OAuth with a signed token, and the key to sign with.
+        #[serde(rename = "oauth2_jwt_bearer")]
+        Oauth2JwtBearer(ClaudeTagBundleJwtBearerAuthParams),
+    }
 }
 
 request_struct! {
@@ -409,44 +395,41 @@ request_struct! {
     }
 }
 
-/// A change to how a credential authenticates.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ClaudeTagBundleCredentialAuthUpdate {
-    /// A bearer token
-    #[serde(rename = "bearer")]
-    Bearer {
-        /// Headers to send with requests
-        headers: Vec<ClaudeTagBundleCredentialHeaderParams>,
-    },
-    /// A user name and password
-    #[serde(rename = "basic")]
-    Basic {
-        /// Password
-        password: SecretString,
-        /// User name
-        username: String,
-    },
-    /// `gcp_service_account_key`
-    #[serde(rename = "gcp_service_account_key")]
-    GcpServiceAccountKey {
-        /// Name of the key
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        key: Option<String>,
-        /// Scope
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        scope: Option<String>,
-        /// What the provider calls the identity
-        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
-        subject: FieldUpdate<String>,
-    },
-    /// Changes to OAuth with a signed token.
-    #[serde(rename = "oauth2_jwt_bearer")]
-    Oauth2JwtBearer(ClaudeTagBundleJwtBearerAuthUpdate),
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// A change to how a credential authenticates.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ClaudeTagBundleCredentialAuthUpdate {
+        /// A bearer token
+        #[serde(rename = "bearer")]
+        Bearer {
+            /// Headers to send with requests
+            headers: Vec<ClaudeTagBundleCredentialHeaderParams>,
+        },
+        /// A user name and password
+        #[serde(rename = "basic")]
+        Basic {
+            /// Password
+            password: SecretString,
+            /// User name
+            username: String,
+        },
+        /// `gcp_service_account_key`
+        #[serde(rename = "gcp_service_account_key")]
+        GcpServiceAccountKey {
+            /// Name of the key
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            key: Option<String>,
+            /// Scope
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            scope: Option<String>,
+            /// What the provider calls the identity
+            #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+            subject: FieldUpdate<String>,
+        },
+        /// Changes to OAuth with a signed token.
+        #[serde(rename = "oauth2_jwt_bearer")]
+        Oauth2JwtBearer(ClaudeTagBundleJwtBearerAuthUpdate),
+    }
 }
 
 request_struct! {
@@ -467,26 +450,23 @@ request_struct! {
     }
 }
 
-/// A place in Slack to apply a bundle to.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ClaudeTagBundleTargetParams {
-    /// A Slack channel
-    #[serde(rename = "slack_channel")]
-    SlackChannel {
-        /// ID of the Slack channel
-        slack_channel_id: String,
-    },
-    /// A Slack workspace
-    #[serde(rename = "slack_workspace")]
-    SlackWorkspace {
-        /// ID of the Slack workspace
-        slack_workspace_id: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// A place in Slack to apply a bundle to.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ClaudeTagBundleTargetParams {
+        /// A Slack channel
+        #[serde(rename = "slack_channel")]
+        SlackChannel {
+            /// ID of the Slack channel
+            slack_channel_id: String,
+        },
+        /// A Slack workspace
+        #[serde(rename = "slack_workspace")]
+        SlackWorkspace {
+            /// ID of the Slack workspace
+            slack_workspace_id: String,
+        },
+    }
 }
 
 request_struct! {

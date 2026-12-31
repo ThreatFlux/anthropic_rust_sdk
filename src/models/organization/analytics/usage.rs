@@ -2,13 +2,11 @@
 
 use crate::api::resource::page_params;
 use crate::models::common::SortOrder;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use crate::models::organization::analytics::{
     AnalyticsBucketWidth, AnalyticsProduct, AnalyticsReportProduct, AnalyticsTagFilter,
 };
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::HashMap;
 
 response_struct! {
@@ -29,75 +27,69 @@ response_struct! {
     }
 }
 
-/// Who vouched for a federated identity.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum AnalyticsFederatedActorProvider {
-    /// Amazon Web Services
-    #[serde(rename = "aws")]
-    Aws {
-        /// ID of the AWS account
-        account_id: String,
-        /// ARN that signed the requests
-        signed_principal: String,
-    },
-    /// Microsoft Azure
-    #[serde(rename = "azure")]
-    Azure {
-        /// ID of the Azure subscription
-        subscription_id: String,
-    },
-    /// Google Cloud
-    #[serde(rename = "gcp")]
-    Gcp {
-        /// Number of the Google Cloud project
-        project_number: String,
-    },
-    /// An OpenID Connect provider
-    #[serde(rename = "oidc")]
-    Oidc {
-        /// URL of the issuer
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        issuer: Option<String>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Who vouched for a federated identity.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum AnalyticsFederatedActorProvider {
+        /// Amazon Web Services
+        #[serde(rename = "aws")]
+        Aws {
+            /// ID of the AWS account
+            account_id: String,
+            /// ARN that signed the requests
+            signed_principal: String,
+        },
+        /// Microsoft Azure
+        #[serde(rename = "azure")]
+        Azure {
+            /// ID of the Azure subscription
+            subscription_id: String,
+        },
+        /// Google Cloud
+        #[serde(rename = "gcp")]
+        Gcp {
+            /// Number of the Google Cloud project
+            project_number: String,
+        },
+        /// An OpenID Connect provider
+        #[serde(rename = "oidc")]
+        Oidc {
+            /// URL of the issuer
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            issuer: Option<String>,
+        },
+    }
 }
 
-/// Whose activity a row covers.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum AnalyticsActor {
-    /// A person
-    #[serde(rename = "user_actor")]
-    UserActor(AnalyticsReportUserActor),
-    /// A service account
-    #[serde(rename = "service_account_actor")]
-    ServiceAccountActor {
-        /// ID of the service account
-        service_account_id: String,
-    },
-    /// An identity from a cloud or identity provider
-    #[serde(rename = "federated_actor")]
-    FederatedActor {
-        /// Who vouched for the identity
-        provider: AnalyticsFederatedActorProvider,
-        /// What the provider calls the identity
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        subject: Option<String>,
-    },
-    /// An API key
-    #[serde(rename = "api_actor")]
-    ApiActor {
-        /// ID of the API key
-        api_key_id: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whose activity a row covers.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum AnalyticsActor {
+        /// A person
+        #[serde(rename = "user_actor")]
+        UserActor(AnalyticsReportUserActor),
+        /// A service account
+        #[serde(rename = "service_account_actor")]
+        ServiceAccountActor {
+            /// ID of the service account
+            service_account_id: String,
+        },
+        /// An identity from a cloud or identity provider
+        #[serde(rename = "federated_actor")]
+        FederatedActor {
+            /// Who vouched for the identity
+            provider: AnalyticsFederatedActorProvider,
+            /// What the provider calls the identity
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            subject: Option<String>,
+        },
+        /// An API key
+        #[serde(rename = "api_actor")]
+        ApiActor {
+            /// ID of the API key
+            api_key_id: String,
+        },
+    }
 }
 
 open_string_enum! {

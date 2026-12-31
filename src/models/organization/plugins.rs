@@ -1,10 +1,8 @@
 //! Plugins and their marketplaces.
 
 use crate::api::resource::page_params;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 open_string_enum! {
     /// Whether members have a plugin, can have it, or cannot.
@@ -20,23 +18,20 @@ open_string_enum! {
     }
 }
 
-/// Whose plugin or marketplace it is.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum PluginOwner {
-    /// The organization
-    #[serde(rename = "organization")]
-    Organization,
-    /// A member
-    #[serde(rename = "user")]
-    User {
-        /// ID of the user
-        user_id: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whose plugin or marketplace it is.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum PluginOwner {
+        /// The organization
+        #[serde(rename = "organization")]
+        Organization,
+        /// A member
+        #[serde(rename = "user")]
+        User {
+            /// ID of the user
+            user_id: String,
+        },
+    }
 }
 
 open_string_enum! {
@@ -166,23 +161,20 @@ response_struct! {
     }
 }
 
-/// Who a preference is for.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum PluginInstallationTarget {
-    /// The organization
-    #[serde(rename = "organization")]
-    Organization,
-    /// An RBAC group
-    #[serde(rename = "rbac_group")]
-    RbacGroup {
-        /// ID of the RBAC group
-        rbac_group_id: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Who a preference is for.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum PluginInstallationTarget {
+        /// The organization
+        #[serde(rename = "organization")]
+        Organization,
+        /// An RBAC group
+        #[serde(rename = "rbac_group")]
+        RbacGroup {
+            /// ID of the RBAC group
+            rbac_group_id: String,
+        },
+    }
 }
 
 response_struct! {
@@ -330,29 +322,26 @@ response_struct! {
     }
 }
 
-/// Who created a plugin.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum PluginActor {
-    /// A person
-    #[serde(rename = "user_actor")]
-    UserActor {
-        /// Email address. `None` without a verified one
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        email_address: Option<String>,
-        /// ID of the user
-        user_id: String,
-    },
-    /// An API key
-    #[serde(rename = "api_actor")]
-    ApiActor {
-        /// ID of the API key
-        api_key_id: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Who created a plugin.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum PluginActor {
+        /// A person
+        #[serde(rename = "user_actor")]
+        UserActor {
+            /// Email address. `None` without a verified one
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            email_address: Option<String>,
+            /// ID of the user
+            user_id: String,
+        },
+        /// An API key
+        #[serde(rename = "api_actor")]
+        ApiActor {
+            /// ID of the API key
+            api_key_id: String,
+        },
+    }
 }
 
 open_string_enum! {
@@ -425,29 +414,26 @@ response_struct! {
     }
 }
 
-/// Who a plugin is shared with.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum PluginShareTarget {
-    /// The organization
-    #[serde(rename = "organization")]
-    Organization,
-    /// An RBAC group
-    #[serde(rename = "rbac_group")]
-    RbacGroup {
-        /// ID of the RBAC group
-        rbac_group_id: String,
-    },
-    /// A member
-    #[serde(rename = "organization_member")]
-    OrganizationMember {
-        /// ID of the user
-        user_id: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Who a plugin is shared with.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum PluginShareTarget {
+        /// The organization
+        #[serde(rename = "organization")]
+        Organization,
+        /// An RBAC group
+        #[serde(rename = "rbac_group")]
+        RbacGroup {
+            /// ID of the RBAC group
+            rbac_group_id: String,
+        },
+        /// A member
+        #[serde(rename = "organization_member")]
+        OrganizationMember {
+            /// ID of the user
+            user_id: String,
+        },
+    }
 }
 
 response_struct! {

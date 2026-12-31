@@ -5,50 +5,42 @@ mod bundle;
 pub use bundle::*;
 
 use crate::api::resource::page_params;
-use crate::models::macros::{request_struct, response_struct};
+use crate::models::macros::{open_tagged_enum, request_struct, response_struct};
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-/// What Claude does while a Slack guest is in the channel.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ClaudeTagGuestPolicy {
-    /// Allow it
-    #[serde(rename = "allow")]
-    Allow,
-    /// Limit what Claude does
-    #[serde(rename = "restrict")]
-    Restrict,
-    /// Only use what the channel has
-    #[serde(rename = "channel_only")]
-    ChannelOnly,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// What Claude does while a Slack guest is in the channel.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ClaudeTagGuestPolicy {
+        /// Allow it
+        #[serde(rename = "allow")]
+        Allow,
+        /// Limit what Claude does
+        #[serde(rename = "restrict")]
+        Restrict,
+        /// Only use what the channel has
+        #[serde(rename = "channel_only")]
+        ChannelOnly,
+    }
 }
 
-/// When Claude replies in a channel.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ClaudeTagReplyMode {
-    /// Claude decides when to reply
-    #[serde(rename = "automatic")]
-    Automatic,
-    /// Only when mentioned
-    #[serde(rename = "mention_only")]
-    MentionOnly,
-    /// To every message
-    #[serde(rename = "always_awake")]
-    AlwaysAwake,
-    /// In threads that it takes part in
-    #[serde(rename = "thread")]
-    Thread,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// When Claude replies in a channel.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ClaudeTagReplyMode {
+        /// Claude decides when to reply
+        #[serde(rename = "automatic")]
+        Automatic,
+        /// Only when mentioned
+        #[serde(rename = "mention_only")]
+        MentionOnly,
+        /// To every message
+        #[serde(rename = "always_awake")]
+        AlwaysAwake,
+        /// In threads that it takes part in
+        #[serde(rename = "thread")]
+        Thread,
+    }
 }
 
 response_struct! {
@@ -83,44 +75,41 @@ request_struct! {
     }
 }
 
-/// Where a setting comes from.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ClaudeTagSettingSource {
-    /// A Slack channel
-    #[serde(rename = "slack_channel")]
-    SlackChannel {
-        /// ID of the Slack channel
-        slack_channel_id: String,
-    },
-    /// A Slack workspace
-    #[serde(rename = "slack_workspace")]
-    SlackWorkspace {
-        /// ID of the Slack workspace
-        slack_workspace_id: String,
-    },
-    /// The channel that this one belongs to
-    #[serde(rename = "slack_parent_channel")]
-    SlackParentChannel {
-        /// ID of the Slack channel
-        slack_channel_id: String,
-    },
-    /// The organization's setting for Slack
-    #[serde(rename = "slack_default")]
-    SlackDefault,
-    /// The default
-    #[serde(rename = "default")]
-    Default,
-    /// The same channel in another workspace
-    #[serde(rename = "slack_grid_channel")]
-    SlackGridChannel {
-        /// Slack's own IDs
-        slack: ClaudeTagSlackChannelIdentifiers,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Where a setting comes from.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ClaudeTagSettingSource {
+        /// A Slack channel
+        #[serde(rename = "slack_channel")]
+        SlackChannel {
+            /// ID of the Slack channel
+            slack_channel_id: String,
+        },
+        /// A Slack workspace
+        #[serde(rename = "slack_workspace")]
+        SlackWorkspace {
+            /// ID of the Slack workspace
+            slack_workspace_id: String,
+        },
+        /// The channel that this one belongs to
+        #[serde(rename = "slack_parent_channel")]
+        SlackParentChannel {
+            /// ID of the Slack channel
+            slack_channel_id: String,
+        },
+        /// The organization's setting for Slack
+        #[serde(rename = "slack_default")]
+        SlackDefault,
+        /// The default
+        #[serde(rename = "default")]
+        Default,
+        /// The same channel in another workspace
+        #[serde(rename = "slack_grid_channel")]
+        SlackGridChannel {
+            /// Slack's own IDs
+            slack: ClaudeTagSlackChannelIdentifiers,
+        },
+    }
 }
 
 response_struct! {

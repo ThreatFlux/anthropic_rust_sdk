@@ -8,15 +8,13 @@ pub use thread::*;
 
 use crate::api::resource::page_params;
 use crate::models::common::{ContentBlock, SortOrder};
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use crate::models::managed_agents::agent::{
     AgentModel, AgentSkill, AgentTool, ExecutionIdentity, McpServer, MultiagentAdvisor,
     MultiagentInlineAgents,
 };
 use crate::types::TokenPage;
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::HashMap;
 
 open_string_enum! {
@@ -29,113 +27,98 @@ open_string_enum! {
     }
 }
 
-/// How to grade an outcome.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum OutcomeRubric {
-    /// A file
-    #[serde(rename = "file")]
-    File {
-        /// ID of the file
-        file_id: String,
-    },
-    /// Text
-    #[serde(rename = "text")]
-    Text {
-        /// Content
-        content: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// How to grade an outcome.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum OutcomeRubric {
+        /// A file
+        #[serde(rename = "file")]
+        File {
+            /// ID of the file
+            file_id: String,
+        },
+        /// Text
+        #[serde(rename = "text")]
+        Text {
+            /// Content
+            content: String,
+        },
+    }
 }
 
-/// An agent that a session's coordinator may start.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum SessionMultiagentCoordinatorAgent {
-    /// A saved agent
-    #[serde(rename = "agent")]
-    Agent(Box<SessionThreadAgent>),
-    /// A model to consult, which runs no tools
-    #[serde(rename = "advisor")]
-    Advisor {
-        /// Model ID
-        model: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// An agent that a session's coordinator may start.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SessionMultiagentCoordinatorAgent {
+        /// A saved agent
+        #[serde(rename = "agent")]
+        Agent(Box<SessionThreadAgent>),
+        /// A model to consult, which runs no tools
+        #[serde(rename = "advisor")]
+        Advisor {
+            /// Model ID
+            model: String,
+        },
+    }
 }
 
-/// Whether a session can start threads.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum SessionMultiagentSubagents {
-    /// Switched on
-    #[serde(rename = "enabled")]
-    Enabled {
-        /// Whether the agent may define unsaved agents when it starts session threads
-        inline_agents: MultiagentInlineAgents,
-        /// Saved agents that this agent may start as session threads
-        predefined_agents: Vec<SessionThreadAgent>,
-    },
-    /// Switched off
-    #[serde(rename = "disabled")]
-    Disabled,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether a session can start threads.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SessionMultiagentSubagents {
+        /// Switched on
+        #[serde(rename = "enabled")]
+        Enabled {
+            /// Whether the agent may define unsaved agents when it starts session threads
+            inline_agents: MultiagentInlineAgents,
+            /// Saved agents that this agent may start as session threads
+            predefined_agents: Vec<SessionThreadAgent>,
+        },
+        /// Switched off
+        #[serde(rename = "disabled")]
+        Disabled,
+    }
 }
 
-/// Whether a session can start workflow runs.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum SessionMultiagentWorkflows {
-    /// Switched on
-    #[serde(rename = "enabled")]
-    Enabled {
-        /// Whether the agent may define unsaved agents when it starts session threads
-        inline_agents: MultiagentInlineAgents,
-        /// Saved agents that this agent may start as session threads
-        predefined_agents: Vec<SessionThreadAgent>,
-    },
-    /// Switched off
-    #[serde(rename = "disabled")]
-    Disabled,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether a session can start workflow runs.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SessionMultiagentWorkflows {
+        /// Switched on
+        #[serde(rename = "enabled")]
+        Enabled {
+            /// Whether the agent may define unsaved agents when it starts session threads
+            inline_agents: MultiagentInlineAgents,
+            /// Saved agents that this agent may start as session threads
+            predefined_agents: Vec<SessionThreadAgent>,
+        },
+        /// Switched off
+        #[serde(rename = "disabled")]
+        Disabled,
+    }
 }
 
-/// How a session's agent works with other agents.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum SessionMultiagent {
-    /// A coordinator with a list of agents
-    #[serde(rename = "coordinator")]
-    Coordinator {
-        /// Agents that the coordinator may start as session threads
-        agents: Vec<SessionMultiagentCoordinatorAgent>,
-    },
-    /// Advisor, session threads and workflow runs, each switched on separately
-    #[serde(rename = "multiagent_20261001")]
-    Multiagent {
-        /// Whether the primary thread can consult an advisor model
-        advisor: MultiagentAdvisor,
-        /// Whether the agent can start session threads
-        subagents: SessionMultiagentSubagents,
-        /// Whether the agent can start workflow runs
-        workflows: SessionMultiagentWorkflows,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// How a session's agent works with other agents.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SessionMultiagent {
+        /// A coordinator with a list of agents
+        #[serde(rename = "coordinator")]
+        Coordinator {
+            /// Agents that the coordinator may start as session threads
+            agents: Vec<SessionMultiagentCoordinatorAgent>,
+        },
+        /// Advisor, session threads and workflow runs, each switched on separately
+        #[serde(rename = "multiagent_20261001")]
+        Multiagent {
+            /// Whether the primary thread can consult an advisor model
+            advisor: MultiagentAdvisor,
+            /// Whether the agent can start session threads
+            subagents: SessionMultiagentSubagents,
+            /// Whether the agent can start workflow runs
+            workflows: SessionMultiagentWorkflows,
+        },
+    }
 }
 
 response_struct! {
@@ -225,20 +208,17 @@ response_struct! {
     }
 }
 
-/// Whether an agent keeps working while its tools run.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum SessionAsyncTools {
-    /// Switched on
-    #[serde(rename = "enabled")]
-    Enabled,
-    /// Switched off
-    #[serde(rename = "disabled")]
-    Disabled,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether an agent keeps working while its tools run.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SessionAsyncTools {
+        /// Switched on
+        #[serde(rename = "enabled")]
+        Enabled,
+        /// Switched off
+        #[serde(rename = "disabled")]
+        Disabled,
+    }
 }
 
 response_struct! {
@@ -365,79 +345,76 @@ response_struct! {
     }
 }
 
-/// An event to send to a session.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum SendEvent {
-    /// A message from the user
-    #[serde(rename = "user.message")]
-    UserMessage {
-        /// Content
-        content: Vec<ContentBlock>,
-    },
-    /// A request to stop the current turn
-    #[serde(rename = "user.interrupt")]
-    UserInterrupt {
-        /// ID of the session thread
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        session_thread_id: Option<String>,
-    },
-    /// An answer to a tool call that waited for confirmation
-    #[serde(rename = "user.tool_confirmation")]
-    UserToolConfirmation {
-        /// Outcome
-        result: ToolConfirmation,
-        /// ID of the tool-use event that this answers
-        tool_use_id: String,
-        /// Reason for a denial, shown to the agent
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        deny_message: Option<String>,
-    },
-    /// The result of a custom tool
-    #[serde(rename = "user.custom_tool_result")]
-    UserCustomToolResult {
-        /// ID of the `agent.custom_tool_use` event that this answers
-        custom_tool_use_id: String,
-        /// Content
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        content: Option<Vec<ContentBlock>>,
-        /// Whether the tool failed
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        is_error: Option<bool>,
-    },
-    /// An outcome to work toward
-    #[serde(rename = "user.define_outcome")]
-    UserDefineOutcome {
-        /// Description
-        description: String,
-        /// How to grade the outcome
-        rubric: OutcomeRubric,
-        /// How many times to evaluate and revise before giving up
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        max_iterations: Option<i64>,
-    },
-    /// The result of a built-in tool that your worker ran
-    #[serde(rename = "user.tool_result")]
-    UserToolResult {
-        /// ID of the tool-use event that this answers
-        tool_use_id: String,
-        /// Content
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        content: Option<Vec<ContentBlock>>,
-        /// Whether the tool failed
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        is_error: Option<bool>,
-    },
-    /// An instruction with system-prompt authority
-    #[serde(rename = "system.message")]
-    SystemMessage {
-        /// Content
-        content: Vec<ContentBlock>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// An event to send to a session.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SendEvent {
+        /// A message from the user
+        #[serde(rename = "user.message")]
+        UserMessage {
+            /// Content
+            content: Vec<ContentBlock>,
+        },
+        /// A request to stop the current turn
+        #[serde(rename = "user.interrupt")]
+        UserInterrupt {
+            /// ID of the session thread
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            session_thread_id: Option<String>,
+        },
+        /// An answer to a tool call that waited for confirmation
+        #[serde(rename = "user.tool_confirmation")]
+        UserToolConfirmation {
+            /// Outcome
+            result: ToolConfirmation,
+            /// ID of the tool-use event that this answers
+            tool_use_id: String,
+            /// Reason for a denial, shown to the agent
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            deny_message: Option<String>,
+        },
+        /// The result of a custom tool
+        #[serde(rename = "user.custom_tool_result")]
+        UserCustomToolResult {
+            /// ID of the `agent.custom_tool_use` event that this answers
+            custom_tool_use_id: String,
+            /// Content
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            content: Option<Vec<ContentBlock>>,
+            /// Whether the tool failed
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            is_error: Option<bool>,
+        },
+        /// An outcome to work toward
+        #[serde(rename = "user.define_outcome")]
+        UserDefineOutcome {
+            /// Description
+            description: String,
+            /// How to grade the outcome
+            rubric: OutcomeRubric,
+            /// How many times to evaluate and revise before giving up
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            max_iterations: Option<i64>,
+        },
+        /// The result of a built-in tool that your worker ran
+        #[serde(rename = "user.tool_result")]
+        UserToolResult {
+            /// ID of the tool-use event that this answers
+            tool_use_id: String,
+            /// Content
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            content: Option<Vec<ContentBlock>>,
+            /// Whether the tool failed
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            is_error: Option<bool>,
+        },
+        /// An instruction with system-prompt authority
+        #[serde(rename = "system.message")]
+        SystemMessage {
+            /// Content
+            content: Vec<ContentBlock>,
+        },
+    }
 }
 
 open_string_enum! {
@@ -474,26 +451,26 @@ request_struct! {
     }
 }
 
-/// Which agent a session or deployment runs.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum SessionAgentRef {
-    /// A saved agent
-    #[serde(rename = "agent")]
-    Agent {
-        /// ID
-        id: String,
-        /// Version number
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        version: Option<i64>,
-    },
-    /// A saved agent with some settings replaced for one session.
-    #[serde(rename = "agent_with_overrides")]
-    AgentWithOverrides(Box<AgentWithOverrides>),
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Which agent a session or deployment runs.
+    ///
+    /// The API also takes a bare agent ID. JSON with one reads as `Unknown` and is
+    /// sent as it is.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SessionAgentRef or String {
+        /// A saved agent
+        #[serde(rename = "agent")]
+        Agent {
+            /// ID
+            id: String,
+            /// Version number
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            version: Option<i64>,
+        },
+        /// A saved agent with some settings replaced for one session.
+        #[serde(rename = "agent_with_overrides")]
+        AgentWithOverrides(Box<AgentWithOverrides>),
+    }
 }
 
 request_struct! {

@@ -1,32 +1,27 @@
 //! Vaults and the credentials in them.
 
 use crate::api::resource::page_params;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use crate::models::message::FieldUpdate;
 use crate::models::secret::SecretString;
 use crate::types::TokenPage;
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::HashMap;
 
-/// How a token endpoint is authenticated with.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum TokenEndpointAuthMethod {
-    /// None
-    #[serde(rename = "none")]
-    None,
-    /// HTTP Basic authentication
-    #[serde(rename = "client_secret_basic")]
-    ClientSecretBasic,
-    /// The client secret in the request body
-    #[serde(rename = "client_secret_post")]
-    ClientSecretPost,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// How a token endpoint is authenticated with.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum TokenEndpointAuthMethod {
+        /// None
+        #[serde(rename = "none")]
+        None,
+        /// HTTP Basic authentication
+        #[serde(rename = "client_secret_basic")]
+        ClientSecretBasic,
+        /// The client secret in the request body
+        #[serde(rename = "client_secret_post")]
+        ClientSecretPost,
+    }
 }
 
 response_struct! {
@@ -61,61 +56,55 @@ response_struct! {
     }
 }
 
-/// Which hosts a secret may be sent to.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum CredentialNetworking {
-    /// Any host
-    #[serde(rename = "unrestricted")]
-    Unrestricted,
-    /// Only the hosts listed
-    #[serde(rename = "limited")]
-    Limited {
-        /// Domains that the container can reach
-        allowed_hosts: Vec<String>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Which hosts a secret may be sent to.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum CredentialNetworking {
+        /// Any host
+        #[serde(rename = "unrestricted")]
+        Unrestricted,
+        /// Only the hosts listed
+        #[serde(rename = "limited")]
+        Limited {
+            /// Domains that the container can reach
+            allowed_hosts: Vec<String>,
+        },
+    }
 }
 
-/// A credential without its secrets.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum CredentialAuth {
-    /// OAuth, for an MCP server
-    #[serde(rename = "mcp_oauth")]
-    McpOauth {
-        /// URL of the MCP server that the credential is for
-        mcp_server_url: String,
-        /// When the access token expires
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        expires_at: Option<Timestamp>,
-        /// How to renew the access token
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        refresh: Option<McpOAuthRefresh>,
-    },
-    /// A fixed bearer token, for an MCP server
-    #[serde(rename = "static_bearer")]
-    StaticBearer {
-        /// URL of the MCP server that the credential is for
-        mcp_server_url: String,
-    },
-    /// A secret behind an environment variable
-    #[serde(rename = "environment_variable")]
-    EnvironmentVariable {
-        /// Where in a request the secret may be filled in
-        injection_location: InjectionLocation,
-        /// What can be reached over the network
-        networking: CredentialNetworking,
-        /// Name of the environment variable
-        secret_name: String,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// A credential without its secrets.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum CredentialAuth {
+        /// OAuth, for an MCP server
+        #[serde(rename = "mcp_oauth")]
+        McpOauth {
+            /// URL of the MCP server that the credential is for
+            mcp_server_url: String,
+            /// When the access token expires
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            expires_at: Option<Timestamp>,
+            /// How to renew the access token
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            refresh: Option<McpOAuthRefresh>,
+        },
+        /// A fixed bearer token, for an MCP server
+        #[serde(rename = "static_bearer")]
+        StaticBearer {
+            /// URL of the MCP server that the credential is for
+            mcp_server_url: String,
+        },
+        /// A secret behind an environment variable
+        #[serde(rename = "environment_variable")]
+        EnvironmentVariable {
+            /// Where in a request the secret may be filled in
+            injection_location: InjectionLocation,
+            /// What can be reached over the network
+            networking: CredentialNetworking,
+            /// Name of the environment variable
+            secret_name: String,
+        },
+    }
 }
 
 response_struct! {
@@ -282,29 +271,26 @@ response_struct! {
     }
 }
 
-/// How to authenticate with a token endpoint.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum TokenEndpointAuthParams {
-    /// None
-    #[serde(rename = "none")]
-    None,
-    /// HTTP Basic authentication
-    #[serde(rename = "client_secret_basic")]
-    ClientSecretBasic {
-        /// OAuth client secret
-        client_secret: SecretString,
-    },
-    /// The client secret in the request body
-    #[serde(rename = "client_secret_post")]
-    ClientSecretPost {
-        /// OAuth client secret
-        client_secret: SecretString,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// How to authenticate with a token endpoint.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum TokenEndpointAuthParams {
+        /// None
+        #[serde(rename = "none")]
+        None,
+        /// HTTP Basic authentication
+        #[serde(rename = "client_secret_basic")]
+        ClientSecretBasic {
+            /// OAuth client secret
+            client_secret: SecretString,
+        },
+        /// The client secret in the request body
+        #[serde(rename = "client_secret_post")]
+        ClientSecretPost {
+            /// OAuth client secret
+            client_secret: SecretString,
+        },
+    }
 }
 
 request_struct! {
@@ -347,23 +333,20 @@ request_struct! {
     }
 }
 
-/// Which hosts a secret may be sent to.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum CredentialNetworkingParams {
-    /// Any host
-    #[serde(rename = "unrestricted")]
-    Unrestricted,
-    /// Only the hosts listed
-    #[serde(rename = "limited")]
-    Limited {
-        /// Domains that the container can reach
-        allowed_hosts: Vec<String>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Which hosts a secret may be sent to.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum CredentialNetworkingParams {
+        /// Any host
+        #[serde(rename = "unrestricted")]
+        Unrestricted,
+        /// Only the hosts listed
+        #[serde(rename = "limited")]
+        Limited {
+            /// Domains that the container can reach
+            allowed_hosts: Vec<String>,
+        },
+    }
 }
 
 request_struct! {
@@ -396,52 +379,46 @@ request_struct! {
     }
 }
 
-/// A credential to store, with its secrets.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum CredentialAuthParams {
-    /// OAuth, for an MCP server
-    #[serde(rename = "mcp_oauth")]
-    McpOauth(McpOAuthParams),
-    /// A fixed bearer token, for an MCP server
-    #[serde(rename = "static_bearer")]
-    StaticBearer {
-        /// The bearer token
-        token: SecretString,
-        /// URL of the MCP server that the credential is for
-        mcp_server_url: String,
-    },
-    /// A secret behind an environment variable
-    #[serde(rename = "environment_variable")]
-    EnvironmentVariable(EnvironmentVariableParams),
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// A credential to store, with its secrets.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum CredentialAuthParams {
+        /// OAuth, for an MCP server
+        #[serde(rename = "mcp_oauth")]
+        McpOauth(McpOAuthParams),
+        /// A fixed bearer token, for an MCP server
+        #[serde(rename = "static_bearer")]
+        StaticBearer {
+            /// The bearer token
+            token: SecretString,
+            /// URL of the MCP server that the credential is for
+            mcp_server_url: String,
+        },
+        /// A secret behind an environment variable
+        #[serde(rename = "environment_variable")]
+        EnvironmentVariable(EnvironmentVariableParams),
+    }
 }
 
-/// A change to how a token endpoint is authenticated with.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum TokenEndpointAuthUpdate {
-    /// HTTP Basic authentication
-    #[serde(rename = "client_secret_basic")]
-    ClientSecretBasic {
-        /// OAuth client secret
-        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
-        client_secret: FieldUpdate<SecretString>,
-    },
-    /// The client secret in the request body
-    #[serde(rename = "client_secret_post")]
-    ClientSecretPost {
-        /// OAuth client secret
-        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
-        client_secret: FieldUpdate<SecretString>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// A change to how a token endpoint is authenticated with.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum TokenEndpointAuthUpdate {
+        /// HTTP Basic authentication
+        #[serde(rename = "client_secret_basic")]
+        ClientSecretBasic {
+            /// OAuth client secret
+            #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+            client_secret: FieldUpdate<SecretString>,
+        },
+        /// The client secret in the request body
+        #[serde(rename = "client_secret_post")]
+        ClientSecretPost {
+            /// OAuth client secret
+            #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+            client_secret: FieldUpdate<SecretString>,
+        },
+    }
 }
 
 request_struct! {
@@ -472,47 +449,44 @@ request_struct! {
     }
 }
 
-/// A change to a stored credential.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum CredentialAuthUpdate {
-    /// OAuth, for an MCP server
-    #[serde(rename = "mcp_oauth")]
-    McpOauth {
-        /// OAuth access token
-        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
-        access_token: FieldUpdate<SecretString>,
-        /// When the access token expires
-        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
-        expires_at: FieldUpdate<Timestamp>,
-        /// How to renew the access token
-        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
-        refresh: FieldUpdate<McpOAuthRefreshUpdate>,
-    },
-    /// A fixed bearer token, for an MCP server
-    #[serde(rename = "static_bearer")]
-    StaticBearer {
-        /// The bearer token
-        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
-        token: FieldUpdate<SecretString>,
-    },
-    /// A secret behind an environment variable
-    #[serde(rename = "environment_variable")]
-    EnvironmentVariable {
-        /// Where in a request the secret may be filled in
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        injection_location: Option<InjectionLocationUpdate>,
-        /// What can be reached over the network
-        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
-        networking: FieldUpdate<CredentialNetworkingParams>,
-        /// The secret to fill in. It is never returned
-        #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
-        secret_value: FieldUpdate<SecretString>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// A change to a stored credential.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum CredentialAuthUpdate {
+        /// OAuth, for an MCP server
+        #[serde(rename = "mcp_oauth")]
+        McpOauth {
+            /// OAuth access token
+            #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+            access_token: FieldUpdate<SecretString>,
+            /// When the access token expires
+            #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+            expires_at: FieldUpdate<Timestamp>,
+            /// How to renew the access token
+            #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+            refresh: FieldUpdate<McpOAuthRefreshUpdate>,
+        },
+        /// A fixed bearer token, for an MCP server
+        #[serde(rename = "static_bearer")]
+        StaticBearer {
+            /// The bearer token
+            #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+            token: FieldUpdate<SecretString>,
+        },
+        /// A secret behind an environment variable
+        #[serde(rename = "environment_variable")]
+        EnvironmentVariable {
+            /// Where in a request the secret may be filled in
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            injection_location: Option<InjectionLocationUpdate>,
+            /// What can be reached over the network
+            #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+            networking: FieldUpdate<CredentialNetworkingParams>,
+            /// The secret to fill in. It is never returned
+            #[serde(default, skip_serializing_if = "FieldUpdate::is_missing")]
+            secret_value: FieldUpdate<SecretString>,
+        },
+    }
 }
 
 request_struct! {

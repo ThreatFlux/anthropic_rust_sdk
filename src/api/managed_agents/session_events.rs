@@ -211,8 +211,13 @@ pub(super) async fn open_stream(
 pub(super) fn body_with_initial_events(request: &impl Serialize) -> Result<Value> {
     let body = serde_json::to_value(request)?;
     if let Some(events) = body.get("initial_events") {
+        if !events.is_array() {
+            return Err(AnthropicError::invalid_input(
+                "initial_events must be an array",
+            ));
+        }
         let events = Vec::<SendEvent>::deserialize(events)
-            .map_err(|_| AnthropicError::invalid_input("initial_events must be an array"))?;
+            .map_err(|error| AnthropicError::invalid_input(format!("initial_events: {error}")))?;
         events.iter().try_for_each(validate_send_event)?;
     }
     Ok(body)
@@ -221,32 +226,18 @@ pub(super) fn body_with_initial_events(request: &impl Serialize) -> Result<Value
 fn validate_send_event(event: &SendEvent) -> Result<()> {
     match event {
         SendEvent::UserMessage { content } => validate_user_content(content),
-        SendEvent::Unknown(raw) => match serde_json::from_value(raw.clone())? {
-            SendEvent::Unknown(_) => match raw.get("type").and_then(Value::as_str) {
-                None => Err(AnthropicError::invalid_input(
-                    "a session event needs a type",
-                )),
-                Some(kind) if SENDABLE.contains(&kind) => Err(AnthropicError::invalid_input(
-                    format!("malformed {kind} event"),
-                )),
-                Some(_) => Ok(()),
-            },
-            known => validate_send_event(&known),
-        },
+        SendEvent::Unknown(raw) => {
+            let event = serde_json::from_value(raw.clone()).map_err(|error| {
+                AnthropicError::invalid_input(format!("malformed session event: {error}"))
+            })?;
+            match event {
+                SendEvent::Unknown(_) => Ok(()),
+                known => validate_send_event(&known),
+            }
+        }
         _ => Ok(()),
     }
 }
-
-/// The kinds of [`SendEvent`].
-const SENDABLE: [&str; 7] = [
-    "user.message",
-    "user.interrupt",
-    "user.tool_confirmation",
-    "user.custom_tool_result",
-    "user.define_outcome",
-    "user.tool_result",
-    "system.message",
-];
 
 fn validate_user_content(content: &[ContentBlock]) -> Result<()> {
     for block in content {

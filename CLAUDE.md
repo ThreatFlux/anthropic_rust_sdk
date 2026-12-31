@@ -101,7 +101,7 @@ cargo run --example sdk_migration
 - `MessageBuilder`: Constructs message requests with presets (creative, analytical, code_generation)
 - `BatchBuilder`: Builds batch processing requests
 
-**Models (`src/models/`)**: Strongly typed request/response structures matching Anthropic's API schema. New types use the macros in `src/models/macros.rs`: `open_string_enum!`, `request_struct!` and `response_struct!`. They keep unknown values and fields.
+**Models (`src/models/`)**: Strongly typed request/response structures matching Anthropic's API schema. New types use the macros in `src/models/macros.rs`: `open_string_enum!`, `open_tagged_enum!`, `request_struct!` and `response_struct!`. They keep unknown values, kinds and fields, and a known kind with wrong fields is an error.
 
 **Tool runner (`src/tool_runner/`)**: Optional bounded loop over registered tools, including background tools
 

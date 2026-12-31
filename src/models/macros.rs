@@ -238,4 +238,67 @@ macro_rules! response_struct {
     };
 }
 
-pub(crate) use {open_string_enum, request_struct, response_struct};
+/// Declare an enum of objects that a `type` field tells apart.
+///
+/// The API can add kinds to any of them. An object of a kind that the enum does
+/// not list is kept whole in `Unknown`, which this macro adds, and serializes
+/// back unchanged. An object of a listed kind has to match its variant:
+/// otherwise reading it fails with the error of the field at fault, and so does
+/// anything without a `type`.
+///
+/// Some fields also take a bare string in place of the object. For their enums,
+/// `or String` after the name keeps that string in `Unknown` too.
+macro_rules! open_tagged_enum {
+    (
+        $(#[doc = $doc:expr])*
+        #[derive($($derive:ident),+ $(,)?)]
+        $(#[serde(rename_all = $case:literal)])?
+        $(#[allow($($lint:tt)+)])?
+        pub enum $name:ident $(or $bare:ident)? { $($variants:tt)+ }
+    ) => {
+        $(#[doc = $doc])*
+        #[derive($($derive,)+ serde::Serialize)]
+        #[serde(tag = "type" $(, rename_all = $case)?)]
+        $(#[allow($($lint)+)])?
+        #[non_exhaustive]
+        pub enum $name {
+            $($variants)+
+            /// A kind this SDK does not know, kept as received
+            #[serde(untagged)]
+            Unknown(serde_json::Value),
+        }
+
+        const _: () = {
+            type Open = $name;
+
+            // The derived reader of `$name` without its `Unknown`. That one
+            // would also take known kinds with wrong fields.
+            #[derive(serde::Deserialize)]
+            #[serde(remote = "Open", tag = "type" $(, rename_all = $case)?)]
+            #[allow(dead_code, clippy::enum_variant_names, clippy::large_enum_variant)]
+            enum Known { $($variants)+ }
+
+            impl<'de> serde::Deserialize<'de> for $name {
+                fn deserialize<D: serde::Deserializer<'de>>(
+                    deserializer: D,
+                ) -> std::result::Result<Self, D::Error> {
+                    use crate::models::tagged::{kind_only, KindError};
+                    let value = serde_json::Value::deserialize(deserializer)?;
+                    $(
+                        if <$bare>::deserialize(&value).is_ok() {
+                            return Ok(Self::Unknown(value));
+                        }
+                    )?
+                    if let Some(kind) = value.get("type").and_then(serde_json::Value::as_str) {
+                        if let Err(KindError::Unfamiliar) = Known::deserialize(kind_only(kind)) {
+                            return Ok(Self::Unknown(value));
+                        }
+                    }
+                    Known::deserialize(value).map_err(serde::de::Error::custom)
+                }
+            }
+        };
+    };
+}
+
+pub(crate) use {open_string_enum, open_tagged_enum, request_struct, response_struct};

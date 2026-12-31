@@ -2,12 +2,11 @@
 
 use crate::api::resource::page_params;
 use crate::models::common::SortOrder;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use crate::models::secret::SecretString;
 use crate::types::TokenPage;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::HashMap;
 
 open_string_enum! {
@@ -70,23 +69,21 @@ request_struct! {
     }
 }
 
-/// How the platform established that a profile meets a policy.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum PolicyAttestation {
-    /// The entity is in a version of the policy's eligibility list
-    List {
-        /// ID of that version
-        eligibility_list_id: String,
-    },
-    /// The platform applied the policy's definition itself
-    Policy,
-    /// Not stated. Responses only
-    Unspecified,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// How the platform established that a profile meets a policy.
+    #[derive(Debug, Clone, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum PolicyAttestation {
+        /// The entity is in a version of the policy's eligibility list
+        List {
+            /// ID of that version
+            eligibility_list_id: String,
+        },
+        /// The platform applied the policy's definition itself
+        Policy,
+        /// Not stated. Responses only
+        Unspecified,
+    }
 }
 
 open_string_enum! {
@@ -149,18 +146,17 @@ response_struct! {
     }
 }
 
-/// A limit that Anthropic has placed on an entity.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum EnforcementAction {
-    /// The end user is served in part or not at all until this is resolved
-    Restriction(EnforcementActionDetails),
-    /// The end user is no longer served
-    Ban(EnforcementActionDetails),
-    /// A kind this SDK does not know. Treat it as a restriction
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// A limit that Anthropic has placed on an entity. Treat an unknown kind as
+    /// a restriction.
+    #[derive(Debug, Clone, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum EnforcementAction {
+        /// The end user is served in part or not at all until this is resolved
+        Restriction(EnforcementActionDetails),
+        /// The end user is no longer served
+        Ban(EnforcementActionDetails),
+    }
 }
 
 open_string_enum! {
@@ -380,16 +376,14 @@ response_struct! {
     }
 }
 
-/// What the person who opens an action URL does there.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum UserProfileAction {
-    /// Enroll the end user in a program
-    EnrollEndUser,
-    /// A kind this SDK does not know, sent as it is
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// What the person who opens an action URL does there.
+    #[derive(Debug, Clone, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum UserProfileAction {
+        /// Enroll the end user in a program
+        EnrollEndUser,
+    }
 }
 
 request_struct! {
@@ -515,28 +509,26 @@ response_struct! {
     }
 }
 
-/// Customer-managed encryption keys of a profile, on Google Cloud.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum CmekControl {
-    /// Off
-    Disabled {
-        /// Keys that regions used before
-        retired_keys: Vec<RetiredKey>,
-    },
-    /// On, with a key for one region or more
-    Enabled {
-        /// ID of the external key by region code
-        external_key_ids: HashMap<String, String>,
-        /// Keys that regions used before
-        retired_keys: Vec<RetiredKey>,
-        /// State by region code
-        status: HashMap<String, CmekRegionStatus>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Customer-managed encryption keys of a profile, on Google Cloud.
+    #[derive(Debug, Clone, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum CmekControl {
+        /// Off
+        Disabled {
+            /// Keys that regions used before
+            retired_keys: Vec<RetiredKey>,
+        },
+        /// On, with a key for one region or more
+        Enabled {
+            /// ID of the external key by region code
+            external_key_ids: HashMap<String, String>,
+            /// Keys that regions used before
+            retired_keys: Vec<RetiredKey>,
+            /// State by region code
+            status: HashMap<String, CmekRegionStatus>,
+        },
+    }
 }
 
 request_struct! {
@@ -624,28 +616,26 @@ response_struct! {
     }
 }
 
-/// Customer-owned storage of a profile, on Google Cloud.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum StorageControl {
-    /// Off
-    Disabled {
-        /// Buckets that regions used before
-        retired_buckets: Vec<RetiredBucket>,
-    },
-    /// On, with a bucket for one region or more
-    Enabled {
-        /// Bucket by region code
-        buckets: HashMap<String, StorageBucket>,
-        /// Buckets that regions used before
-        retired_buckets: Vec<RetiredBucket>,
-        /// State by region code
-        status: HashMap<String, StorageRegionStatus>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Customer-owned storage of a profile, on Google Cloud.
+    #[derive(Debug, Clone, PartialEq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum StorageControl {
+        /// Off
+        Disabled {
+            /// Buckets that regions used before
+            retired_buckets: Vec<RetiredBucket>,
+        },
+        /// On, with a bucket for one region or more
+        Enabled {
+            /// Bucket by region code
+            buckets: HashMap<String, StorageBucket>,
+            /// Buckets that regions used before
+            retired_buckets: Vec<RetiredBucket>,
+            /// State by region code
+            status: HashMap<String, StorageRegionStatus>,
+        },
+    }
 }
 
 response_struct! {

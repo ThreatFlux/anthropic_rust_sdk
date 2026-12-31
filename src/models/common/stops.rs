@@ -59,26 +59,24 @@ pub struct StopDetails {
     pub extra: HashMap<String, serde_json::Value>,
 }
 
-/// Whether a stopped turn can be continued, and with which token.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-#[non_exhaustive]
-pub enum ResumptionState {
-    /// Send the token back, with the response's content as the last assistant message
-    Available {
-        /// Opaque continuation token
-        token: String,
-    },
-    /// Another model can take over the refused turn with this token
-    AvailableOnOtherModel {
-        /// Opaque continuation token
-        token: String,
-    },
-    /// This stop has no token
-    Unavailable,
-    /// A state this SDK does not know, as sent
-    #[serde(untagged)]
-    Unknown(serde_json::Value),
+open_tagged_enum! {
+    /// Whether a stopped turn can be continued, and with which token.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum ResumptionState {
+        /// Send the token back, with the response's content as the last assistant message
+        Available {
+            /// Opaque continuation token
+            token: String,
+        },
+        /// Another model can take over the refused turn with this token
+        AvailableOnOtherModel {
+            /// Opaque continuation token
+            token: String,
+        },
+        /// This stop has no token
+        Unavailable,
+    }
 }
 
 impl StopDetails {

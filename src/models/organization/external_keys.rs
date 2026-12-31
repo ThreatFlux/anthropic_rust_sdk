@@ -1,25 +1,20 @@
 //! Your own encryption keys.
 
 use crate::api::resource::page_params;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-/// Whether a workspace uses a key.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ExternalKeyAttachment {
-    /// In use by a workspace
-    #[serde(rename = "attached")]
-    Attached,
-    /// Not in use
-    #[serde(rename = "unattached")]
-    Unattached,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whether a workspace uses a key.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ExternalKeyAttachment {
+        /// In use by a workspace
+        #[serde(rename = "attached")]
+        Attached,
+        /// Not in use
+        #[serde(rename = "unattached")]
+        Unattached,
+    }
 }
 
 request_struct! {
@@ -40,35 +35,32 @@ request_struct! {
     }
 }
 
-/// A key in a cloud provider's key service.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ExternalKeyProviderConfig {
-    /// Amazon Web Services
-    #[serde(rename = "aws")]
-    Aws {
-        /// ARN of the KMS key
-        kms_arn: String,
-        /// Region
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        region: Option<String>,
-        /// ARN of the IAM role
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        role_arn: Option<String>,
-    },
-    /// Google Cloud
-    #[serde(rename = "gcp")]
-    Gcp {
-        /// Name of the key in the vault
-        key_name: String,
-    },
-    /// Microsoft Azure
-    #[serde(rename = "azure")]
-    Azure(AzureExternalKeyConfig),
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// A key in a cloud provider's key service.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ExternalKeyProviderConfig {
+        /// Amazon Web Services
+        #[serde(rename = "aws")]
+        Aws {
+            /// ARN of the KMS key
+            kms_arn: String,
+            /// Region
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            region: Option<String>,
+            /// ARN of the IAM role
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            role_arn: Option<String>,
+        },
+        /// Google Cloud
+        #[serde(rename = "gcp")]
+        Gcp {
+            /// Name of the key in the vault
+            key_name: String,
+        },
+        /// Microsoft Azure
+        #[serde(rename = "azure")]
+        Azure(AzureExternalKeyConfig),
+    }
 }
 
 response_struct! {

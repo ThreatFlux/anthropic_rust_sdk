@@ -1,38 +1,33 @@
 //! Environments and their work queues.
 
 use crate::api::resource::page_params;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use crate::models::secret::SecretString;
 use crate::types::TokenPage;
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::HashMap;
 
-/// What a container can reach over the network.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum NetworkingConfig {
-    /// Any host
-    #[serde(rename = "unrestricted")]
-    Unrestricted,
-    /// Only the hosts listed
-    #[serde(rename = "limited")]
-    Limited {
-        /// Whether the agent's MCP servers are reachable without being in `allowed_hosts`
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        allow_mcp_servers: Option<bool>,
-        /// Whether public package registries are reachable without being in `allowed_hosts`
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        allow_package_managers: Option<bool>,
-        /// Domains that the container can reach
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        allowed_hosts: Option<Vec<String>>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// What a container can reach over the network.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum NetworkingConfig {
+        /// Any host
+        #[serde(rename = "unrestricted")]
+        Unrestricted,
+        /// Only the hosts listed
+        #[serde(rename = "limited")]
+        Limited {
+            /// Whether the agent's MCP servers are reachable without being in `allowed_hosts`
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            allow_mcp_servers: Option<bool>,
+            /// Whether public package registries are reachable without being in `allowed_hosts`
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            allow_package_managers: Option<bool>,
+            /// Domains that the container can reach
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            allowed_hosts: Option<Vec<String>>,
+        },
+    }
 }
 
 request_struct! {
@@ -55,27 +50,24 @@ request_struct! {
     }
 }
 
-/// Where sessions run.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum EnvironmentConfig {
-    /// A container run by Anthropic
-    #[serde(rename = "cloud")]
-    Cloud {
-        /// What can be reached over the network
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        networking: Option<NetworkingConfig>,
-        /// Packages to install in the container
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        packages: Option<EnvironmentPackages>,
-    },
-    /// A container on your own machines
-    #[serde(rename = "self_hosted")]
-    SelfHosted,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Where sessions run.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum EnvironmentConfig {
+        /// A container run by Anthropic
+        #[serde(rename = "cloud")]
+        Cloud {
+            /// What can be reached over the network
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            networking: Option<NetworkingConfig>,
+            /// Packages to install in the container
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            packages: Option<EnvironmentPackages>,
+        },
+        /// A container on your own machines
+        #[serde(rename = "self_hosted")]
+        SelfHosted,
+    }
 }
 
 open_string_enum! {

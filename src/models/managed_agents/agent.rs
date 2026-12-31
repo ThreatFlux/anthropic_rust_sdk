@@ -7,30 +7,25 @@ pub use multiagent::*;
 pub use tool::*;
 
 use crate::api::resource::page_params;
-use crate::models::macros::{open_string_enum, request_struct, response_struct};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
 use crate::types::TokenPage;
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::HashMap;
 
-/// Whose identity a run acts as.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum ExecutionIdentity {
-    /// An IAM role of yours
-    #[serde(rename = "aws_role")]
-    AwsRole {
-        /// ARN of the IAM role
-        role_arn: String,
-    },
-    /// The workspace's service account
-    #[serde(rename = "service_account")]
-    ServiceAccount,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// Whose identity a run acts as.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum ExecutionIdentity {
+        /// An IAM role of yours
+        #[serde(rename = "aws_role")]
+        AwsRole {
+            /// ARN of the IAM role
+            role_arn: String,
+        },
+        /// The workspace's service account
+        #[serde(rename = "service_account")]
+        ServiceAccount,
+    }
 }
 
 request_struct! {
@@ -46,29 +41,29 @@ request_struct! {
     }
 }
 
-/// How much work the model puts into each inference call.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum AgentEffort {
-    /// `low`
-    #[serde(rename = "low")]
-    Low,
-    /// `medium`
-    #[serde(rename = "medium")]
-    Medium,
-    /// `high`
-    #[serde(rename = "high")]
-    High,
-    /// `xhigh`
-    #[serde(rename = "xhigh")]
-    Xhigh,
-    /// `max`
-    #[serde(rename = "max")]
-    Max,
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// How much work the model puts into each inference call.
+    ///
+    /// The API also takes the bare level, like `"high"`. JSON with one reads as
+    /// `Unknown` and is sent as it is.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum AgentEffort or String {
+        /// `low`
+        #[serde(rename = "low")]
+        Low,
+        /// `medium`
+        #[serde(rename = "medium")]
+        Medium,
+        /// `high`
+        #[serde(rename = "high")]
+        High,
+        /// `xhigh`
+        #[serde(rename = "xhigh")]
+        Xhigh,
+        /// `max`
+        #[serde(rename = "max")]
+        Max,
+    }
 }
 
 open_string_enum! {
@@ -114,32 +109,29 @@ request_struct! {
     }
 }
 
-/// A skill that an agent can use.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-#[non_exhaustive]
-pub enum AgentSkill {
-    /// A skill from Anthropic
-    #[serde(rename = "anthropic")]
-    Anthropic {
-        /// ID of the skill
-        skill_id: String,
-        /// Version number
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        version: Option<String>,
-    },
-    /// A skill of your own
-    #[serde(rename = "custom")]
-    Custom {
-        /// ID of the skill
-        skill_id: String,
-        /// Version number
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        version: Option<String>,
-    },
-    /// A kind this SDK does not know, kept as received
-    #[serde(untagged)]
-    Unknown(Value),
+open_tagged_enum! {
+    /// A skill that an agent can use.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum AgentSkill {
+        /// A skill from Anthropic
+        #[serde(rename = "anthropic")]
+        Anthropic {
+            /// ID of the skill
+            skill_id: String,
+            /// Version number
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            version: Option<String>,
+        },
+        /// A skill of your own
+        #[serde(rename = "custom")]
+        Custom {
+            /// ID of the skill
+            skill_id: String,
+            /// Version number
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            version: Option<String>,
+        },
+    }
 }
 
 response_struct! {
