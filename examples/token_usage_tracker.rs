@@ -121,14 +121,6 @@ impl TokenUsageTracker {
         self.simulated_cost = Some(self.track_usage(model, pricing, usage));
     }
 
-    /// Say when a figure isn't all real usage.
-    fn simulated_note(&self) -> &'static str {
-        match self.simulated_cost {
-            Some(_) => " (1 of them simulated)",
-            None => "",
-        }
-    }
-
     /// All tokens. The output tokens already include the thinking.
     fn total_tokens(&self) -> u64 {
         self.total_input_tokens + self.total_output_tokens
@@ -156,22 +148,18 @@ impl TokenUsageTracker {
             println!("📅 Session Duration: {} minutes", duration.as_secs() / 60);
         }
 
-        println!(
-            "🔢 Total API Calls: {}{}",
-            self.api_calls,
-            self.simulated_note()
-        );
+        let note = match self.simulated_cost {
+            Some(_) => " (1 of them simulated)",
+            None => "",
+        };
+        println!("🔢 Total API Calls: {}{note}", self.api_calls);
         println!("\n📈 Token Usage:");
-        println!("   Input Tokens:    {:>10} tokens", self.total_input_tokens);
-        println!(
-            "   Output Tokens:   {:>10} tokens",
-            self.total_output_tokens
-        );
-        if self.total_thinking_tokens > 0 {
-            println!(
-                "     of these, thinking: {:>5} tokens",
-                self.total_thinking_tokens
-            );
+        let (input, output) = (self.total_input_tokens, self.total_output_tokens);
+        println!("   Input Tokens:    {input:>10} tokens");
+        println!("   Output Tokens:   {output:>10} tokens");
+        let thinking = self.total_thinking_tokens;
+        if thinking > 0 {
+            println!("     of these, thinking: {thinking:>5} tokens");
         }
         println!("   Total Tokens:    {:>10} tokens", self.total_tokens());
 
@@ -183,10 +171,8 @@ impl TokenUsageTracker {
             println!("      Cost:   ${:.6}", usage.cost);
         }
 
-        println!(
-            "\n💰 Total Estimated Cost: ${:.6}",
-            self.calculate_total_cost()
-        );
+        let total_cost = self.calculate_total_cost();
+        println!("\n💰 Total Estimated Cost: ${total_cost:.6}");
         if let Some(cost) = self.simulated_cost {
             println!("   of this, the simulated call: ${cost:.6}");
         }
@@ -268,6 +254,30 @@ async fn print_stream(mut stream: MessageStream) -> Result<Usage, AnthropicError
     ))
 }
 
+/// Count the prompt's tokens for a model, then run it and track the usage.
+async fn compare(
+    client: &Client,
+    model: &str,
+    prompt: &str,
+    tracker: &mut TokenUsageTracker,
+) -> Result<(), Box<dyn Error>> {
+    let pricing = ModelPricing::of(model)?;
+    let messages = client.messages();
+    let count = messages.count_tokens_simple(model, prompt, None).await?;
+    println!("  Input tokens: {}", count.input_tokens);
+
+    let request = MessageBuilder::new().model(model).max_tokens(100);
+    let response = messages.create(request.user(prompt).build(), None).await?;
+    let usage = &response.usage;
+    println!("  Output tokens: {}", usage.output_tokens);
+    println!(
+        "  Total tokens: {}",
+        usage.input_tokens + usage.output_tokens
+    );
+    tracker.track_usage(model, pricing, usage);
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     println!("🔍 Anthropic Token Usage Tracker\n");
@@ -328,10 +338,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
             // Assume 100 output
             let estimated_cost = haiku_pricing.calculate_cost(count.input_tokens.into(), 100);
-            println!(
-                "Estimated cost: ${:.6} (assuming 100 output tokens)",
-                estimated_cost
-            );
+            println!("Estimated cost: ${estimated_cost:.6} (assuming 100 output tokens)");
         }
         Err(e) => println!("Token counting error: {}", e),
     }
@@ -342,38 +349,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     for model in COMPARED_MODELS {
         println!("\nTesting {}", model);
-        let pricing = ModelPricing::of(model)?;
-
-        // Count tokens
-        match client
-            .messages()
-            .count_tokens_simple(model, test_prompt, None)
-            .await
-        {
-            Ok(count) => {
-                println!("  Input tokens: {}", count.input_tokens);
-
-                // Actually run the request
-                let request = MessageBuilder::new()
-                    .model(model)
-                    .max_tokens(100)
-                    .user(test_prompt)
-                    .build();
-
-                match client.messages().create(request, None).await {
-                    Ok(response) => {
-                        println!("  Output tokens: {}", response.usage.output_tokens);
-                        println!(
-                            "  Total tokens: {}",
-                            response.usage.input_tokens + response.usage.output_tokens
-                        );
-
-                        tracker.track_usage(model, pricing, &response.usage);
-                    }
-                    Err(e) => println!("  Error: {}", e),
-                }
-            }
-            Err(e) => println!("  Token counting error: {}", e),
+        if let Err(e) = compare(&client, model, test_prompt, &mut tracker).await {
+            println!("  Error: {}", e);
         }
 
         // Small delay between requests
@@ -390,11 +367,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     println!("  Output tokens: {}", usage.output_tokens);
     println!("    of these, thinking: {SIMULATED_THINKING}");
 
-    tracker.track_simulated(
-        models::OPUS_5_6,
-        ModelPricing::of(models::OPUS_5_6)?,
-        &usage,
-    );
+    let opus_pricing = ModelPricing::of(models::OPUS_5_6)?;
+    tracker.track_simulated(models::OPUS_5_6, opus_pricing, &usage);
 
     // Print final summary
     tracker.print_summary();
@@ -492,6 +466,17 @@ mod tests {
         ModelPricing::of(model).unwrap()
     }
 
+    async fn serve(reply: ResponseTemplate) -> MockServer {
+        let server = MockServer::start().await;
+        Mock::given(any()).respond_with(reply).mount(&server).await;
+        server
+    }
+
+    fn client(server: &MockServer) -> Client {
+        let config = Config::new("sk-ant-test").unwrap();
+        Client::new(config.with_base_url(server.uri().parse().unwrap()))
+    }
+
     fn counted(tracker: &TokenUsageTracker) -> (u64, u64) {
         let usage = &tracker.model_usage[models::HAIKU_5_5];
         (usage.input, usage.output)
@@ -517,16 +502,10 @@ mod tests {
                 format!("event: {name}\ndata: {event}\n\n")
             })
             .collect();
-        let server = MockServer::start().await;
-        Mock::given(any())
-            .respond_with(ResponseTemplate::new(200).set_body_raw(body, "text/event-stream"))
-            .mount(&server)
-            .await;
-        let config = Config::new("sk-ant-test")
-            .unwrap()
-            .with_base_url(server.uri().parse().unwrap());
+        let reply = ResponseTemplate::new(200).set_body_raw(body, "text/event-stream");
+        let server = serve(reply).await;
         let request = MessageBuilder::new().max_tokens(150).stream().user("Hi");
-        let stream = Client::new(config)
+        let stream = client(&server)
             .messages()
             .create_stream(request.build(), None)
             .await
@@ -602,7 +581,7 @@ mod tests {
     }
 
     #[test]
-    fn a_long_haiku_prompt_costs_more() {
+    fn only_a_long_haiku_prompt_costs_more() {
         let haiku = price(models::HAIKU_5_5);
         assert!((haiku.calculate_cost(100_000, 1_000) - 0.0105).abs() < 1e-9);
         assert!((haiku.calculate_cost(100_001, 1_000) - 0.0525005).abs() < 1e-9);
@@ -613,25 +592,16 @@ mod tests {
 
     #[tokio::test]
     async fn a_model_without_a_price_is_refused_before_the_call() {
-        let server = MockServer::start().await;
-        Mock::given(any())
-            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
-                "id": "msg_1", "type": "message", "role": "assistant",
-                "content": [{"type": "text", "text": "Hello"}],
-                "model": models::SONNET_5_5, "stop_reason": "end_turn", "stop_sequence": null,
-                "usage": {"input_tokens": 10, "output_tokens": 2}})))
-            .mount(&server)
-            .await;
-        let config = Config::new("sk-ant-test")
-            .unwrap()
-            .with_base_url(server.uri().parse().unwrap());
-        let mut session = SessionTracker::new(Client::new(config));
+        let server = serve(ResponseTemplate::new(200).set_body_json(json!({
+            "id": "msg_1", "type": "message", "role": "assistant",
+            "content": [{"type": "text", "text": "Hello"}],
+            "model": models::SONNET_5_5, "stop_reason": "end_turn", "stop_sequence": null,
+            "usage": {"input_tokens": 10, "output_tokens": 2}})))
+        .await;
+        let mut session = SessionTracker::new(client(&server));
 
-        let error = session
-            .send_message("claude-unpriced", "Hi", 16)
-            .await
-            .unwrap_err()
-            .to_string();
+        let refused = session.send_message("claude-unpriced", "Hi", 16).await;
+        let error = refused.unwrap_err().to_string();
         assert!(error.contains("No price for claude-unpriced"), "{error}");
         assert!(server.received_requests().await.unwrap().is_empty());
         assert_eq!(session.get_total_tokens(), 0);
