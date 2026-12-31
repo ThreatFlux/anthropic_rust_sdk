@@ -141,7 +141,7 @@ response_struct! {
 }
 
 response_struct! {
-    /// Confirms that a Claude tag bundle credential was deleted.
+    /// Confirms that a bundle credential was deleted.
     pub struct DeletedClaudeTagBundleCredential {
         required {
             /// ID of the credential
@@ -227,7 +227,7 @@ response_struct! {
 }
 
 response_struct! {
-    /// Confirms that a Claude tag bundle domain was deleted.
+    /// Confirms that a bundle domain was deleted.
     pub struct DeletedClaudeTagBundleDomain {
         required {
             /// ID of the domain rule
@@ -290,7 +290,7 @@ open_tagged_enum! {
 }
 
 response_struct! {
-    /// Confirms that a Claude tag bundle target was deleted.
+    /// Confirms that a bundle target was deleted.
     pub struct DeletedClaudeTagBundleTarget {
         required {
             /// ID
@@ -475,7 +475,7 @@ open_tagged_enum! {
 }
 
 request_struct! {
-    /// Settings for a new Claude tag bundle.
+    /// Settings for a new bundle.
     pub struct ClaudeTagBundleCreateRequest {
         required {
             /// Name shown to people
@@ -491,7 +491,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Changes to a Claude tag bundle. Fields left out keep their value.
+    /// Changes to a bundle. Fields left out keep their value.
     pub struct ClaudeTagBundleUpdateRequest {
         optional {
             /// Name shown to people
@@ -507,7 +507,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of Claude tag bundles.
+    /// Filters and paging for a list of bundles.
     pub struct ClaudeTagBundleListParams {
         optional {
             /// Page size
@@ -519,7 +519,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Settings for a new Claude tag bundle credential.
+    /// Settings for a new bundle credential.
     pub struct ClaudeTagBundleCredentialCreateRequest {
         required {
             /// Hosts that get the credential. `*.example.com` covers subdomains
@@ -537,7 +537,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Changes to a Claude tag bundle credential. Fields left out keep their value.
+    /// Changes to a bundle credential. Fields left out keep their value.
     pub struct ClaudeTagBundleCredentialUpdateRequest {
         optional {
             /// Hosts that get the credential. `*.example.com` covers subdomains
@@ -555,7 +555,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of Claude tag bundle credentials.
+    /// Filters and paging for a list of bundle credentials.
     pub struct ClaudeTagBundleCredentialListParams {
         optional {
             /// Page size
@@ -567,7 +567,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Settings for a new Claude tag bundle domain.
+    /// Settings for a new bundle domain.
     pub struct ClaudeTagBundleDomainCreateRequest {
         required {
             /// What happens to matching requests
@@ -580,7 +580,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Changes to a Claude tag bundle domain. Fields left out keep their value.
+    /// Changes to a bundle domain. Fields left out keep their value.
     pub struct ClaudeTagBundleDomainUpdateRequest {
         optional {
             /// What happens to matching requests
@@ -593,7 +593,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of Claude tag bundle domains.
+    /// Filters and paging for a list of bundle domains.
     pub struct ClaudeTagBundleDomainListParams {
         optional {
             /// Page size
@@ -605,7 +605,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Changes to a Claude tag bundle plugins. Fields left out keep their value.
+    /// Plugins of a bundle. The list replaces the stored one. Left out, it changes nothing.
     pub struct ClaudeTagBundlePluginsUpdateRequest {
         clearable {
             /// IDs of the plugins, in order
@@ -615,7 +615,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Changes to a Claude tag bundle repositories. Fields left out keep their value.
+    /// Repositories of a bundle. A list replaces the stored one. Left out, it changes nothing.
     pub struct ClaudeTagBundleRepositoriesUpdateRequest {
         clearable {
             /// Repositories that Claude can read, as `owner/repo` or `owner/*`
@@ -627,7 +627,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of Claude tag bundle targets.
+    /// Filters and paging for a list of bundle targets.
     pub struct ClaudeTagBundleTargetListParams {
         optional {
             /// Page size

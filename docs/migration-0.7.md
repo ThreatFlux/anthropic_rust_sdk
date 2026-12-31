@@ -391,8 +391,8 @@ let request = SessionCreateRequest::new("agent_1", "env_1")
 let session = client.sessions().create(request, None).await?;
 ```
 
-- `SessionAgentRef` converts from `&str`, no longer from `String`. Replace
-  `SessionAgentRef::versioned(id, "3")` with
+- `SessionAgentRef` converts from `&str` and `String`, and both mean the latest
+  version of the agent. Replace `SessionAgentRef::versioned(id, "3")` with
   `SessionAgentRef::Agent { id, version: Some(3) }`.
 - `SessionResourceSpec` is `SessionResourceParams` in requests and
   `SessionResource` in responses. Both are enums, so match on the kind to read
@@ -790,8 +790,11 @@ println!("{} until {}", link.url.expose_secret(), link.expires_at);
 
 ## Webhooks
 
-`WebhookEventData::workspace_id` is an `Option<String>`, because events about the
-whole organization have no workspace. Before, parsing them failed.
+`WebhookEventData::workspace_id` is an `Option<String>`. It is `None` in events
+about user profiles, external keys and external storage, whose types start with
+`user_profile.`, `external_key.` and `external_storage.`. Before, parsing them
+failed. Events about agents, deployments, environments, memory stores, sessions
+and vaults have a workspace.
 
 ## What was checked
 

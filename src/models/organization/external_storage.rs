@@ -122,7 +122,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Changes to an external storage. Fields left out keep their value.
+    /// A new name for an external storage bucket.
     pub struct ExternalStorageUpdateRequest {
         required {
             /// Name shown to people. `None` clears it

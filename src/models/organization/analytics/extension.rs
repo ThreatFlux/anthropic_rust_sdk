@@ -334,7 +334,7 @@ open_string_enum! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of analytics artifacts.
+    /// Filters and paging for a list of created artifacts.
     pub struct AnalyticsArtifactListParams {
         required {
             /// A single day, in UTC
@@ -354,7 +354,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of analytics plugins.
+    /// Filters and paging for a list about the use of plugins.
     pub struct AnalyticsPluginListParams {
         optional {
             /// A single day, in UTC
@@ -380,7 +380,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of analytics projects.
+    /// Filters and paging for a list about the use of projects.
     pub struct AnalyticsProjectListParams {
         optional {
             /// A single day, in UTC
@@ -406,7 +406,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of analytics skills.
+    /// Filters and paging for a list about the use of skills.
     pub struct AnalyticsSkillListParams {
         optional {
             /// A single day, in UTC

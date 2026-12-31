@@ -43,7 +43,7 @@ impl PluginMarketplacesApi {
         self.resource.request(HttpMethod::Get, &path, options).await
     }
 
-    /// Update a plugin marketplace. Fields left out of the request keep their value.
+    /// Change the default preference of a plugin marketplace.
     pub async fn update(
         &self,
         marketplace_id: &str,
@@ -252,7 +252,7 @@ impl PluginsApi {
         self.resource.request(HttpMethod::Get, &path, options).await
     }
 
-    /// Update a plugin. Fields left out of the request keep their value.
+    /// Choose the version of a plugin that members get.
     pub async fn update(
         &self,
         plugin_id: &str,

@@ -67,10 +67,23 @@ macro_rules! open_string_enum {
     };
 }
 
+/// Read a field that has to be there, even if its value is `null`.
+///
+/// Serde's derive reads a missing `Option` field as `None`. In a request that
+/// would then go out as `null`, which the caller never asked for.
+pub(crate) fn required<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    T::deserialize(deserializer)
+}
+
 /// Declare a type that callers build and send.
 ///
 /// Fields come in up to three sections. `required` fields are the arguments of
-/// `new`. `optional` fields are `Option<T>`, left out of the request when
+/// `new`. Reading one that is missing fails, also where the field is an `Option`
+/// because the API gives `null` a meaning. `optional` fields are `Option<T>`, left out of the request when
 /// `None`. `clearable` fields belong to update requests and are
 /// [`FieldUpdate<T>`](crate::models::message::FieldUpdate), because leaving a
 /// field out keeps its value while `null` clears it. Every field outside
@@ -156,7 +169,11 @@ macro_rules! request_struct {
         #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
         #[non_exhaustive]
         pub struct $name {
-            $( $(#[$rmeta])* pub $r: $rt, )*
+            $(
+                $(#[$rmeta])*
+                #[serde(deserialize_with = "crate::models::macros::required")]
+                pub $r: $rt,
+            )*
             $(
                 $(#[$ometa])*
                 #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -356,7 +356,7 @@ open_tagged_enum! {
 }
 
 request_struct! {
-    /// Changes to a Google data controls. Fields left out keep their value.
+    /// Changes to a project's Google data controls. Fields left out keep their value.
     pub struct GoogleDataControlsUpdateRequest {
         optional {
             /// Your own encryption keys

@@ -51,7 +51,7 @@ impl ExternalStorageApi {
         self.resource.request(HttpMethod::Get, &path, options).await
     }
 
-    /// Update an external storage bucket. Fields left out of the request keep their value.
+    /// Rename an external storage bucket.
     pub async fn update(
         &self,
         external_storage_id: &str,

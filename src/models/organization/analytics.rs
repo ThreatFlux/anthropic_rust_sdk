@@ -491,7 +491,7 @@ open_string_enum! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of analytics summaries.
+    /// Filters and paging for a list of daily summaries.
     pub struct AnalyticsSummaryListParams {
         required {
             /// First day of a range, in UTC
@@ -511,7 +511,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of analytics users.
+    /// Filters and paging for a list about the activity of users.
     pub struct AnalyticsUserListParams {
         optional {
             /// A single day, in UTC
@@ -537,7 +537,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of analytics chat projects.
+    /// Filters and paging for a list about the use of chat projects.
     pub struct AnalyticsChatProjectListParams {
         optional {
             /// A single day, in UTC

@@ -69,7 +69,7 @@ impl WorkspaceRateLimitsApi {
         }
     }
 
-    /// Update a rate limit of the workspace. Fields left out of the request keep their value.
+    /// Set or clear limits of the workspace. Limits of other kinds keep their value.
     pub async fn update(
         &self,
         rate_limit_id: &str,

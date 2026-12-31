@@ -79,7 +79,7 @@ open_string_enum! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of academy enrollments.
+    /// Filters and paging for a list of course enrollments.
     pub struct AcademyEnrollmentListParams {
         optional {
             /// Page size

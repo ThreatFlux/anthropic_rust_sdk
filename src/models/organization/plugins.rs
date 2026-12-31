@@ -525,7 +525,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Changes to a plugin marketplace. Fields left out keep their value.
+    /// A new default preference for a plugin marketplace.
     pub struct PluginMarketplaceUpdateRequest {
         required {
             /// Preference for plugins without one of their own
@@ -568,7 +568,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Changes to a plugin installation setting. Fields left out keep their value.
+    /// A new preference for a plugin.
     pub struct PluginInstallationSettingUpdateRequest {
         required {
             /// Whether members have it, can have it, or cannot
@@ -604,7 +604,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Changes to a plugin. Fields left out keep their value.
+    /// Which version of a plugin members get.
     pub struct PluginUpdateRequest {
         required {
             /// ID of the version that members get

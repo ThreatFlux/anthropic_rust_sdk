@@ -269,17 +269,17 @@ request_struct! {
 }
 
 request_struct! {
-    /// Changes to an environment work. Fields left out keep their value.
+    /// New key-value pairs for a work item.
     pub struct EnvironmentWorkUpdateRequest {
         required {
-            /// Your own key-value pairs
+            /// Pairs to change. `None` removes one, and a key left out keeps its value
             metadata: HashMap<String, Option<String>>,
         }
     }
 }
 
 request_struct! {
-    /// Filters and paging for a list of environment works.
+    /// Filters and paging for a list of work items.
     pub struct EnvironmentWorkListParams {
         optional {
             /// Page size

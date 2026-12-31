@@ -102,7 +102,7 @@ response_struct! {
 }
 
 response_struct! {
-    /// Confirms that a Claude code group settings was deleted.
+    /// Confirms that a group's Claude Code settings were deleted.
     pub struct DeletedClaudeCodeGroupSettings {
         required {
             /// ID of the RBAC group
@@ -112,7 +112,7 @@ response_struct! {
 }
 
 request_struct! {
-    /// Changes to a Claude code settings configuration. Fields left out keep their value.
+    /// Changes to how Claude Code settings are assigned. Fields left out keep their value.
     pub struct ClaudeCodeSettingsConfigurationUpdateRequest {
         optional {
             /// Whether everyone gets the same settings or each group its own
@@ -126,17 +126,17 @@ request_struct! {
 }
 
 request_struct! {
-    /// Changes to a Claude code default settings. Fields left out keep their value.
+    /// Settings for members without a group of their own. They replace the stored ones.
     pub struct ClaudeCodeDefaultSettingsUpdateRequest {
         required {
-            /// The settings
+            /// The whole settings document. `None` clears the settings
             settings: Option<HashMap<String, Value>>,
         }
     }
 }
 
 request_struct! {
-    /// Filters and paging for a list of Claude code group settingss.
+    /// Filters and paging for a list of groups with Claude Code settings.
     pub struct ClaudeCodeGroupSettingsListParams {
         optional {
             /// Page size

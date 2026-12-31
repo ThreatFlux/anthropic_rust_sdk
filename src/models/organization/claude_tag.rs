@@ -155,7 +155,7 @@ response_struct! {
 }
 
 response_struct! {
-    /// Confirms that a Claude tag Slack channel was deleted.
+    /// Confirms that the settings of a Slack channel were deleted.
     pub struct DeletedClaudeTagSlackChannel {
         required {
             /// ID
@@ -237,7 +237,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Settings for a new Claude tag Slack channel.
+    /// A Slack channel to give settings of its own.
     pub struct ClaudeTagSlackChannelCreateRequest {
         required {
             /// Slack's own IDs
@@ -261,17 +261,17 @@ request_struct! {
 }
 
 request_struct! {
-    /// Changes to a Claude tag Slack channel. Fields left out keep their value.
+    /// Changes to the settings of Claude in a Slack channel.
     pub struct ClaudeTagSlackChannelUpdateRequest {
         required {
-            /// The settings
+            /// The settings to change
             settings: ClaudeTagSettingsUpdate,
         }
     }
 }
 
 request_struct! {
-    /// Filters and paging for a list of Claude tag Slack channels.
+    /// Filters and paging for a list of Slack channels with settings.
     pub struct ClaudeTagSlackChannelListParams {
         required {
             /// ID of the Slack workspace
@@ -301,17 +301,17 @@ request_struct! {
 }
 
 request_struct! {
-    /// Changes to a Claude tag Slack workspace. Fields left out keep their value.
+    /// Changes to the settings of Claude in a Slack workspace.
     pub struct ClaudeTagSlackWorkspaceUpdateRequest {
         required {
-            /// The settings
+            /// The settings to change
             settings: ClaudeTagSettingsUpdate,
         }
     }
 }
 
 request_struct! {
-    /// Filters and paging for a list of Claude tag Slack workspaces.
+    /// Filters and paging for a list of Slack workspaces.
     pub struct ClaudeTagSlackWorkspaceListParams {
         optional {
             /// Whether to include values that come from a broader level

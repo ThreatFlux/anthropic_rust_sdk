@@ -75,8 +75,8 @@ not against the live service.
 - Canceling a batch, and reading an errored batch row, no longer fail.
 - An API error event ends a collected stream with the message of the API.
 - `Debug` output of `Config` leaves the API keys out.
-- `WebhookEvent::parse` reads events about the whole organization, which have no
-  `workspace_id`. The field is an `Option` now.
+- `WebhookEvent::parse` reads events about user profiles, external keys and
+  external storage, which have no `workspace_id`. The field is an `Option` now.
 - Page walkers continue past an empty page that has a next page.
 - The local check for assistant prefill lets a paused turn through.
 - IDs are percent-encoded in batch, file, model and skill paths.

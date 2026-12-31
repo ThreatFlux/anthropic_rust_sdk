@@ -8,8 +8,10 @@ use threatflux_anthropic_sdk::{
         managed_agents::EnvironmentWork,
         message::FieldUpdate,
         organization::{
-            ClaudeTagBundleCredentialAuthParams, ClaudeTagBundleCredentialAuthUpdate,
-            ClaudeTagSettingsUpdate, SpendLimitListParams, SpendLimitSetRequest,
+            ClaudeCodeDefaultSettingsUpdateRequest, ClaudeTagBundleCredentialAuthParams,
+            ClaudeTagBundleCredentialAuthUpdate, ClaudeTagSettingsUpdate,
+            ExternalStorageUpdateRequest, SpendLimitListParams, SpendLimitSetRequest,
+            WorkspaceRateLimitUpdateValue,
         },
         webhook::WebhookEvent,
     },
@@ -29,6 +31,44 @@ fn null_clears_a_field_and_lifts_a_limit() {
     let body = json!({"amount": null, "scope": {"type": "user", "user_id": "user_1"}});
     let request: SpendLimitSetRequest = serde_json::from_value(body.clone()).unwrap();
     assert_eq!(serde_json::to_value(request).unwrap(), body);
+}
+
+/// The field has to be in the JSON of the request. Its value can be null.
+fn keeps_null_apart_from_missing<T>(field: &str, body: Value)
+where
+    T: serde::de::DeserializeOwned + serde::Serialize + std::fmt::Debug,
+{
+    let mut null = body.clone();
+    null[field] = Value::Null;
+    for body in [&body, &null] {
+        let request: T = serde_json::from_value(body.clone()).unwrap();
+        assert_eq!(&serde_json::to_value(request).unwrap(), body);
+    }
+
+    let mut missing = body;
+    missing.as_object_mut().unwrap().remove(field);
+    let error = serde_json::from_value::<T>(missing).unwrap_err();
+    assert_eq!(error.to_string(), format!("missing field `{field}`"));
+}
+
+#[test]
+fn a_required_field_that_can_be_null_is_never_filled_in() {
+    keeps_null_apart_from_missing::<SpendLimitSetRequest>(
+        "amount",
+        json!({"amount": "500", "scope": {"type": "organization"}}),
+    );
+    keeps_null_apart_from_missing::<WorkspaceRateLimitUpdateValue>(
+        "value",
+        json!({"type": "requests_per_minute", "value": 50}),
+    );
+    keeps_null_apart_from_missing::<ExternalStorageUpdateRequest>(
+        "display_name",
+        json!({"display_name": "Archive"}),
+    );
+    keeps_null_apart_from_missing::<ClaudeCodeDefaultSettingsUpdateRequest>(
+        "settings",
+        json!({"settings": {"model": "opus"}}),
+    );
 }
 
 #[test]

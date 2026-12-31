@@ -46,7 +46,7 @@ response_struct! {
 }
 
 request_struct! {
-    /// Changes to an IP allowlist. Fields left out keep their value.
+    /// Ranges for the IP allowlist. They replace the stored ones.
     pub struct IpAllowlistUpdateRequest {
         required {
             /// Allowed ranges in CIDR notation

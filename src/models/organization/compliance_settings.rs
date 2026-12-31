@@ -51,10 +51,10 @@ response_struct! {
 }
 
 request_struct! {
-    /// Changes to a compliance settings. Fields left out keep their value.
+    /// Whether to switch the Compliance API on or off.
     pub struct ComplianceSettingsUpdateRequest {
         required {
-            /// Current state
+            /// State to switch to
             state: ComplianceApiState,
         }
     }

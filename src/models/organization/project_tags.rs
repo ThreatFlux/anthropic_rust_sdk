@@ -58,7 +58,7 @@ response_struct! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of project tag keies.
+    /// Filters and paging for a list of project tag keys.
     pub struct ProjectTagKeyListParams {
         optional {
             /// Whether to include archived ones
@@ -98,7 +98,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Changes to a project tags. Fields left out keep their value.
+    /// Changes to a project's tags.
     pub struct ProjectTagsUpdateRequest {
         required {
             /// Tags to change, by the name of the key. `None` removes one, and a key left out

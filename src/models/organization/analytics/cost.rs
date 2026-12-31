@@ -279,7 +279,7 @@ open_string_enum! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of analytics costs.
+    /// Filters and paging for a list of cost rows.
     pub struct AnalyticsCostListParams {
         required {
             /// Start of the period, included
@@ -296,7 +296,7 @@ request_struct! {
             api_key_ids: Vec<String>,
             /// Only these Claude projects
             claude_project_ids: Vec<String>,
-            /// Only these Claude tag categories
+            /// Only these kinds of work in Slack
             claude_tag_categories: Vec<AnalyticsClaudeTagCategory>,
             /// Only Claude in Slack usage by these users, by Slack user ID
             claude_tag_user_ids: Vec<String>,
@@ -350,7 +350,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of analytics cost reports.
+    /// Filters and paging for a list of cost buckets.
     pub struct AnalyticsCostReportListParams {
         required {
             /// Start of the period, included
@@ -359,7 +359,7 @@ request_struct! {
         optional {
             /// Length of a time bucket
             bucket_width: AnalyticsBucketWidth,
-            /// Only these Claude tag categories
+            /// Only these kinds of work in Slack
             claude_tag_categories: Vec<AnalyticsClaudeTagCategory>,
             /// Only Claude in Slack usage by these users, by Slack user ID
             claude_tag_user_ids: Vec<String>,
@@ -392,7 +392,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of analytics user cost reports.
+    /// Filters and paging for a list of costs by user.
     pub struct AnalyticsUserCostReportListParams {
         required {
             /// Start of the period, included
@@ -401,7 +401,7 @@ request_struct! {
         optional {
             /// Length of a time bucket
             bucket_width: AnalyticsBucketWidth,
-            /// Only these Claude tag categories
+            /// Only these kinds of work in Slack
             claude_tag_categories: Vec<AnalyticsClaudeTagCategory>,
             /// Only Claude in Slack usage by these users, by Slack user ID
             claude_tag_user_ids: Vec<String>,

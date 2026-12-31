@@ -139,7 +139,7 @@ open_string_enum! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of analytics connectors.
+    /// Filters and paging for a list about the use of connectors.
     pub struct AnalyticsConnectorListParams {
         optional {
             /// A single day, in UTC

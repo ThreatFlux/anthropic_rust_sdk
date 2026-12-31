@@ -204,10 +204,10 @@ request_struct! {
 }
 
 request_struct! {
-    /// Changes to a workspace rate limit. Fields left out keep their value.
+    /// Limits to set or clear for a workspace. Limits of other kinds keep their value.
     pub struct WorkspaceRateLimitUpdateRequest {
         required {
-            /// The limits
+            /// Limits to set or clear
             limits: Vec<WorkspaceRateLimitUpdateValue>,
         }
     }

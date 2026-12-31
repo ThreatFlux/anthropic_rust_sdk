@@ -166,7 +166,7 @@ request_struct! {
 }
 
 request_struct! {
-    /// Filters and paging for a list of external keies.
+    /// Filters and paging for a list of external keys.
     pub struct ExternalKeyListParams {
         optional {
             /// Page size
