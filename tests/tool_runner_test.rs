@@ -51,6 +51,8 @@ mod panic_cleanup;
 mod panicking_drop;
 #[path = "tool_runner_test/ready_cancellation.rs"]
 mod ready_cancellation;
+#[path = "tool_runner_test/resumption.rs"]
+mod resumption;
 #[path = "tool_runner_test/streaming.rs"]
 mod streaming;
 #[path = "tool_runner_test/validation.rs"]

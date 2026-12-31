@@ -9,8 +9,12 @@ pub(super) struct TurnState {
 }
 impl TurnState {
     pub(super) fn new(request: &MessageRequest, background: BackgroundCalls) -> Self {
-        let seen_ids = request
-            .messages
+        // A last assistant message is a paused turn, whose calls are still to run.
+        let answered = match request.messages.split_last() {
+            Some((last, earlier)) if last.role == Role::Assistant => earlier,
+            _ => &request.messages,
+        };
+        let seen_ids = answered
             .iter()
             .flat_map(|message| &message.content)
             .filter_map(|block| match block {
@@ -58,6 +62,7 @@ impl ToolRunner {
             {
                 return result.stop(failure);
             }
+            spend_tokens(&mut request);
         }
         ToolRunnerTermination::TurnLimit
     }
@@ -74,13 +79,13 @@ impl ToolRunner {
             .receive_turn(request.clone(), options, streaming)
             .await
             .map_err(|error| (ToolRunnerTermination::TransportFailed, Some(error)))?;
-        result.record_response(&response);
-        if state.background.enabled && response.content.is_empty() {
-            // An empty turn in the history can keep the model from reporting a late result.
-            result.messages.pop();
+        // An empty turn in the history can keep the model from reporting a late result.
+        result.record_response(&response, !state.background.enabled);
+        let calls = client_calls(result);
+        if state.background.has_open_calls() || !result.can_be_resumed() {
+            // Before anything can end the run, so that no `wait` stays unanswered.
+            state.background.take_waits(calls.clone());
         }
-        // Before anything can end the run, so that no `wait` stays unanswered.
-        state.background.take_waits(client_calls(&response));
         // A callback may have ended the run while the request was under way.
         state.background.gate.check()?;
         if let Some(termination) = response_termination(response.stop_reason.as_ref()) {
@@ -90,7 +95,7 @@ impl ToolRunner {
             }
             return Err((termination, None));
         }
-        let prepared = self.prepare_turn(request, &response, state)?;
+        let prepared = self.prepare_turn(request, &response, calls, state)?;
         // Hold a `wait` call only if nothing else needs the next request.
         let limit = if prepared.is_empty() && !has_unfinished_server_call(&response) {
             state.background.wait_limit()
@@ -141,10 +146,10 @@ impl ToolRunner {
         &self,
         request: &MessageRequest,
         response: &MessageResponse,
+        calls: Vec<ToolCall>,
         state: &mut TurnState,
     ) -> RunResult<PreparedCalls> {
         self.check_replay(response)?;
-        let calls = client_calls(response);
         if calls.is_empty() {
             return Err((ToolRunnerTermination::NoClientToolCalls, None));
         }
@@ -186,10 +191,19 @@ impl ToolRunner {
     }
 }
 
-fn client_calls(response: &MessageResponse) -> Vec<ToolCall> {
-    response
-        .content
-        .iter()
+/// Remove the tokens that belong to one request, once the API has accepted it. A
+/// later response can still be continued if the first one could.
+fn spend_tokens(request: &mut MessageRequest) {
+    if let Some(Resumption::Enabled { token }) = &mut request.resumption {
+        *token = None;
+    }
+    request.fallback_credit_token = None;
+}
+
+fn client_calls(result: &ToolRunnerResult) -> Vec<ToolCall> {
+    result
+        .turn_calls()
+        .into_iter()
         .filter_map(|block| match block {
             ContentBlock::ToolUse {
                 id,

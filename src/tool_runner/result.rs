@@ -63,6 +63,12 @@ pub struct ToolRunnerResult {
     /// has a failed result. Interrupted runs may still omit results for other calls that
     /// started; reconcile the IDs in `started_calls` before resuming the
     /// conversation.
+    ///
+    /// If the last response came with a resumption token, the calls of its turn stay
+    /// without a result, because the API takes the token only for a history that ends
+    /// with that turn. Run these messages again with
+    /// [`Resumption::from_token`](crate::models::Resumption::from_token) to continue
+    /// it. To send a new user message instead, answer the calls first.
     pub messages: Vec<Message>,
     /// Complete received response snapshots, with original metadata and usage.
     pub responses: Vec<MessageResponse>,
@@ -81,24 +87,72 @@ pub struct ToolRunnerResult {
     pub error: Option<AnthropicError>,
 }
 impl ToolRunnerResult {
-    pub(super) fn record_response(&mut self, response: &MessageResponse) {
+    /// Add a response to the history. An empty one gets a message only if
+    /// `keep_empty` is set.
+    pub(super) fn record_response(&mut self, response: &MessageResponse, keep_empty: bool) {
         self.usage.push(response.usage.clone());
-        self.messages
-            .push(Message::new(Role::Assistant, response.content.clone()));
         self.responses.push(response.clone());
+        let content = response.content.clone();
+        match self.messages.last_mut() {
+            // The response continues this turn, and a turn is one message.
+            Some(last) if last.role == Role::Assistant => last.content.extend(content),
+            _ if content.is_empty() && !keep_empty => {}
+            _ => self.messages.push(Message::new(Role::Assistant, content)),
+        }
     }
 
-    /// Answer the calls of the latest response that never started, since the API
-    /// refuses a history with an unanswered call.
+    /// The calls of the turn that the latest response ended, in a history that ends
+    /// with that turn. After a continued pause, that includes the calls from before.
+    pub(super) fn turn_calls(&self) -> Vec<&ContentBlock> {
+        match self.messages.last() {
+            Some(turn) if turn.role == Role::Assistant => self.calls_of(turn),
+            _ => Vec::new(),
+        }
+    }
+
+    fn calls_of<'a>(&self, turn: &'a Message) -> Vec<&'a ContentBlock> {
+        // With the resumption beta, which adds this field to every response, the API
+        // skips a call that comes before a fallback.
+        let skips = self
+            .responses
+            .last()
+            .is_some_and(|response| response.extra.contains_key("incomplete_content"));
+        let is_fallback = |block: &ContentBlock| matches!(block, ContentBlock::Fallback { .. });
+        let start = turn.content.iter().rposition(is_fallback).filter(|_| skips);
+        turn.content[start.unwrap_or_default()..]
+            .iter()
+            .filter(|block| matches!(block, ContentBlock::ToolUse { .. }))
+            .collect()
+    }
+
+    /// Whether the latest response came with a token that continues its turn.
+    pub(super) fn can_be_resumed(&self) -> bool {
+        let details = self.responses.last().map(|response| &response.stop_details);
+        let state = details
+            .and_then(Option::as_ref)
+            .and_then(|details| details.resumption.as_ref());
+        matches!(
+            state,
+            Some(ResumptionState::Available { .. } | ResumptionState::AvailableOnOtherModel { .. })
+        )
+    }
+
+    /// Answer the calls of the latest turn that never started, since the API
+    /// refuses a history with an unanswered call. It refuses the token of a paused
+    /// turn, though, if anything follows the turn.
     pub(super) fn answer_unstarted_calls(&mut self) {
-        let sent = match self.messages.last() {
-            Some(last) if last.role == Role::User => last.content.as_slice(),
-            _ => &[],
+        let (turn, sent) = match self.messages.as_slice() {
+            [.., turn, sent] if sent.role == Role::User => (turn, sent.content.as_slice()),
+            [.., turn] if !self.can_be_resumed() => (turn, &[][..]),
+            _ => return,
         };
-        let calls = self.responses.last().map(|response| &response.content);
-        let answers = calls
+        // Without a response, the turn is the caller's own.
+        if turn.role != Role::Assistant || self.responses.is_empty() {
+            return;
+        }
+        let answers = self
+            .calls_of(turn)
             .into_iter()
-            .flatten()
             .filter_map(|block| match block {
                 ContentBlock::ToolUse {
                     id, name, extra, ..

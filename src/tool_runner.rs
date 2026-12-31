@@ -16,7 +16,8 @@ use crate::{
     error::{AnthropicError, Result},
     models::{
         ContentBlock, ExtraFields, Message, MessageRequest, MessageResponse, ReplayUnknownPolicy,
-        Role, StopReason, Tool, ToolChoice, ToolResultContent, ToolResultStatus, Usage,
+        Resumption, ResumptionState, Role, StopReason, Tool, ToolChoice, ToolResultContent,
+        ToolResultStatus, Usage,
     },
     types::RequestOptions,
     Client,
