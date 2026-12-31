@@ -233,6 +233,10 @@ An API error takes its type and message from the documented error body. When the
 body has another form, such as a page from a proxy, the whole body is the
 message, so treat it as untrusted text in logs.
 
+At most 64 KiB of an error body is read, for at most 10 seconds after its headers
+arrive. If more was to come, the message ends with a note that says so. The
+status, the request ID header and the retry headers are always there.
+
 `AnthropicError` and its `Api` variant are non-exhaustive: add `..` to patterns
 and a wildcard arm to matches.
 

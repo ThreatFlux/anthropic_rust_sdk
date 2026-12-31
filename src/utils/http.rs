@@ -16,6 +16,12 @@ use url::Url;
 /// Longest wait for a TCP and TLS connection when the configured timeout is longer.
 const MAX_CONNECT_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// Most bytes of an error body that are read. A documented error is far shorter.
+const MAX_ERROR_BODY: usize = 64 * 1024;
+
+/// Longest wait for an error body once its headers are here.
+const MAX_ERROR_BODY_WAIT: Duration = Duration::from_secs(10);
+
 /// HTTP client wrapper for making API requests
 #[derive(Clone)]
 pub struct HttpClient {
@@ -267,14 +273,56 @@ fn header_str<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 }
 
 /// Return a successful response as is, or the API error it carries.
+///
+/// The status and headers are enough for an error, so its body is read only up
+/// to a limit in size and time.
 pub(crate) async fn error_for_status(response: reqwest::Response) -> Result<reqwest::Response> {
     if response.status().is_success() {
         return Ok(response);
     }
     let status = response.status().as_u16();
     let headers = response.headers().clone();
-    let body = response.text().await.unwrap_or_default();
-    Err(AnthropicError::from_response_parts(status, &headers, &body))
+    let (body, complete) = read_error_body(response).await;
+    let mut error = AnthropicError::from_response_parts(status, &headers, &body);
+    if let AnthropicError::Api {
+        message,
+        error_type: None,
+        ..
+    } = &mut error
+    {
+        if !complete {
+            message.push_str(" [the rest of the body was not read]");
+        }
+    }
+    Err(error)
+}
+
+/// The start of an error body, and whether that is all of it.
+async fn read_error_body(mut response: reqwest::Response) -> (String, bool) {
+    let mut body = Vec::new();
+    let read = async {
+        while let Ok(chunk) = response.chunk().await {
+            let Some(chunk) = chunk else { return true };
+            let room = MAX_ERROR_BODY - body.len();
+            body.extend_from_slice(&chunk[..chunk.len().min(room)]);
+            if chunk.len() > room {
+                break;
+            }
+        }
+        false
+    };
+    let complete = tokio::time::timeout(MAX_ERROR_BODY_WAIT, read)
+        .await
+        .unwrap_or(false);
+    if !complete {
+        // The cut can fall inside a character.
+        if let Err(error) = std::str::from_utf8(&body) {
+            if error.error_len().is_none() {
+                body.truncate(error.valid_up_to());
+            }
+        }
+    }
+    (String::from_utf8_lossy(&body).into_owned(), complete)
 }
 
 /// One rate limit: how much is allowed, how much is left and when it refills.
@@ -379,5 +427,63 @@ impl RateLimitInfo {
         }
 
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures::{stream, Stream, StreamExt};
+
+    type Chunk = std::result::Result<&'static str, std::io::Error>;
+
+    async fn error_from(body: impl Stream<Item = Chunk> + Send + 'static) -> (String, bool) {
+        let body = reqwest::Body::wrap_stream(body);
+        let response = http::Response::builder().status(503).body(body).unwrap();
+        let error = error_for_status(response.into()).await.unwrap_err();
+        assert_eq!(error.status_code(), Some(503));
+        let AnthropicError::Api {
+            message,
+            error_type,
+            ..
+        } = error
+        else {
+            panic!("not an API error");
+        };
+        (message, error_type.is_some())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_slow_error_body_is_read_for_a_limited_time() {
+        let started = tokio::time::Instant::now();
+        let body = stream::repeat("x").then(|byte| async move {
+            tokio::time::sleep(Duration::from_millis(900)).await;
+            Ok(byte)
+        });
+        let expected = "xxxxxxxxxxx [the rest of the body was not read]";
+        assert_eq!(error_from(body).await, (expected.into(), false));
+        assert_eq!(started.elapsed().as_secs(), MAX_ERROR_BODY_WAIT.as_secs());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn what_arrived_before_the_body_failed_is_kept() {
+        let documented = r#"{"type":"error","error":{"type":"overloaded_error","message":"Busy"}}"#;
+        let stalled = stream::iter([Ok(documented)]).chain(stream::pending());
+        assert_eq!(error_from(stalled).await, ("Busy".into(), true));
+
+        let broken = stream::iter([Ok("<html>"), Err(std::io::Error::other("reset"))]);
+        let expected = "<html> [the rest of the body was not read]";
+        assert_eq!(error_from(broken).await, (expected.into(), false));
+
+        let empty = stream::iter([Err(std::io::Error::other("reset"))]);
+        let expected = "HTTP 503 [the rest of the body was not read]";
+        assert_eq!(error_from(empty).await, (expected.into(), false));
+    }
+
+    #[tokio::test]
+    async fn an_error_body_of_exactly_the_limit_is_complete() {
+        let chunk: &'static str = "x".repeat(MAX_ERROR_BODY / 4).leak();
+        let body = stream::iter((0..4).map(move |_| Ok(chunk)));
+        assert_eq!(error_from(body).await, ("x".repeat(MAX_ERROR_BODY), false));
     }
 }

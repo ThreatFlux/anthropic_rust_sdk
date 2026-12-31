@@ -81,7 +81,8 @@ match client.models().list(None, None).await {
 that the API documents. Before, `message` held the whole JSON body and
 `error_type` was `None` for that shape. Code that parsed the message should read
 `error_type`, `error_code()`, `request_id()` and `retry_after()` instead. A body
-in another form, such as an HTML page from a proxy, is still the message.
+in another form, such as an HTML page from a proxy, is still the message, cut
+off after 64 KiB or 10 seconds.
 
 ### Timeouts and retries
 
