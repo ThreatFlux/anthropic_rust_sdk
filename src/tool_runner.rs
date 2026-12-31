@@ -163,8 +163,7 @@ impl ToolRunner {
             termination = self.run_loop(request, options, streaming, &mut result, &started, &mut state) => termination,
         };
         result.termination = state.background.gate.settle(&mut result, termination);
-        state.background.close(&mut result).await;
-        result.started_calls = started.lock().expect("tool-start ledger poisoned").clone();
+        state.background.close(&mut result, &started).await;
         result.answer_unstarted_calls();
         result
     }

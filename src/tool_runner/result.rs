@@ -59,8 +59,8 @@ pub enum ToolRunnerTermination {
 pub struct ToolRunnerResult {
     /// Recorded conversation, including the original request, complete assistant
     /// blocks, and every completed result. A call that never started has an error
-    /// result here that says so, and a background call that was stopped has a
-    /// failed result. Interrupted runs may still omit results for other calls that
+    /// result here that says so, and a background call that was stopped while it ran
+    /// has a failed result. Interrupted runs may still omit results for other calls that
     /// started; reconcile the IDs in `started_calls` before resuming the
     /// conversation.
     pub messages: Vec<Message>,
@@ -108,8 +108,7 @@ impl ToolRunnerResult {
             .filter(|(id, ..)| !self.started_calls.contains(id))
             .filter(|(id, ..)| !sent.iter().any(|block| result_id(block) == Some(id)))
             .map(|(id, name, toolset)| {
-                let note = format!("{name} was not started, because the run ended first.");
-                let answer = ContentBlock::tool_error(id, note);
+                let answer = unstarted_result(id, name);
                 match toolset.and_then(Value::as_str) {
                     Some(toolset) => answer.with_toolset_name(toolset),
                     None => answer,
@@ -141,4 +140,12 @@ impl ToolRunnerResult {
     pub fn last_response(&self) -> Option<&MessageResponse> {
         self.responses.last()
     }
+}
+
+/// The final result of a call whose callback never started.
+pub(super) fn unstarted_result(id: &str, name: &str) -> ContentBlock {
+    ContentBlock::tool_error(
+        id,
+        format!("{name} was not started, because the run ended first."),
+    )
 }

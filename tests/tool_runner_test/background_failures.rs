@@ -280,5 +280,61 @@ async fn a_failure_keeps_queued_background_calls_from_starting() {
         .await;
     assert_eq!(result.termination, ToolRunnerTermination::CallbackFailed);
     assert_eq!(result.started_calls, ["a"]);
-    assert_eq!(last_message(&result), json!([stopped("a"), stopped("b")]));
+    // What A did is unknown. B did nothing.
+    let history = json!([stopped("a"), unstarted("b", "build")]);
+    assert_eq!(last_message(&result), history);
+    assert_one_final_result(&result, "a");
+    assert_one_final_result(&result, "b");
+}
+
+/// The run ends while A has the only slot and B still waits for it, in the turn
+/// of the calls or in a later one.
+#[tokio::test]
+async fn a_queued_background_call_is_told_apart_from_a_running_one() {
+    for later_turn in [false, true] {
+        let server = MockServer::start().await;
+        let calls = ["a", "b"].map(|id| tool_call(id, "build", json!({"value": 1})));
+        let mut responses = vec![response(calls.into(), Some("tool_use"))];
+        if later_turn {
+            responses.push(call("c", "lookup"));
+        }
+        sequence(&server, responses).await;
+        let mut registry = build_registry(|_| futures::future::pending());
+        registry
+            .register_typed::<Input, _, _>(tool("lookup"), |_| async {
+                Ok(ToolResultContent::Text("found".into()))
+            })
+            .unwrap();
+        let mut options = ToolRunnerOptions::default();
+        options.max_turns = if later_turn { 2 } else { 1 };
+        // The lookup of the later turn waits for the slot too.
+        options.overall_timeout = Duration::from_millis(500);
+        let result = runner(&server, registry, options)
+            .run(request(), None)
+            .await;
+        assert_eq!(result.started_calls, ["a"]);
+        let mut history = vec![stopped("a"), unstarted("b", "build")];
+        if later_turn {
+            assert_eq!(result.termination, ToolRunnerTermination::OverallTimeout);
+            history.push(unstarted("c", "lookup"));
+        } else {
+            assert_eq!(result.termination, ToolRunnerTermination::TurnLimit);
+        }
+        assert_eq!(last_message(&result), json!(history));
+        for id in ["a", "b"] {
+            assert_one_final_result(&result, id);
+        }
+        assert_every_call_is_answered(&result, "queued");
+    }
+}
+
+/// A note that a call is running is no final result.
+fn assert_one_final_result(result: &ToolRunnerResult, id: &str) {
+    let messages = serde_json::to_value(&result.messages).unwrap();
+    let messages = messages.as_array().unwrap().iter();
+    let results = messages
+        .filter_map(|message| message["content"].as_array())
+        .flatten()
+        .filter(|block| block["tool_use_id"] == id && block["status"] != "running");
+    assert_eq!(results.count(), 1, "{id}: {:?}", result.messages);
 }

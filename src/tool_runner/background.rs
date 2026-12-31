@@ -1,4 +1,4 @@
-use super::{execution::ExecutedCall, *};
+use super::{execution::ExecutedCall, result::unstarted_result, *};
 use tokio::{
     sync::Semaphore,
     task::{JoinError, JoinSet},
@@ -152,8 +152,9 @@ impl BackgroundCalls {
     }
 
     /// Stop the callbacks that still run and give each open call a final result,
-    /// so that the transcript can be continued later.
-    pub(super) async fn close(&mut self, result: &mut ToolRunnerResult) {
+    /// so that the transcript can be continued later. The result says whether the
+    /// call had started.
+    pub(super) async fn close(&mut self, result: &mut ToolRunnerResult, started: &StartedCalls) {
         self.tasks.abort_all();
         let mut late = Vec::new();
         while let Some(ended) = self.tasks.join_next().await {
@@ -161,9 +162,14 @@ impl BackgroundCalls {
                 late.push(self.finish(result, id, block));
             }
         }
+        // No callback runs any more, so this is every call that ever started.
+        result.started_calls = started.lock().expect("tool-start ledger poisoned").clone();
         // The run has its termination already, but a panic still has to surface.
         let _ = self.gate.check();
         late.extend(self.open.drain(..).map(|(id, name)| {
+            if !result.started_calls.contains(&id) {
+                return unstarted_result(&id, &name);
+            }
             ContentBlock::tool_result_with_status(
                 id,
                 format!("{name} ended without a result. Its outcome is unknown."),
