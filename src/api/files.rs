@@ -233,6 +233,8 @@ impl FilesApi {
 
     /// Download file content
     ///
+    /// The request is sent once: it is not retried, whatever the configuration.
+    ///
     /// # Example
     /// ```rust,no_run
     /// use threatflux_anthropic_sdk::{Client, Config};

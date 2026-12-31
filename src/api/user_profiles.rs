@@ -195,7 +195,7 @@ impl EligibilityListsApi {
         self.resource.pages(path, params, limits, options)
     }
 
-    /// Download the file of one version.
+    /// Download the file of one version. The request is sent once.
     ///
     /// Compare its length and SHA-256 with the version's
     /// [`file`](EligibilityList::file) before you use it.

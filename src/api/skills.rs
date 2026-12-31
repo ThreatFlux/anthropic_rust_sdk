@@ -450,7 +450,7 @@ impl SkillsApi {
         }))
     }
 
-    /// Download a version's files as a zip archive.
+    /// Download a version's files as a zip archive. The request is sent once.
     ///
     /// Under the legacy beta header the version is its epoch timestamp
     /// ([`SkillVersion::version`]), not its ID.
@@ -857,7 +857,7 @@ impl CurrentSkillsApi {
             .await
     }
 
-    /// Download a version's files as a zip archive.
+    /// Download a version's files as a zip archive. The request is sent once.
     pub async fn download_version(
         &self,
         skill_id: &str,

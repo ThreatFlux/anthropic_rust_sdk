@@ -29,7 +29,7 @@ service authority.
 | Messages | **Supported** | Create messages, consume typed SSE streams, count tokens, and use typed content/tool models. Toolsets, message threads, resumption, compaction on request, billing policy, and API version `2026-10-21` | Strict terminal collection, lossless unknown payloads and presence-aware usage; streaming has no automatic reconnect or retry; the caller adds the beta header of a beta parameter | [client](../src/api/messages.rs) · [models](../src/models/message.rs) · [streaming](../src/streaming/message_stream.rs) |
 | Models | **Supported** | List/retrieve models, filter by lifecycle, bounded lazy pagination, full capability and lifecycle metadata, conservative capability queries, and existence checks | Local capability helpers and retirement dates are SDK metadata and can lag the service catalog | [client](../src/api/models.rs) · [models](../src/models/model.rs) |
 | Message batches | **Supported** | Create/retrieve/list/cancel/delete, bounded incremental JSONL results, buffered raw/text results, and completion polling | Polling is client-side and the caller chooses both interval and total timeout | [client](../src/api/message_batches.rs) · [models](../src/models/batch.rs) |
-| Files | **Supported** | Upload bytes/paths with expiration, token-paged lists and ID lookup, metadata with scope, content download, and deletion | Uploads and downloads are held in memory; no beta header is needed | [client](../src/api/files.rs) · [models](../src/models/file.rs) |
+| Files | **Supported** | Upload bytes/paths with expiration, token-paged lists and ID lookup, metadata with scope, content download, and deletion | Uploads and downloads are held in memory and sent once, with no automatic retry. Only a list with `scope_id`, for the files of a session, needs a beta header: `with_managed_agents()` | [client](../src/api/files.rs) · [models](../src/models/file.rs) |
 | Skills and versions | **Supported** | Separate current and legacy schema clients, skill/version lifecycle, version download as a zip archive, bounded pagination, directory uploads | Legacy client keeps the dated beta header; current client rejects conflicting legacy header selection | [client](../src/api/skills.rs) · [models](../src/models/skill.rs) |
 | User Profiles | **Supported** | Create, retrieve, update, list, and delete; action links; eligibility lists with download; Google data controls | Needs no beta header. Eligibility lists, policy attestations and Google data controls are betas, and the client adds their headers. `create_enrollment_url` is for Claude Platform on AWS | [client](../src/api/user_profiles.rs) · [models](../src/models/user_profile.rs) |
 | Optional tool runner | **Supported** | Explicit callbacks/decoders, background tools, finite budgets, bounded concurrency, cancellation, complete-turn streaming adapter and partial transcripts | Callback side effects are caller-controlled; unknown replay and compaction need explicit policies; background tools need a model with async tools | [runner](../src/tool_runner.rs) |
@@ -63,9 +63,9 @@ it within finite limits, except where the note says otherwise.
 | Connectors | **Beta** | `connectors()`, `connector_requests()`, `connector_request_blocks()` | List and get connectors and their RBAC roles; approve or deny requests; block requests | |
 | External keys | **Supported** | `external_keys()` | Create, get, list, update, delete, validate | |
 | External Storage | **Beta** | `external_storage()` | Create, get, list, update, delete, activate | |
-| Google data controls | **Beta** | `google_data_controls()` | Get, update | |
+| Google data controls | **Beta** | `google_data_controls()` | Get, update | An update needs another key: see [below](#calls-that-need-another-key) |
 | IP allowlist | **Beta** | `ip_allowlist()` | Get, update | |
-| Plugins | **Supported** | `plugins()`, `plugin_marketplaces()` | Plugin lifecycle, versions and downloads, installation settings, shares; marketplace settings and validation | Uploads are sent once |
+| Plugins | **Supported** | `plugins()`, `plugin_marketplaces()` | Plugin lifecycle, versions and downloads, installation settings, shares; marketplace settings and validation | Uploads and downloads are sent once |
 | Project tags | **Beta** | `project_tags()` | Tag keys and values, tags of a project | |
 | Rate limits | **Supported** | `rate_limits()`, `workspace_rate_limits(id)` | List; update for a workspace | |
 | RBAC | **Supported** | `rbac_groups()`, `rbac_roles()` | Group lifecycle and members; roles and their permissions | Roles are read-only |
@@ -77,10 +77,22 @@ Sources: [clients](../src/api/organization) · [models](../src/models/organizati
 
 ### Compliance review
 
-`client.compliance_review()` uses the Admin API key and is **Supported**: list and
-get flagged cases, respond to a case, list notices, and get an item. The rest of
+`client.compliance_review()` is **Supported**. With an Admin API key it lists and
+gets flagged cases, responds to a case, and lists notices. Getting an item of a
+case with `get_item` needs [another key](#calls-that-need-another-key). The rest of
 the separate Compliance API has no client. See the [client](../src/api/compliance.rs)
 and [models](../src/models/compliance.rs).
+
+### Calls that need another key
+
+Two calls send the key in `Config::admin_key` (`ANTHROPIC_ADMIN_KEY`), like the
+calls beside them, but the API does not take an Admin API key for them. Make a
+second `Client` for each, with the right key in that setting:
+
+| Call | Key to set as the admin key | Also needed |
+| --- | --- | --- |
+| `compliance_review().get_item(...)` | A Compliance Access Key with the `read:compliance_review_items` scope | For a message that was recorded with a user profile, an `anthropic-user-profile-id` header with the profile's ID, set with `RequestOptions::with_header` |
+| `admin()?.google_data_controls().update(...)` | An organization-scoped API key of a user or service account; an Admin API key gets a 403 | |
 
 ### OAuth administration
 

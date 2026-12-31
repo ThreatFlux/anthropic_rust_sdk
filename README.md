@@ -211,7 +211,7 @@ reference, with a mock server. That is not a test against the live service.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `ANTHROPIC_API_KEY` | Required | Standard API credential. |
-| `ANTHROPIC_ADMIN_KEY` | Unset | Admin credential used by `client.admin()`. |
+| `ANTHROPIC_ADMIN_KEY` | Unset | Admin API key used by `client.admin()?` and `client.compliance_review()`. [Two calls need another key](docs/configuration.md#calls-that-need-another-admin-credential). |
 | `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | API origin or compatible proxy base; the SDK appends `/v1`. |
 | `ANTHROPIC_TIMEOUT` | `600` | Per-attempt request timeout in seconds. For a stream, the longest wait between reads. |
 | `ANTHROPIC_MAX_RETRIES` | `3` | Retry attempts after the initial non-streaming request. |
@@ -238,7 +238,8 @@ Important current behavior:
 - Non-streaming calls retry connection/request failures, timeouts, HTTP 408,
   409 and 429, and every 5xx response. `max_retries = 3` permits up to four
   attempts. The `x-should-retry`, `retry-after-ms` and `retry-after` response
-  headers take precedence. Multipart uploads are sent once.
+  headers take precedence. Uploads and downloads, such as `files().upload(...)`
+  and `files().download(...)`, are sent once.
 - The timeout of 10 minutes covers one attempt. On a stream it is the longest
   wait between reads, so a long stream is not cut off.
 - Streaming requests are not automatically retried or resumed.
@@ -314,8 +315,9 @@ async fn start_thread(client: &Client) -> Result<String, AnthropicError> {
 ```
 
 `client::beta_headers` holds the names. Files, Skills, structured outputs,
-`effort` and prompt caching need no beta header. Set a parameter that the SDK
-does not model with `MessageRequest::with_extra`.
+`effort` and prompt caching need no beta header, with one exception: listing the
+files of a session with `scope_id` needs `with_managed_agents()`. Set a parameter
+that the SDK does not model with `MessageRequest::with_extra`.
 
 ### API version
 

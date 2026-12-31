@@ -395,7 +395,7 @@ impl PluginVersionsApi {
         self.resource.pages(path, params, limits, options)
     }
 
-    /// Download the files of a version, as a zip archive.
+    /// Download the files of a version, as a zip archive. The request is sent once.
     pub async fn download(
         &self,
         version: &str,

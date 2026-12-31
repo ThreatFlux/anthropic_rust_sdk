@@ -34,13 +34,39 @@ tests, not live requests.
 | Variable | Default | Behavior |
 | --- | --- | --- |
 | `ANTHROPIC_API_KEY` | Required | Standard API credential. Values beginning with `sk-ant-` are sent as `x-api-key`; other values, and OAuth tokens beginning with `sk-ant-oat01-`, are sent as a bearer token. |
-| `ANTHROPIC_ADMIN_KEY` | Unset | Separate credential used for all calls made through `client.admin()?` and `client.compliance_review()`. |
+| `ANTHROPIC_ADMIN_KEY` | Unset | Separate credential used for all calls made through `client.admin()?` and `client.compliance_review()`. Set an Admin API key, except for [two calls](#calls-that-need-another-admin-credential). |
 | `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | Base origin. The client appends `/v1` and the resource path. |
 | `ANTHROPIC_TIMEOUT` | `600` | Per-attempt timeout in seconds. For a stream, the longest wait between reads. Invalid numeric values fall back to the default. |
 | `ANTHROPIC_MAX_RETRIES` | `3` | Additional attempts for eligible non-streaming failures. Invalid numeric values fall back to the default. |
 | `ANTHROPIC_DEFAULT_MODEL` | `DEFAULT_MODEL` | Stored in `Config.default_model`; it is not injected automatically into an independently created `MessageBuilder`. |
 | `ANTHROPIC_ENABLE_RATE_LIMITING` | `true` | Stored in `Config`; the core client does not currently wire this value into request dispatch. |
 | `ANTHROPIC_RATE_LIMIT_RPS` | `50` | Stored in `Config`; the core client does not currently wire this value into request dispatch. |
+
+### Calls that need another admin credential
+
+Two calls use the admin key setting but do not take an Admin API key:
+
+- `client.compliance_review().get_item(...)` needs a Compliance Access Key with
+  the `read:compliance_review_items` scope. If the message was recorded with a user
+  profile, also set the `anthropic-user-profile-id` header to the profile's ID,
+  with `RequestOptions::with_header`. Listing and getting cases takes an Admin API
+  key.
+- `client.admin()?.google_data_controls().update(...)` needs an
+  organization-scoped API key of a user or service account. An Admin API key gets
+  a 403. This applies to `update` only.
+
+Make a second client for them, with that key as its admin key:
+
+```rust
+use threatflux_anthropic_sdk::{models::compliance::ReviewItem, Client, Config, Result};
+
+async fn flagged_item(api_key: &str, access_key: &str, item_id: &str) -> Result<ReviewItem> {
+    let client = Client::try_new(Config::new(api_key)?.with_admin_key(access_key))?;
+    client.compliance_review().get_item(item_id, None).await
+}
+```
+
+### How values are read
 
 The environment parser accepts any value Rust can parse for the numeric and
 boolean fields. Validate deployment configuration before starting if silently
@@ -182,9 +208,15 @@ operations, decide whether duplicate effects are acceptable. Use
 `RequestOptions::no_retry()` when the application must make that decision
 itself.
 
-Uploads (Files, Skills and plugins) are sent once, because their form cannot be
-replayed. Streaming calls bypass the retry client. The SDK does not reconnect,
-resume, or replay a partially consumed stream.
+These calls are sent once, whatever `max_retries` says:
+
+- uploads of files, skills and plugins, because their form cannot be replayed;
+- downloads of files, skill versions, plugin versions, eligibility lists and batch
+  results, also when the method returns the whole content;
+- deletes through `client.skills()` and `client.skills_legacy()`; and
+- streams. The SDK does not reconnect, resume, or replay a partly read stream.
+
+To try a download again, call the method again.
 
 ## Rate limiting and concurrency
 

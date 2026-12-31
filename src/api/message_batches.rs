@@ -170,6 +170,7 @@ impl MessageBatchesApi {
     /// Retrieve raw batch results (JSONL) for a completed batch.
     ///
     /// This hits `/messages/batches/{batch_id}/results` and returns the raw bytes.
+    /// The request is sent once: it is not retried, whatever the configuration.
     pub async fn results_raw(
         &self,
         batch_id: &str,

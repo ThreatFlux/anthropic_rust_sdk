@@ -15,8 +15,8 @@
 //!
 //! - Non-streaming requests retry timeouts, failures to connect or send, HTTP 408,
 //!   409 and 429, and every 5xx response by default. An `x-should-retry` header
-//!   overrules that, and the waits add up to 5 minutes at most. Multipart uploads
-//!   and file downloads are sent once. Use [`RequestOptions::no_retry`] when a
+//!   overrules that, and the waits add up to 5 minutes at most. Uploads and
+//!   downloads are sent once. Use [`RequestOptions::no_retry`] when a
 //!   mutation must not be replayed automatically.
 //! - Streaming requests are not automatically reconnected, resumed, or retried.
 //! - Request timeouts apply per attempt; total retry time can be longer. On a
