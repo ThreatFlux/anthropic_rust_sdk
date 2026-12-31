@@ -8,6 +8,7 @@ use std::error::Error;
 use std::time::Duration;
 use threatflux_anthropic_sdk::{
     builders::{BatchBuilder, MessageBuilder},
+    models::batch::MessageBatchResult,
     Client,
 };
 
@@ -102,20 +103,23 @@ async fn main() -> Result<(), Box<dyn Error>> {
             .await?
         {
             println!("\n🔹 Request ID: {}", entry.custom_id);
-            if let Some(message) = entry.result.message() {
-                let text = message.text();
-                println!(
-                    "   Response: {}",
-                    text.chars().take(100).collect::<String>()
-                );
-                println!(
-                    "   Usage: {} in + {} out tokens",
-                    message.usage.input_tokens, message.usage.output_tokens
-                );
-            } else if let Some(error) = entry.result.error() {
-                println!("   ❌ {}: {}", error.error_type, error.message);
-            } else {
-                println!("   Canceled or expired before it ran");
+            match entry.result {
+                MessageBatchResult::Succeeded { message } => {
+                    let text = message.text();
+                    println!(
+                        "   Response: {}",
+                        text.chars().take(100).collect::<String>()
+                    );
+                    println!(
+                        "   Usage: {} in + {} out tokens",
+                        message.usage.input_tokens, message.usage.output_tokens
+                    );
+                }
+                MessageBatchResult::Errored { error } => {
+                    println!("   ❌ {}: {}", error.error_type, error.message);
+                }
+                MessageBatchResult::Canceled {} => println!("   Canceled before it ran"),
+                MessageBatchResult::Expired {} => println!("   Expired before it ran"),
             }
         }
     }
@@ -159,16 +163,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .add_from_template(
             "explain",
             "claude-haiku-5-5",
-            "Explain the concept of {concept} in {language} programming in one sentence.",
+            // Each pair makes one request, with its placeholder filled in.
+            "Explain the concept of {concept} in Rust programming in one sentence.",
             vec![
                 ("concept", "variables"),
-                ("language", "Rust"),
                 ("concept", "functions"),
-                ("language", "Python"),
-                ("concept", "classes"),
-                ("language", "Java"),
+                ("concept", "traits"),
                 ("concept", "closures"),
-                ("language", "JavaScript"),
             ],
             300,
         )

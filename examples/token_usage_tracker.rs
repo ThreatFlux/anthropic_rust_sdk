@@ -7,7 +7,7 @@
 
 use futures::StreamExt;
 use jiff::Timestamp;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::error::Error;
 use threatflux_anthropic_sdk::{
     builders::MessageBuilder, config::models, models::message::StreamEvent, Client,
@@ -34,7 +34,7 @@ struct TokenUsageTracker {
     total_input_tokens: u64,
     total_output_tokens: u64,
     total_thinking_tokens: u64,
-    model_usage: HashMap<String, (u64, u64)>, // (input, output) per model
+    model_usage: BTreeMap<String, (u64, u64)>, // (input, output) per model
     api_calls: u32,
     start_time: Option<Timestamp>,
     pricing: HashMap<String, ModelPricing>,
@@ -163,19 +163,18 @@ impl TokenUsageTracker {
 
         println!("\n🤖 Usage by Model:");
         for (model, (input, output)) in &self.model_usage {
-            let model_name = model.split('-').take(3).collect::<Vec<_>>().join("-");
-            println!("   {}:", model_name);
+            println!("   {}:", model);
             println!("      Input:  {:>8} tokens", input);
             println!("      Output: {:>8} tokens", output);
 
             if let Some(pricing) = self.pricing.get(model) {
                 let cost = pricing.calculate_cost(*input as u32, *output as u32);
-                println!("      Cost:   ${:.4}", cost);
+                println!("      Cost:   ${:.6}", cost);
             }
         }
 
         println!(
-            "\n💰 Total Estimated Cost: ${:.4}",
+            "\n💰 Total Estimated Cost: ${:.6}",
             self.calculate_total_cost()
         );
         println!("{}", "=".repeat(60));
@@ -337,11 +336,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     }
 
-    // Example 5: Simulate Claude 4 with thinking tokens (mock calculation)
-    println!("\n📝 Test 5: Simulated Claude 4 Thinking Tokens");
+    // Example 5: Simulate thinking tokens (mock calculation)
+    println!("\n📝 Test 5: Simulated Thinking Tokens");
     println!("Note: This is a simulation showing how thinking tokens would be tracked");
 
-    // Simulate a Claude 4 request with thinking
+    // Simulate a request with thinking
     let thinking_tokens = 5000; // Simulated thinking tokens
     let input_tokens = 50;
     let output_tokens = 200;
@@ -382,7 +381,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     // Optimization tips
     println!("\n💡 Token Optimization Tips:");
-    println!("1. Use Haiku 3.5 for simple tasks (lowest cost)");
+    println!("1. Use Haiku 5.5 for simple tasks (lowest cost)");
     println!("2. Pre-count tokens for expensive models");
     println!("3. Use batch API for 50% cost savings on bulk operations");
     println!("4. Implement prompt caching for repeated contexts");
