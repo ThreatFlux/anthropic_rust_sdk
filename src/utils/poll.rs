@@ -22,10 +22,11 @@ where
     let start = Instant::now();
     let deadline = start.checked_add(max_wait).unwrap_or(start + FAR_FUTURE);
     while Instant::now() < deadline {
-        let Ok(value) = timeout_at(deadline, read()).await else {
-            break;
+        let value = match timeout_at(deadline, read()).await {
+            // A read that never yields can end late without being interrupted.
+            Ok(value) if Instant::now() < deadline => value?,
+            _ => break,
         };
-        let value = value?;
         if done(&value) {
             return Ok(Some(value));
         }
@@ -33,4 +34,22 @@ where
         sleep_until(next.map_or(deadline, |next| next.min(deadline))).await;
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_read_that_blocks_past_the_deadline_does_not_count() {
+        let max_wait = Duration::from_millis(200);
+        for (blocks_for, expected) in [(max_wait * 2, None), (Duration::ZERO, Some(1))] {
+            let read = || async move {
+                std::thread::sleep(blocks_for);
+                Ok(1)
+            };
+            let result = poll_until(Duration::ZERO, max_wait, read, |_| true).await;
+            assert_eq!(result.unwrap(), expected);
+        }
+    }
 }
