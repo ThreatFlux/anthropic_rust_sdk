@@ -1,10 +1,11 @@
 use serde_json::json;
+use std::time::Duration;
 use threatflux_anthropic_sdk::{
     models::skill::{
         SkillCreateRequest, SkillFileUpload, SkillListParams, SkillVersionCreateRequest,
         SkillVersionListParams,
     },
-    AnthropicError, Client, Config,
+    AnthropicError, Client, Config, RequestOptions,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use wiremock::{
@@ -321,4 +322,56 @@ async fn an_empty_204_is_a_successful_delete() {
         deleted.object_type.as_deref(),
         Some("skill_version_deleted")
     );
+}
+
+/// A client with a timeout of one second whose server sends its response body one
+/// byte every 100 ms, which takes longer than that.
+async fn trickling_client(body: &'static str) -> Client {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let uri = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            tokio::spawn(async move {
+                let _ = socket.read(&mut [0; 8192]).await;
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: {}\r\n\r\n",
+                    body.len()
+                );
+                let _ = socket.write_all(head.as_bytes()).await;
+                for byte in body.as_bytes().chunks(1) {
+                    if socket.write_all(byte).await.is_err() {
+                        return;
+                    }
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            });
+        }
+    });
+    let config = Config::new("sk-ant-test-key")
+        .unwrap()
+        .with_base_url(uri.parse().unwrap())
+        .with_timeout(Duration::from_secs(1));
+    Client::new(config)
+}
+
+#[tokio::test]
+async fn a_delete_must_finish_within_the_configured_timeout() {
+    let skills = trickling_client(r#"{"id":"deleted"}"#).await.skills();
+    let timed_out = |error: AnthropicError| {
+        let AnthropicError::Http(error) = error else {
+            panic!("not a transport error: {error}");
+        };
+        assert!(error.is_timeout(), "{error}");
+    };
+    timed_out(skills.delete("skl_1", None).await.unwrap_err());
+    let version = skills.delete_version("skl_1", "skv_1", None).await;
+    timed_out(version.unwrap_err());
+
+    // A timeout of the request itself still replaces the configured one.
+    let longer = || Some(RequestOptions::new().with_timeout(Duration::from_secs(30)));
+    let deleted = skills.delete("skl_1", longer()).await.unwrap();
+    assert_eq!(deleted.id, "deleted");
+    let version = skills.delete_version("skl_1", "skv_1", longer()).await;
+    assert_eq!(version.unwrap().id, "deleted");
 }

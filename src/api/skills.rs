@@ -305,10 +305,13 @@ impl SkillsApi {
         path: &str,
         options: Option<RequestOptions>,
     ) -> Result<Option<T>> {
-        let options = Self::with_skills_beta(options);
+        let mut options = Self::with_skills_beta(options).unwrap_or_default();
+        // This reads the whole reply, so the configured timeout covers all of it
+        // and not only the wait between reads.
+        options.timeout.get_or_insert(self.client.config().timeout);
         let response = self
             .client
-            .request_stream(HttpMethod::Delete, path, None, options)
+            .request_stream(HttpMethod::Delete, path, None, Some(options))
             .await?;
         // A body that breaks off says nothing about the delete, so it must not
         // pass for an empty one.
