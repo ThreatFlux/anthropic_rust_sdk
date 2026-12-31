@@ -8,6 +8,9 @@ use wiremock::{
 };
 
 #[allow(dead_code)]
+#[path = "../examples/batch_processing.rs"]
+mod batch_processing;
+#[allow(dead_code)]
 #[path = "../examples/managed_agent_session.rs"]
 mod managed_agent_session;
 // Brings in the test that this example holds.
@@ -134,6 +137,43 @@ async fn a_failed_send_still_archives_and_keeps_its_error() {
         let (result, out) = run(&server).await;
         assert_eq!(message(result), "send failed");
         assert_eq!(out, expected);
+    }
+}
+
+#[tokio::test]
+async fn a_run_that_ends_early_is_an_error_and_still_archives() {
+    let cases = [
+        (
+            idle(json!({"type": "retries_exhausted"})),
+            "RetriesExhausted",
+        ),
+        (idle(json!({"type": "budget_reached"})), "BudgetReached"),
+        // The stream ends after this event.
+        (
+            json!({"type": "session.status_running", "id": "sevt_1",
+                "processed_at": "2026-04-01T00:00:01Z"}),
+            "closed before",
+        ),
+    ];
+    for (event, expected) in cases {
+        let server = server(&event, accepted(), session("idle")).await;
+        mount_status(&server, "idle").await;
+        let (result, out) = run(&server).await;
+        let error = result.unwrap_err().to_string();
+        assert!(error.contains(expected), "{error}");
+        assert_eq!(out, "Session sesn_1\nSession archived\n");
+    }
+}
+
+#[test]
+fn a_long_batch_answer_is_marked_as_cut() {
+    for character in ["a", "é", "🦀"] {
+        let whole = character.repeat(100);
+        assert_eq!(batch_processing::preview(&whole), whole);
+        assert_eq!(
+            batch_processing::preview(&character.repeat(101)),
+            format!("{whole}... (truncated)")
+        );
     }
 }
 

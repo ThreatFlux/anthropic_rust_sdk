@@ -249,6 +249,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
                             stream_output_tokens = output;
                         }
                     }
+                    StreamEvent::Error { error } => println!("\nStream error: {error:?}"),
                     StreamEvent::MessageStop => break,
                     _ => {}
                 }

@@ -4,13 +4,14 @@
 //! of an agent and an environment that exist. The run uses tokens.
 //!
 //! It answers no tool request: when the agent waits for one, it says so and
-//! ends. It archives the session in every case, after an error too.
+//! ends. A run that stops before the agent is done is an error. It archives the
+//! session in every case, after an error too.
 
 use futures::StreamExt;
 use std::{io::Write, time::Duration};
 use threatflux_anthropic_sdk::{
     models::managed_agents::{SendEvent, SessionCreateRequest, SessionEvent, SessionStopReason},
-    Client, ContentBlock, Result, SessionEventStream,
+    AnthropicError, Client, ContentBlock, Result, SessionEventStream,
 };
 
 const QUESTION: &str = "Which files are in your working directory?";
@@ -114,11 +115,10 @@ async fn print_until_idle(mut stream: SessionEventStream, out: &mut impl Write) 
             _ => {}
         }
     }
-    writeln!(
-        out,
-        "The stream closed early. List the events to see what followed."
-    )?;
-    Ok(())
+    // An application would list the events to see what followed.
+    Err(AnthropicError::stream(
+        "The stream closed before the agent stopped",
+    ))
 }
 
 fn print_stop(stop_reason: &SessionStopReason, out: &mut impl Write) -> Result<()> {
@@ -131,7 +131,12 @@ fn print_stop(stop_reason: &SessionStopReason, out: &mut impl Write) -> Result<(
              This example ends here without answering the tool request.",
             event_ids.join(", ")
         )?,
-        other => writeln!(out, "Stopped: {other:?}")?,
+        // The retries or the budget are used up, or the model refused.
+        other => {
+            return Err(AnthropicError::stream(format!(
+                "The agent stopped before it was done: {other:?}"
+            )))
+        }
     }
     Ok(())
 }

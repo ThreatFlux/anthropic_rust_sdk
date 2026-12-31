@@ -12,6 +12,14 @@ use threatflux_anthropic_sdk::{
     Client,
 };
 
+/// The first 100 characters, marked when there are more.
+pub fn preview(text: &str) -> String {
+    match text.char_indices().nth(100) {
+        Some((end, _)) => format!("{}... (truncated)", &text[..end]),
+        None => text.to_owned(),
+    }
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     // Initialize tracing for logs
@@ -105,11 +113,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             println!("\n🔹 Request ID: {}", entry.custom_id);
             match entry.result {
                 MessageBatchResult::Succeeded { message } => {
-                    let text = message.text();
-                    println!(
-                        "   Response: {}",
-                        text.chars().take(100).collect::<String>()
-                    );
+                    println!("   Response: {}", preview(&message.text()));
                     println!(
                         "   Usage: {} in + {} out tokens",
                         message.usage.input_tokens, message.usage.output_tokens
