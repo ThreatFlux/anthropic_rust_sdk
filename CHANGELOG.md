@@ -32,7 +32,13 @@ not against the live service.
 - `output_format` is sent as `output_config.format`, in batches too.
 - Builder presets send sampling values only to models known to accept them.
 - When a tool run ends early, `ToolRunnerResult::messages` answers the calls that
-  never started with an error result, so that the history can be sent again.
+  never started with an error result, so that the history can be sent again. A turn
+  that paused with a resumption token is the exception: it stays last and its calls
+  stay unanswered, since the token needs that. Final results of background calls
+  that were still open are then in `ToolRunnerResult::unsent_results`. The
+  [migration guide](docs/migration-0.7.md) says when to send them.
+- `wait_until_idle` and `wait_for_completion` end at `max_wait` even during a
+  request or a pause. With zero they fail without a request.
 - User Profiles sends no beta header. Memory stores send only their own.
 
 ### Added
@@ -70,6 +76,7 @@ not against the live service.
 - `WebhookEvent::parse` reads events about the whole organization, which have no
   `workspace_id`. The field is an `Option` now.
 - Page walkers continue past an empty page that has a next page.
+- The local check for assistant prefill lets a paused turn through.
 - IDs are percent-encoded in batch, file, model and skill paths.
 
 ## [0.6.3](https://github.com/ThreatFlux/anthropic_rust_sdk/compare/v0.6.2...v0.6.3) (2026-12-29)

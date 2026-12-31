@@ -60,9 +60,9 @@ pub struct ToolRunnerResult {
     /// Recorded conversation, including the original request, complete assistant
     /// blocks, and every completed result. A call that never started has an error
     /// result here that says so, and a background call that was stopped while it ran
-    /// has a failed result. Interrupted runs may still omit results for other calls that
-    /// started; reconcile the IDs in `started_calls` before resuming the
-    /// conversation.
+    /// has a failed result. Neither goes for a turn that paused with a token, as said
+    /// below. Interrupted runs may still omit results for other calls that started;
+    /// reconcile the IDs in `started_calls` before resuming the conversation.
     ///
     /// If the last response came with a resumption token, nothing follows its turn
     /// here, not even results for its calls, because the API takes the token only for
