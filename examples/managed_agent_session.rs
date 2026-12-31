@@ -109,8 +109,9 @@ async fn print_until_idle(mut stream: SessionEventStream, out: &mut impl Write) 
                 return print_stop(&stop_reason, out);
             }
             SessionEvent::SessionStatusTerminated { .. } => {
-                writeln!(out, "The session has ended")?;
-                return Ok(());
+                return Err(AnthropicError::stream(
+                    "The session ended before the agent was done",
+                ));
             }
             _ => {}
         }

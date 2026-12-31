@@ -10,7 +10,8 @@ use jiff::Timestamp;
 use std::collections::{BTreeMap, HashMap};
 use std::error::Error;
 use threatflux_anthropic_sdk::{
-    builders::MessageBuilder, config::models, models::message::StreamEvent, Client,
+    builders::MessageBuilder, config::models, models::message::StreamEvent, AnthropicError, Client,
+    MessageStream,
 };
 
 /// Token pricing per million tokens
@@ -181,6 +182,58 @@ impl TokenUsageTracker {
     }
 }
 
+/// Print a streamed response, and count it only when it is complete.
+async fn track_stream(stream: MessageStream, tracker: &mut TokenUsageTracker) {
+    print!("Response: ");
+    match print_stream(stream).await {
+        Ok((input_tokens, output_tokens)) => {
+            println!("\n");
+            println!("Stream tokens: {input_tokens} in, {output_tokens} out");
+            tracker.track_usage(models::HAIKU_5_5, input_tokens, output_tokens);
+        }
+        Err(e) => {
+            println!("\n");
+            println!("{e}");
+            println!("The response is incomplete, so the totals leave it out.");
+        }
+    }
+}
+
+/// Print the text of a response and return its input and output tokens.
+async fn print_stream(mut stream: MessageStream) -> Result<(u32, u32), AnthropicError> {
+    let mut input_tokens = 0;
+    let mut output_tokens = 0;
+    while let Some(event) = stream.next().await {
+        match event? {
+            StreamEvent::MessageStart { message } => {
+                input_tokens = message.usage.input_tokens;
+            }
+            StreamEvent::ContentBlockDelta { delta, .. } => {
+                if let Some(text) = delta.text {
+                    print!("{}", text);
+                }
+            }
+            StreamEvent::MessageDelta { usage, .. } => {
+                input_tokens = usage.input_tokens.unwrap_or(input_tokens);
+                output_tokens = usage.output_tokens.unwrap_or(output_tokens);
+            }
+            StreamEvent::Error { error } => {
+                let error = error.get("error").unwrap_or_default();
+                return Err(AnthropicError::stream(format!(
+                    "{} ({})",
+                    error["message"].as_str().unwrap_or("unknown"),
+                    error["type"].as_str().unwrap_or("unknown")
+                )));
+            }
+            StreamEvent::MessageStop => return Ok((input_tokens, output_tokens)),
+            _ => {}
+        }
+    }
+    Err(AnthropicError::stream(
+        "The stream closed before the response was complete",
+    ))
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     println!("🔍 Anthropic Token Usage Tracker\n");
@@ -224,44 +277,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .build();
 
     match client.messages().create_stream(request, None).await {
-        Ok(mut stream) => {
-            let mut stream_input_tokens = 0;
-            let mut stream_output_tokens = 0;
-
-            print!("Response: ");
-            while let Some(event) = stream.next().await {
-                match event? {
-                    StreamEvent::MessageStart { message } => {
-                        stream_input_tokens = message.usage.input_tokens;
-                    }
-                    StreamEvent::ContentBlockDelta { delta, .. } => {
-                        if let Some(text) = delta.text {
-                            print!("{}", text);
-                        }
-                    }
-                    StreamEvent::MessageDelta {
-                        delta: _, usage, ..
-                    } => {
-                        if let Some(input) = usage.input_tokens {
-                            stream_input_tokens = input;
-                        }
-                        if let Some(output) = usage.output_tokens {
-                            stream_output_tokens = output;
-                        }
-                    }
-                    StreamEvent::Error { error } => println!("\nStream error: {error:?}"),
-                    StreamEvent::MessageStop => break,
-                    _ => {}
-                }
-            }
-            println!("\n");
-
-            println!(
-                "Stream tokens: {} in, {} out",
-                stream_input_tokens, stream_output_tokens
-            );
-            tracker.track_usage(models::HAIKU_5_5, stream_input_tokens, stream_output_tokens);
-        }
+        Ok(stream) => track_stream(stream, &mut tracker).await,
         Err(e) => println!("Stream error: {}", e),
     }
 
@@ -445,6 +461,68 @@ impl SessionTracker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+    use threatflux_anthropic_sdk::Config;
+    use wiremock::{matchers::any, Mock, MockServer, ResponseTemplate};
+
+    /// Track one streamed response that ends with the given events.
+    async fn track(end: &[serde_json::Value]) -> TokenUsageTracker {
+        let start = [
+            json!({"type": "message_start", "message": {
+                "id": "msg_1", "type": "message", "role": "assistant", "content": [],
+                "model": models::HAIKU_5_5, "stop_reason": null, "stop_sequence": null,
+                "usage": {"input_tokens": 18, "output_tokens": 1}}}),
+            json!({"type": "content_block_start", "index": 0,
+                "content_block": {"type": "text", "text": ""}}),
+            json!({"type": "content_block_delta", "index": 0,
+                "delta": {"type": "text_delta", "text": "Trim prompts"}}),
+        ];
+        let body: String = start
+            .iter()
+            .chain(end)
+            .map(|event| {
+                let name = event["type"].as_str().unwrap();
+                format!("event: {name}\ndata: {event}\n\n")
+            })
+            .collect();
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(200).set_body_raw(body, "text/event-stream"))
+            .mount(&server)
+            .await;
+        let config = Config::new("sk-ant-test")
+            .unwrap()
+            .with_base_url(server.uri().parse().unwrap());
+        let request = MessageBuilder::new().max_tokens(150).stream().user("Hi");
+        let stream = Client::new(config)
+            .messages()
+            .create_stream(request.build(), None)
+            .await
+            .unwrap();
+        let mut tracker = TokenUsageTracker::new();
+        track_stream(stream, &mut tracker).await;
+        tracker
+    }
+
+    #[tokio::test]
+    async fn only_a_complete_stream_counts() {
+        let usage = json!({"type": "message_delta", "usage": {"output_tokens": 24},
+            "delta": {"stop_reason": "end_turn", "stop_sequence": null}});
+        let error = json!({"type": "error",
+            "error": {"type": "overloaded_error", "message": "Overloaded"}});
+        let whole = track(&[
+            json!({"type": "content_block_stop", "index": 0}),
+            usage.clone(),
+            json!({"type": "message_stop"}),
+        ])
+        .await;
+        assert_eq!(whole.model_usage[models::HAIKU_5_5], (18, 24));
+        for end in [vec![error.clone()], vec![usage, error], vec![]] {
+            let tracker = track(&end).await;
+            assert_eq!(tracker.api_calls, 0, "{end:?}");
+            assert!(tracker.model_usage.is_empty(), "{end:?}");
+        }
+    }
 
     #[test]
     fn every_model_the_example_calls_has_a_price() {

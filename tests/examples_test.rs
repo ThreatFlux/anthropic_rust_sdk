@@ -13,7 +13,7 @@ mod batch_processing;
 #[allow(dead_code)]
 #[path = "../examples/managed_agent_session.rs"]
 mod managed_agent_session;
-// Brings in the test that this example holds.
+// Brings in the tests that this example holds.
 #[allow(dead_code)]
 #[path = "../examples/token_usage_tracker.rs"]
 mod token_usage_tracker;
@@ -148,6 +148,11 @@ async fn a_run_that_ends_early_is_an_error_and_still_archives() {
             "RetriesExhausted",
         ),
         (idle(json!({"type": "budget_reached"})), "BudgetReached"),
+        (
+            json!({"type": "session.status_terminated", "id": "sevt_2",
+                "processed_at": "2026-04-01T00:00:02Z"}),
+            "session ended before",
+        ),
         // The stream ends after this event.
         (
             json!({"type": "session.status_running", "id": "sevt_1",
