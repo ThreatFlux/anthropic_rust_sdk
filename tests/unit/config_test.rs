@@ -328,6 +328,25 @@ mod model_tests {
     }
 
     #[test]
+    fn a_dated_snapshot_is_checked_like_its_model() {
+        let dated = "claude-haiku-5-5-20261001";
+        assert!(models::is_valid_model(dated));
+        assert!(!models::supports_sampling_parameters(dated));
+        assert!(models::supports_thinking(dated) && models::supports_effort(dated));
+        let limits = |model| {
+            (
+                models::context_window(model),
+                models::max_output_tokens(model),
+            )
+        };
+        assert_eq!(limits(dated), limits(models::HAIKU_5_5));
+        assert_eq!(
+            limits("claude-haiku-4-5-20251001"),
+            limits(models::HAIKU_4_5)
+        );
+    }
+
+    #[test]
     fn test_is_valid_model() {
         assert!(models::is_valid_model(models::OPUS_5_6));
         assert!(models::is_valid_model(models::SONNET_4_6));
