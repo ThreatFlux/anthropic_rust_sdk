@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0](https://github.com/ThreatFlux/anthropic_rust_sdk/compare/v0.6.3...v0.7.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* Managed Agents, User Profiles, Dreams, Tunnels, Skills and Admin types follow the published API, errors are non-exhaustive and carry details, and lists return typed pages. docs/migration-0.7.md lists every breaking change with the code to write instead.
+
+### Features
+
+* close the gaps with the current Claude API ([#122](https://github.com/ThreatFlux/anthropic_rust_sdk/issues/122)) ([0556d29](https://github.com/ThreatFlux/anthropic_rust_sdk/commit/0556d2957498f7972827025816338e2e825c5edb))
+
 ## 0.7.0 in detail
 
 The new shapes were tested against the examples of the published API reference,
