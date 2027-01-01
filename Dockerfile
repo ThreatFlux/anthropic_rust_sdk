@@ -55,11 +55,11 @@ RUN rustc --version --verbose && cargo --version \
     && mkdir -p /home/builder/out/bin \
     && cp target/release/check_my_usage target/release/test_api /home/builder/out/bin/
 
-# Wolfi GNU runtime with glibc 2.44-r29; multi-arch index digest.
+# This multi-arch index provides the Wolfi GNU runtime with glibc 2.44-r43.
 # GNU ABI is retained; native TLS uses statically linked vendored OpenSSL.
 # It replaced Debian distroless, whose glibc aborted the process on a very long
 # DNS search domain.
-FROM cgr.dev/chainguard/glibc-dynamic:latest@sha256:0030f5220c09b0a47231272acc7ecf03420603cba76bc586228e2f15ea064551 AS runtime
+FROM cgr.dev/chainguard/glibc-dynamic:latest@sha256:0a108c741a47b38a7c4d5ba28b7cbed0784c003f806a046c2ddd5ca6fdc9bde6 AS runtime
 
 ARG VERSION=dev
 ARG VCS_REF=unknown
