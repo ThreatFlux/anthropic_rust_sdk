@@ -57,7 +57,7 @@ RUN rustc --version --verbose && cargo --version \
 
 # Wolfi GNU runtime with glibc 2.44-r29; multi-arch index digest.
 # GNU ABI is retained; native TLS uses statically linked vendored OpenSSL.
-FROM cgr.dev/chainguard/glibc-dynamic:latest@sha256:8d154854285799e1f29d173513103a977f92d5445dd67477cda6d81c63f6042d AS runtime
+FROM cgr.dev/chainguard/glibc-dynamic:latest@sha256:0a108c741a47b38a7c4d5ba28b7cbed0784c003f806a046c2ddd5ca6fdc9bde6 AS runtime
 
 ARG VERSION=dev
 ARG VCS_REF=unknown
