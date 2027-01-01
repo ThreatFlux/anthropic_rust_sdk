@@ -78,7 +78,7 @@ mod message_builder_tests {
     fn test_message_builder_presets() {
         // Creative preset
         let creative = MessageBuilder::new()
-            .model("claude-3-5-haiku-20241022")
+            .model("claude-haiku-4-5")
             .max_tokens(100)
             .user("Write a story")
             .creative()
@@ -88,7 +88,7 @@ mod message_builder_tests {
 
         // Analytical preset
         let analytical = MessageBuilder::new()
-            .model("claude-3-5-haiku-20241022")
+            .model("claude-haiku-4-5")
             .max_tokens(100)
             .user("Analyze this data")
             .analytical()
@@ -98,7 +98,7 @@ mod message_builder_tests {
 
         // Code generation preset
         let code = MessageBuilder::new()
-            .model("claude-3-5-haiku-20241022")
+            .model("claude-haiku-4-5")
             .max_tokens(100)
             .user("Write a function")
             .code_generation()
@@ -735,7 +735,7 @@ mod common_traits_tests {
     #[test]
     fn test_preset_application() {
         let builder = MessageBuilder::new()
-            .model("claude-3-5-haiku-20241022")
+            .model("claude-haiku-4-5")
             .user("Test message");
 
         // Test each preset

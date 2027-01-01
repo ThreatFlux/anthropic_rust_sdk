@@ -27,7 +27,7 @@ async fn all_calls_are_validated_before_any_callback_runs() {
         assert_eq!(result.termination, ToolRunnerTermination::InvalidToolCall);
         assert_eq!(count.load(Ordering::SeqCst), 0);
         assert!(result.started_calls.is_empty());
-        assert_eq!(result.messages.len(), 2);
+        assert_eq!(result.messages.len(), 3);
     }
 }
 

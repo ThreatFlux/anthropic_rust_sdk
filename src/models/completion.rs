@@ -3,6 +3,9 @@
 use serde::{Deserialize, Serialize};
 
 /// Default legacy completion model.
+#[deprecated(
+    note = "retired by Anthropic on 2025-07-21, as is every model for text completions; use the Messages API"
+)]
 pub const DEFAULT_COMPLETION_MODEL: &str = "claude-2.1";
 
 /// Legacy completion request.
@@ -33,6 +36,10 @@ pub struct CompletionRequest {
 
 impl CompletionRequest {
     /// Create a completion request with prompt and max token budget.
+    ///
+    /// The default model is retired, so set [`CompletionRequest::model`] to one
+    /// your platform still serves, or use the Messages API.
+    #[allow(deprecated)]
     pub fn new(prompt: impl Into<String>, max_tokens_to_sample: u32) -> Self {
         Self {
             model: DEFAULT_COMPLETION_MODEL.to_string(),

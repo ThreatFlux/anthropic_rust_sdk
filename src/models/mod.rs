@@ -1,20 +1,30 @@
 //! Data models for the Anthropic API
 
+pub(crate) mod macros;
+pub(crate) mod tagged;
+
 pub mod admin;
 pub mod batch;
 pub mod common;
 pub mod completion;
+pub mod compliance;
 pub mod dream;
 pub mod file;
 pub mod managed_agents;
 pub mod message;
 pub mod model;
+pub mod organization;
+pub mod secret;
 pub mod skill;
 pub mod tunnel;
 pub mod user_profile;
 pub mod webhook;
 
 // Re-export commonly used types
+pub use admin::{
+    AllowedInferenceGeos, ApiKeyPrincipal, ApiKeyScope, ApiKeyType, HumanReview, HumanReviewMode,
+    InferenceDataPrivacy, InferenceGeo, RetainedDataStorage, WorkspaceGeo,
+};
 pub use admin::{
     ApiKey, ApiKeyActor, ApiKeyCreateRequest, ApiKeyListParams, ApiKeyUpdateRequest,
     ClaudeCodeCoreMetrics, ClaudeCodeToolMetric, ClaudeCodeUsageActor, ClaudeCodeUsageReportParams,
@@ -35,39 +45,43 @@ pub use batch::{
     MessageBatchRequest, MessageBatchResult, MessageBatchResultEntry, MessageBatchStatus,
 };
 pub use common::*;
-pub use completion::{
-    CompletionRequest, CompletionResponse, CompletionStopReason, DEFAULT_COMPLETION_MODEL,
-};
+#[allow(deprecated)]
+pub use completion::DEFAULT_COMPLETION_MODEL;
+pub use completion::{CompletionRequest, CompletionResponse, CompletionStopReason};
+pub use compliance::*;
 pub use dream::{
     Dream, DreamCreateRequest, DreamError, DreamInput, DreamListParams, DreamListResponse,
-    DreamModel, DreamModelConfig, DreamOutput, DreamStatus, DreamUsage,
+    DreamModel, DreamModelConfig, DreamOutput, DreamOutputBehavior, DreamStatus, DreamUsage,
 };
 pub use file::{
-    File, FileDownload, FileListParams, FileListResponse, FilePurpose, FileStatus,
+    File, FileDownload, FileListParams, FileListResponse, FilePurpose, FileScope, FileStatus,
     FileUploadRequest, FileUploadResponse,
 };
 pub use managed_agents::{
-    Agent, AgentCreateRequest, AgentListResponse, AgentModel, AgentSkillRef, AgentTool,
-    AgentUpdateRequest, Credential, CredentialCreateRequest, CredentialKind,
+    Agent, AgentCreateRequest, AgentListResponse, AgentModel, AgentSkill, AgentTool,
+    AgentUpdateRequest, Credential, CredentialAuth, CredentialAuthParams, CredentialCreateRequest,
     CredentialListResponse, CredentialUpdateRequest, Deployment, DeploymentCreateRequest,
     DeploymentListResponse, DeploymentRun, DeploymentRunListResponse, DeploymentSchedule,
     DeploymentUpdateRequest, Environment, EnvironmentConfig, EnvironmentCreateRequest,
     EnvironmentListResponse, EnvironmentUpdateRequest, McpServer, Memory, MemoryCreateRequest,
-    MemoryListResponse, MemoryRedactRequest, MemoryStore, MemoryStoreCreateRequest,
-    MemoryStoreListResponse, MemoryStoreUpdateRequest, MemoryUpdateRequest, MemoryVersion,
-    MemoryVersionListResponse, Multiagent, MultiagentMember, NetworkingConfig, SendEvent, Session,
-    SessionAgentRef, SessionCreateRequest, SessionEvent, SessionEventListResponse,
-    SessionEventMeta, SessionListResponse, SessionResource, SessionResourceListResponse,
-    SessionResourceSpec, SessionResourceUpdateRequest, SessionStatus, SessionStopReason,
-    SessionUpdateRequest, Vault, VaultCreateRequest, VaultListResponse, VaultUpdateRequest,
+    MemoryListResponse, MemoryStore, MemoryStoreCreateRequest, MemoryStoreListResponse,
+    MemoryStoreUpdateRequest, MemoryUpdateRequest, MemoryVersion, MemoryVersionListResponse,
+    Multiagent, MultiagentParams, NetworkingConfig, SendEvent, Session, SessionAgentRef,
+    SessionCreateRequest, SessionEvent, SessionEventListResponse, SessionListResponse,
+    SessionResource, SessionResourceListResponse, SessionResourceParams,
+    SessionResourceUpdateRequest, SessionStatus, SessionStopReason, SessionUpdateRequest, Vault,
+    VaultCreateRequest, VaultListResponse, VaultUpdateRequest,
 };
 pub use message::{
-    ContentBlockDelta, Fallback, FallbackCreditToken, Fallbacks, FieldUpdate, Message,
-    MessageDelta, MessageRequest, MessageResponse, OutputConfig, OutputEffort, OutputFormat,
-    PromptOptions, StreamEvent, SystemBlock, SystemPrompt, TaskBudget, ThinkingConfig,
+    BillTo, BillingPolicy, ClearAt, CompactionConfig, ContentBlockDelta, Fallback,
+    FallbackCreditToken, Fallbacks, FieldUpdate, Message, MessageDelta, MessageRequest,
+    MessageResponse, OutputConfig, OutputEffort, OutputFormat, PromptOptions, Resumption,
+    StreamEvent, SystemBlock, SystemPrompt, TaskBudget, ThinkingConfig, ThreadConfig,
     TokenCountRequest, TokenCountResponse, UsageDelta,
 };
-pub use model::{Model, ModelCapabilities, ModelFamily, ModelListResponse, ModelSize};
+pub use model::{
+    Model, ModelCapabilities, ModelFamily, ModelLifecycle, ModelListResponse, ModelSize,
+};
 pub use skill::{
     Skill, SkillCreateRequest, SkillDeleteResponse, SkillFileUpload, SkillLatestVersion,
     SkillListParams, SkillListResponse, SkillVersion, SkillVersionCreateRequest,
@@ -78,9 +92,5 @@ pub use tunnel::{
     TunnelCreateRequest, TunnelListParams, TunnelListResponse, TunnelRotateTokenRequest,
     TunnelToken,
 };
-pub use user_profile::{
-    EnrollmentUrl, TrustGrant, TrustGrantStatus, UserProfile, UserProfileCreateRequest,
-    UserProfileListParams, UserProfileListResponse, UserProfileRelationship,
-    UserProfileUpdateRequest,
-};
+pub use user_profile::*;
 pub use webhook::{WebhookEvent, WebhookEventData};

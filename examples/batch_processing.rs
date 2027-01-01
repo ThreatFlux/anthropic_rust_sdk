@@ -8,8 +8,30 @@ use std::error::Error;
 use std::time::Duration;
 use threatflux_anthropic_sdk::{
     builders::{BatchBuilder, MessageBuilder},
+    models::batch::{MessageBatch, MessageBatchResult},
     Client,
 };
+
+/// The first 100 characters, marked when there are more.
+pub fn preview(text: &str) -> String {
+    match text.char_indices().nth(100) {
+        Some((end, _)) => format!("{}... (truncated)", &text[..end]),
+        None => text.to_owned(),
+    }
+}
+
+/// Where a batch stands after a request to cancel it.
+pub fn cancellation_note(batch: &MessageBatch) -> String {
+    let progress = if batch.is_complete() {
+        "✅ Batch ended"
+    } else {
+        "⏳ Cancellation requested"
+    };
+    format!(
+        "{progress}: {} (Status: {:?})",
+        batch.id, batch.processing_status
+    )
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -91,46 +113,30 @@ async fn main() -> Result<(), Box<dyn Error>> {
         completed_batch.completion_percentage()
     );
 
-    if let Some(results_file_id) = &completed_batch.results_file_id {
-        println!("📄 Results file ID: {}", results_file_id);
-
-        // Download and display results
-        println!("\n📥 Downloading results...");
-        let results_data = client.files().download(results_file_id, None).await?;
-        let results_text = String::from_utf8_lossy(&results_data);
-
+    if completed_batch.results_url.is_some() {
         println!("\n📋 Batch Results:");
         println!("{}", "=".repeat(60));
 
-        // Parse and display each result
-        for line in results_text.lines() {
-            if line.trim().is_empty() {
-                continue;
-            }
-
-            match serde_json::from_str::<threatflux_anthropic_sdk::models::batch::BatchResult>(line)
-            {
-                Ok(result) => {
-                    println!("\n🔹 Request ID: {}", result.custom_id);
-                    if let Some(message) = result.message {
-                        println!(
-                            "   Response: {}",
-                            message.text().chars().take(100).collect::<String>()
-                        );
-                        if message.text().len() > 100 {
-                            println!("   ... (truncated)");
-                        }
-                        println!(
-                            "   Usage: {} in + {} out tokens",
-                            message.usage.input_tokens, message.usage.output_tokens
-                        );
-                    } else if let Some(error) = result.error {
-                        println!("   ❌ Error: {}", error.message);
-                    }
+        // One failed request does not stop the others from being read.
+        for entry in client
+            .message_batches()
+            .results(&completed_batch.id, None)
+            .await?
+        {
+            println!("\n🔹 Request ID: {}", entry.custom_id);
+            match entry.result {
+                MessageBatchResult::Succeeded { message } => {
+                    println!("   Response: {}", preview(&message.text()));
+                    println!(
+                        "   Usage: {} in + {} out tokens",
+                        message.usage.input_tokens, message.usage.output_tokens
+                    );
                 }
-                Err(e) => {
-                    println!("⚠️ Failed to parse result: {}", e);
+                MessageBatchResult::Errored { error } => {
+                    println!("   ❌ {}: {}", error.error_type, error.message);
                 }
+                MessageBatchResult::Canceled {} => println!("   Canceled before it ran"),
+                MessageBatchResult::Expired {} => println!("   Expired before it ran"),
             }
         }
     }
@@ -174,16 +180,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .add_from_template(
             "explain",
             "claude-haiku-5-5",
-            "Explain the concept of {concept} in {language} programming in one sentence.",
+            // Each pair makes one request, with its placeholder filled in.
+            "Explain the concept of {concept} in Rust programming in one sentence.",
             vec![
                 ("concept", "variables"),
-                ("language", "Rust"),
                 ("concept", "functions"),
-                ("language", "Python"),
-                ("concept", "classes"),
-                ("language", "Java"),
+                ("concept", "traits"),
                 ("concept", "closures"),
-                ("language", "JavaScript"),
             ],
             300,
         )
@@ -267,15 +270,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
         cancel_batch_response.id
     );
 
-    // Cancel immediately
+    // Ask for the cancellation immediately. Requests that already run still finish.
     let cancelled_batch = client
         .message_batches()
         .cancel(&cancel_batch_response.id, None)
         .await?;
-    println!(
-        "❌ Batch cancelled: {} (Status: {:?})",
-        cancelled_batch.id, cancelled_batch.processing_status
-    );
+    println!("{}", cancellation_note(&cancelled_batch));
 
     println!("\n✅ All batch processing examples completed successfully!");
     Ok(())

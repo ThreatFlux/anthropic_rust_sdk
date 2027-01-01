@@ -1,107 +1,112 @@
-//! Managed Agents — Sessions API implementation (beta: managed-agents-2026-04-01)
+//! Sessions.
 
+use super::session_events::body_with_initial_events;
+use super::session_events::SessionEventsApi;
+use super::session_resources::SessionResourcesApi;
+use super::session_threads::SessionThreadsApi;
 use crate::{
-    api::managed_agents::{
-        session_events::SessionEventsApi, session_resources::SessionResourcesApi,
-        session_threads::SessionThreadsApi, with_managed_agents_beta,
+    api::resource::{route, Resource},
+    client::{beta_headers, Client},
+    error::{AnthropicError, Result},
+    models::managed_agents::{
+        DeletedSession, Session, SessionCreateRequest, SessionListParams, SessionUpdateRequest,
     },
-    client::Client,
-    error::Result,
-    models::managed_agents::session::{Session, SessionCreateRequest, SessionUpdateRequest},
-    types::{HttpMethod, RequestOptions},
+    types::{HttpMethod, PageStream, PaginationLimits, RequestOptions, TokenPage},
+    utils::poll::poll_until,
 };
 
-/// API client for the Managed Agents — Sessions endpoints (`/v1/sessions`).
+/// API client for sessions (`/v1/sessions`).
 #[derive(Clone)]
 pub struct SessionsApi {
-    client: Client,
+    resource: Resource,
 }
 
 impl SessionsApi {
-    /// Create a new Sessions API client.
+    /// Create a client.
     pub fn new(client: Client) -> Self {
-        Self { client }
+        Self {
+            resource: Resource::workspace(client, &[beta_headers::MANAGED_AGENTS]),
+        }
+    }
+
+    /// A session's events.
+    pub fn events(&self, session_id: impl Into<String>) -> SessionEventsApi {
+        SessionEventsApi::new(self.resource.client().clone(), session_id)
+    }
+
+    /// The files, repositories and memory stores in a session's container.
+    pub fn resources(&self, session_id: impl Into<String>) -> SessionResourcesApi {
+        SessionResourcesApi::new(self.resource.client().clone(), session_id)
+    }
+
+    /// A session's threads.
+    pub fn threads(&self, session_id: impl Into<String>) -> SessionThreadsApi {
+        SessionThreadsApi::new(self.resource.client().clone(), session_id)
     }
 
     /// Create a session.
-    ///
-    /// # Example
-    /// ```rust,no_run
-    /// use threatflux_anthropic_sdk::{Client, models::managed_agents::SessionCreateRequest};
-    ///
-    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-    /// let client = Client::from_env()?;
-    /// let request = SessionCreateRequest::new("agent_123").title("triage run");
-    ///
-    /// let session = client.sessions().create(request, None).await?;
-    /// println!("Created session: {} ({:?})", session.id, session.status);
-    /// # Ok(())
-    /// # }
-    /// ```
     pub async fn create(
         &self,
         request: SessionCreateRequest,
         options: Option<RequestOptions>,
     ) -> Result<Session> {
-        for event in &request.initial_events {
-            crate::api::managed_agents::session_events::validate_initial_event(event)?;
-        }
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                "/sessions",
-                Some(body),
-                with_managed_agents_beta(options),
-            )
+        let body = body_with_initial_events(&request)?;
+        self.resource
+            .send(HttpMethod::Post, "/sessions", &body, options)
             .await
     }
 
-    /// Retrieve a session by id.
+    /// Get a session.
     pub async fn get(&self, session_id: &str, options: Option<RequestOptions>) -> Result<Session> {
-        let path = format!("/sessions/{}", session_id);
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await
+        let path = route("/sessions/{}", &[session_id])?;
+        self.resource.request(HttpMethod::Get, &path, options).await
     }
 
-    /// Update a session.
+    /// Update a session. Fields left out of the request keep their value.
     pub async fn update(
         &self,
         session_id: &str,
         request: SessionUpdateRequest,
         options: Option<RequestOptions>,
     ) -> Result<Session> {
-        let path = format!("/sessions/{}", session_id);
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                &path,
-                Some(body),
-                with_managed_agents_beta(options),
-            )
+        let path = route("/sessions/{}", &[session_id])?;
+        self.resource
+            .send(HttpMethod::Post, &path, &request, options)
             .await
     }
 
+    /// List sessions, one page at a time.
+    pub async fn list(
+        &self,
+        params: Option<SessionListParams>,
+        options: Option<RequestOptions>,
+    ) -> Result<TokenPage<Session>> {
+        self.resource
+            .list("/sessions", params.as_ref(), options)
+            .await
+    }
+
+    /// Walk every page of sessions, within the given limits.
+    pub fn pages(
+        &self,
+        params: SessionListParams,
+        limits: PaginationLimits,
+        options: Option<RequestOptions>,
+    ) -> Result<PageStream<Session>> {
+        self.resource
+            .pages("/sessions".to_owned(), params, limits, options)
+    }
+
     /// Delete a session.
-    pub async fn delete(&self, session_id: &str, options: Option<RequestOptions>) -> Result<()> {
-        let path = format!("/sessions/{}", session_id);
-        let _: serde_json::Value = self
-            .client
-            .request(
-                HttpMethod::Delete,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await?;
-        Ok(())
+    pub async fn delete(
+        &self,
+        session_id: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<DeletedSession> {
+        let path = route("/sessions/{}", &[session_id])?;
+        self.resource
+            .request(HttpMethod::Delete, &path, options)
+            .await
     }
 
     /// Archive a session.
@@ -110,57 +115,32 @@ impl SessionsApi {
         session_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<Session> {
-        let path = format!("/sessions/{}/archive", session_id);
-        self.client
-            .request(
-                HttpMethod::Post,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
+        let path = route("/sessions/{}/archive", &[session_id])?;
+        self.resource
+            .request(HttpMethod::Post, &path, options)
             .await
     }
+}
 
-    /// Access the events sub-resource for a session.
-    pub fn events(&self, session_id: &str) -> SessionEventsApi {
-        SessionEventsApi::new(self.client.clone(), session_id.to_string())
-    }
-
-    /// Access the resources sub-resource for a session.
-    pub fn resources(&self, session_id: &str) -> SessionResourcesApi {
-        SessionResourcesApi::new(self.client.clone(), session_id.to_string())
-    }
-
-    /// Access the threads sub-resource for a session (multiagent).
-    pub fn threads(&self, session_id: &str) -> SessionThreadsApi {
-        SessionThreadsApi::new(self.client.clone(), session_id.to_string())
-    }
-
-    /// Poll [`get`](Self::get) until the session reaches a resting state
-    /// (idle or terminated), mirroring `MessageBatchesApi::wait_for_completion`.
+impl SessionsApi {
+    /// Poll [`get`](Self::get) until the session is idle or has ended.
+    ///
+    /// `max_wait` is a deadline for everything, so it also ends a request that is
+    /// still under way and a pause of `poll_interval`. If it is zero, this fails
+    /// without a request; use `get` for a single check.
     pub async fn wait_until_idle(
         &self,
         session_id: &str,
         poll_interval: std::time::Duration,
         max_wait: std::time::Duration,
     ) -> Result<Session> {
-        let start_time = std::time::Instant::now();
-
-        loop {
-            let session = self.get(session_id, None).await?;
-
-            if session.is_resting() {
-                return Ok(session);
-            }
-
-            if start_time.elapsed() >= max_wait {
-                return Err(crate::error::AnthropicError::invalid_input(format!(
-                    "Session {} did not reach a resting state within timeout",
-                    session_id
-                )));
-            }
-
-            tokio::time::sleep(poll_interval).await;
-        }
+        let read = || self.get(session_id, None);
+        poll_until(poll_interval, max_wait, read, Session::is_resting)
+            .await?
+            .ok_or_else(|| {
+                AnthropicError::invalid_input(format!(
+                    "Session {session_id} did not reach a resting state within timeout"
+                ))
+            })
     }
 }

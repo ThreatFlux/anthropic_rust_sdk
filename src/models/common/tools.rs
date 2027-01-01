@@ -1,17 +1,22 @@
+use super::super::macros::open_string_enum;
 use super::*;
 
-/// Tool definition for client-side function calling and server-side tools.
+/// Tool definition, for tools of your own and tools that Anthropic defines.
 ///
-/// Custom tools set `name`, `description`, and `input_schema`. Server tools
-/// (web search, code execution, bash, text editor, memory, ...) set `tool_type`
-/// to a versioned identifier and a fixed `name`; use the dedicated constructors.
+/// Custom tools set `name`, `description`, and `input_schema`. Tools that
+/// Anthropic defines set `tool_type` to a versioned identifier and a fixed
+/// `name`; use the dedicated constructors. The API runs some of them, such as
+/// web search and code execution. Your code runs the others, such as bash, the
+/// text editor and memory.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Tool {
-    /// Tool type. Omitted or `"custom"` for client tools; a versioned identifier for server
-    /// tools (e.g. `web_search_20260209`, `code_execution_20260120`).
+    /// Tool type. Omitted or `"custom"` for custom tools; a versioned identifier for
+    /// tools that Anthropic defines (e.g. `web_search_20260209`, `bash_20250124`).
     #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     pub tool_type: Option<String>,
-    /// Tool name.
+    /// Tool name. Empty for a toolset, which is one entry that stands for many
+    /// tools and has no name of its own; an empty name is left out of the request.
+    #[serde(default)]
     pub name: String,
     /// Tool description (custom tools).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25,14 +30,16 @@ pub struct Tool {
     /// Cache control breakpoint for prompt caching.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_control: Option<CacheControl>,
-    /// Extra server-tool configuration fields (e.g. `max_uses`, `allowed_domains`).
+    /// Extra configuration fields of tools that Anthropic defines (e.g. `max_uses`, `allowed_domains`).
     #[serde(flatten, default)]
     pub extra: HashMap<String, serde_json::Value>,
 }
 
 impl Tool {
-    /// Whether this is a client tool. An omitted type and the explicit `custom`
-    /// type both represent a client tool; server type tags require server execution.
+    /// Whether this is a custom tool: its type is omitted or `custom`.
+    ///
+    /// `false` for every tool that Anthropic defines, also for those that your code
+    /// runs, such as bash, the text editor and memory.
     pub fn is_client(&self) -> bool {
         self.tool_type
             .as_deref()
@@ -56,7 +63,7 @@ impl Tool {
         }
     }
 
-    /// Create a server-side tool by type + name.
+    /// Create a tool that Anthropic defines, by its versioned type and its name.
     pub fn server(tool_type: impl Into<String>, name: impl Into<String>) -> Self {
         Self {
             tool_type: Some(tool_type.into()),
@@ -99,6 +106,78 @@ impl Tool {
         Self::server("memory_20250818", "memory")
     }
 
+    /// Web search with dynamic filtering and response controls (`web_search_20260318`).
+    pub fn web_search_20260318() -> Self {
+        Self::server("web_search_20260318", "web_search")
+    }
+
+    /// Web fetch with dynamic filtering and response controls (`web_fetch_20260318`).
+    pub fn web_fetch_20260318() -> Self {
+        Self::server("web_fetch_20260318", "web_fetch")
+    }
+
+    /// Code execution (`code_execution_20260521`).
+    pub fn code_execution_20260521() -> Self {
+        Self::server("code_execution_20260521", "code_execution")
+    }
+
+    /// Advisor tool: lets the model consult `model` partway through a response.
+    ///
+    /// Needs the `advisor-tool-2026-03-01` beta header.
+    pub fn advisor(model: impl Into<String>) -> Self {
+        Self::server("advisor_20260301", "advisor").with_config("model", model.into().into())
+    }
+
+    /// Tool search by regular expression, for tools sent with `defer_loading`.
+    pub fn tool_search_regex() -> Self {
+        Self::server("tool_search_tool_regex_20251119", "tool_search_tool_regex")
+    }
+
+    /// Tool search by keyword (BM25), for tools sent with `defer_loading`.
+    pub fn tool_search_bm25() -> Self {
+        Self::server("tool_search_tool_bm25_20251119", "tool_search_tool_bm25")
+    }
+
+    /// The tool the model calls to wait for tool calls that are still running.
+    ///
+    /// Declare it from the first request of a conversation that answers calls
+    /// with [`ToolResultStatus::Running`]. Your code ends the wait by sending a
+    /// result for this call.
+    pub fn wait() -> Self {
+        Self::server("wait_20261101", "wait")
+    }
+
+    /// One `tools` entry that stands for a family of tools and has no name.
+    pub fn toolset(tool_type: impl Into<String>) -> Self {
+        Self::server(tool_type, "")
+    }
+
+    /// The tools of a server listed in the request's `mcp_servers`.
+    ///
+    /// Every server needs a toolset with its name. Use [`Tool::with_config`] for
+    /// `default_config` and the per-tool `configs`.
+    pub fn mcp_toolset(server_name: impl Into<String>) -> Self {
+        Self::toolset("mcp_toolset").with_config("mcp_server_name", server_name.into().into())
+    }
+
+    /// Computer use for current models (`computer_toolset_20260801`).
+    ///
+    /// The model calls member tools such as `screenshot` and `left_click`. Use
+    /// [`Tool::with_config`] with `configs` to change individual members.
+    pub fn computer_toolset() -> Self {
+        Self::toolset("computer_toolset_20260801")
+    }
+
+    /// Browser use (`browser_toolset_20260801`).
+    pub fn browser_toolset() -> Self {
+        Self::toolset("browser_toolset_20260801")
+    }
+
+    /// Whether this entry is a toolset, which has no name of its own.
+    pub fn is_toolset(&self) -> bool {
+        self.name.is_empty() && !self.is_client()
+    }
+
     /// Enable strict tool use (schema-valid arguments).
     pub fn with_strict(mut self, strict: bool) -> Self {
         self.strict = Some(strict);
@@ -115,6 +194,18 @@ impl Tool {
     pub fn with_config(mut self, key: impl Into<String>, value: serde_json::Value) -> Self {
         self.extra.insert(key.into(), value);
         self
+    }
+}
+
+open_string_enum! {
+    /// Where a tool call stands after a result (async tools).
+    pub enum ToolResultStatus {
+        /// The call is still open; later user messages can send more results for it
+        Running = "running",
+        /// The call finished
+        Completed = "completed",
+        /// The call failed
+        Failed = "failed",
     }
 }
 
@@ -272,7 +363,10 @@ fn parse_tool_choice(object: &serde_json::Map<String, Value>) -> Result<ToolChoi
 
 impl Serialize for Tool {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut fields = vec![("name", Value::String(self.name.clone()))];
+        let mut fields = Vec::new();
+        if !self.is_toolset() {
+            fields.push(("name", Value::String(self.name.clone())));
+        }
         if let Some(value) = &self.tool_type {
             fields.push(("type", Value::String(value.clone())));
         }

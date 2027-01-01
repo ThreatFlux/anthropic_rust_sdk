@@ -1,115 +1,113 @@
-//! Managed Agents — Session Resources API implementation (beta: managed-agents-2026-04-01)
+//! The contents of a session's container.
 
 use crate::{
-    api::managed_agents::with_managed_agents_beta,
-    api::utils::build_paginated_path,
-    client::Client,
+    api::resource::{route, Resource},
+    client::{beta_headers, Client},
     error::Result,
-    models::managed_agents::session::{
-        SessionResource, SessionResourceListResponse, SessionResourceSpec,
+    models::managed_agents::{
+        DeletedSessionResource, FileResource, SessionResource, SessionResourceListParams,
         SessionResourceUpdateRequest,
     },
-    types::{HttpMethod, Pagination, RequestOptions},
+    types::{HttpMethod, PageStream, PaginationLimits, RequestOptions, TokenPage},
 };
+use serde_json::json;
 
-/// API client for the Managed Agents — Session Resources endpoints
-/// (`/v1/sessions/{session_id}/resources`).
+/// API client for session resources (`/v1/sessions/{session_id}/resources`).
 #[derive(Clone)]
 pub struct SessionResourcesApi {
-    client: Client,
+    resource: Resource,
     session_id: String,
 }
 
 impl SessionResourcesApi {
-    /// Create a new Session Resources API client scoped to a session.
-    pub fn new(client: Client, session_id: String) -> Self {
-        Self { client, session_id }
+    /// Create a client for the session with the given ID.
+    pub fn new(client: Client, session_id: impl Into<String>) -> Self {
+        Self {
+            resource: Resource::workspace(client, &[beta_headers::MANAGED_AGENTS]),
+            session_id: session_id.into(),
+        }
     }
 
-    /// Add a resource to the session.
-    pub async fn add(
-        &self,
-        resource: SessionResourceSpec,
-        options: Option<RequestOptions>,
-    ) -> Result<SessionResource> {
-        let path = format!("/sessions/{}/resources", self.session_id);
-        let body = serde_json::to_value(resource)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                &path,
-                Some(body),
-                with_managed_agents_beta(options),
-            )
-            .await
-    }
-
-    /// List resources attached to the session (cursor-style pagination).
-    pub async fn list(
-        &self,
-        pagination: Option<Pagination>,
-        options: Option<RequestOptions>,
-    ) -> Result<SessionResourceListResponse> {
-        let base = format!("/sessions/{}/resources", self.session_id);
-        let path = build_paginated_path(&base, pagination.as_ref());
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await
-    }
-
-    /// Retrieve a resource by id.
+    /// Get a session resource.
     pub async fn get(
         &self,
         resource_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<SessionResource> {
-        let path = format!("/sessions/{}/resources/{}", self.session_id, resource_id);
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await
+        let path = route(
+            "/sessions/{}/resources/{}",
+            &[&self.session_id, resource_id],
+        )?;
+        self.resource.request(HttpMethod::Get, &path, options).await
     }
 
-    /// Update a resource.
+    /// Replace the token of a repository.
     pub async fn update(
         &self,
         resource_id: &str,
         request: SessionResourceUpdateRequest,
         options: Option<RequestOptions>,
     ) -> Result<SessionResource> {
-        let path = format!("/sessions/{}/resources/{}", self.session_id, resource_id);
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                &path,
-                Some(body),
-                with_managed_agents_beta(options),
-            )
+        let path = route(
+            "/sessions/{}/resources/{}",
+            &[&self.session_id, resource_id],
+        )?;
+        self.resource
+            .send(HttpMethod::Post, &path, &request, options)
             .await
     }
 
-    /// Delete a resource.
-    pub async fn delete(&self, resource_id: &str, options: Option<RequestOptions>) -> Result<()> {
-        let path = format!("/sessions/{}/resources/{}", self.session_id, resource_id);
-        let _: serde_json::Value = self
-            .client
-            .request(
-                HttpMethod::Delete,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await?;
-        Ok(())
+    /// List session resources, one page at a time.
+    pub async fn list(
+        &self,
+        params: Option<SessionResourceListParams>,
+        options: Option<RequestOptions>,
+    ) -> Result<TokenPage<SessionResource>> {
+        let path = route("/sessions/{}/resources", &[&self.session_id])?;
+        self.resource.list(&path, params.as_ref(), options).await
+    }
+
+    /// Walk every page of session resources, within the given limits.
+    pub fn pages(
+        &self,
+        params: SessionResourceListParams,
+        limits: PaginationLimits,
+        options: Option<RequestOptions>,
+    ) -> Result<PageStream<SessionResource>> {
+        let path = route("/sessions/{}/resources", &[&self.session_id])?;
+        self.resource.pages(path, params, limits, options)
+    }
+
+    /// Delete a session resource.
+    pub async fn delete(
+        &self,
+        resource_id: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<DeletedSessionResource> {
+        let path = route(
+            "/sessions/{}/resources/{}",
+            &[&self.session_id, resource_id],
+        )?;
+        self.resource
+            .request(HttpMethod::Delete, &path, options)
+            .await
+    }
+
+    /// Add a file to a session's container. The API picks the path when
+    /// `mount_path` is `None`.
+    pub async fn add_file(
+        &self,
+        file_id: &str,
+        mount_path: Option<&str>,
+        options: Option<RequestOptions>,
+    ) -> Result<FileResource> {
+        let path = route("/sessions/{}/resources", &[&self.session_id])?;
+        let mut request = json!({ "type": "file", "file_id": file_id });
+        if let Some(mount_path) = mount_path {
+            request["mount_path"] = mount_path.into();
+        }
+        self.resource
+            .send(HttpMethod::Post, &path, &request, options)
+            .await
     }
 }

@@ -1,28 +1,81 @@
-//! Managed Agents — Deployments & Deployment Runs API implementation (beta: managed-agents-2026-04-01)
+//! Deployments and their runs.
 
+use super::session_events::body_with_initial_events;
 use crate::{
-    api::managed_agents::with_managed_agents_beta,
-    api::utils::build_paginated_path,
-    client::Client,
+    api::resource::{route, Resource},
+    client::{beta_headers, Client},
     error::Result,
-    models::managed_agents::deployment::{
-        Deployment, DeploymentCreateRequest, DeploymentListResponse, DeploymentRun,
-        DeploymentRunListResponse, DeploymentUpdateRequest,
+    models::managed_agents::{
+        Deployment, DeploymentCreateRequest, DeploymentListParams, DeploymentRun,
+        DeploymentRunListParams, DeploymentUpdateRequest,
     },
-    types::{HttpMethod, Pagination, RequestOptions},
+    types::{HttpMethod, PageStream, PaginationLimits, RequestOptions, TokenPage},
 };
 
-/// API client for the Managed Agents — Deployments endpoints
-/// (`/v1/deployments`).
+/// API client for deployment runs (`/v1/deployment_runs`).
+#[derive(Clone)]
+pub struct DeploymentRunsApi {
+    resource: Resource,
+}
+
+impl DeploymentRunsApi {
+    /// Create a client.
+    pub fn new(client: Client) -> Self {
+        Self {
+            resource: Resource::workspace(client, &[beta_headers::MANAGED_AGENTS]),
+        }
+    }
+
+    /// Get a deployment run.
+    pub async fn get(
+        &self,
+        deployment_run_id: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<DeploymentRun> {
+        let path = route("/deployment_runs/{}", &[deployment_run_id])?;
+        self.resource.request(HttpMethod::Get, &path, options).await
+    }
+
+    /// List deployment runs, one page at a time.
+    pub async fn list(
+        &self,
+        params: Option<DeploymentRunListParams>,
+        options: Option<RequestOptions>,
+    ) -> Result<TokenPage<DeploymentRun>> {
+        self.resource
+            .list("/deployment_runs", params.as_ref(), options)
+            .await
+    }
+
+    /// Walk every page of deployment runs, within the given limits.
+    pub fn pages(
+        &self,
+        params: DeploymentRunListParams,
+        limits: PaginationLimits,
+        options: Option<RequestOptions>,
+    ) -> Result<PageStream<DeploymentRun>> {
+        self.resource
+            .pages("/deployment_runs".to_owned(), params, limits, options)
+    }
+}
+
+/// API client for deployments (`/v1/deployments`).
 #[derive(Clone)]
 pub struct DeploymentsApi {
-    client: Client,
+    resource: Resource,
 }
 
 impl DeploymentsApi {
-    /// Create a new Deployments API client.
+    /// Create a client.
     pub fn new(client: Client) -> Self {
-        Self { client }
+        Self {
+            resource: Resource::workspace(client, &[beta_headers::MANAGED_AGENTS]),
+        }
+    }
+
+    /// The runs of all deployments. Filter by `deployment_id` for a single one.
+    pub fn runs(&self) -> DeploymentRunsApi {
+        DeploymentRunsApi::new(self.resource.client().clone())
     }
 
     /// Create a deployment.
@@ -31,153 +84,103 @@ impl DeploymentsApi {
         request: DeploymentCreateRequest,
         options: Option<RequestOptions>,
     ) -> Result<Deployment> {
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                "/deployments",
-                Some(body),
-                with_managed_agents_beta(options),
-            )
+        let body = body_with_initial_events(&request)?;
+        self.resource
+            .send(HttpMethod::Post, "/deployments", &body, options)
             .await
     }
 
-    /// List deployments (cursor-style pagination).
-    pub async fn list(
-        &self,
-        pagination: Option<Pagination>,
-        options: Option<RequestOptions>,
-    ) -> Result<DeploymentListResponse> {
-        let path = build_paginated_path("/deployments", pagination.as_ref());
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await
-    }
-
-    /// Retrieve a deployment by id.
+    /// Get a deployment.
     pub async fn get(
         &self,
         deployment_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<Deployment> {
-        let path = format!("/deployments/{}", deployment_id);
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await
+        let path = route("/deployments/{}", &[deployment_id])?;
+        self.resource.request(HttpMethod::Get, &path, options).await
     }
 
-    /// Update a deployment.
+    /// Update a deployment. Fields left out of the request keep their value.
     pub async fn update(
         &self,
         deployment_id: &str,
         request: DeploymentUpdateRequest,
         options: Option<RequestOptions>,
     ) -> Result<Deployment> {
-        let path = format!("/deployments/{}", deployment_id);
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                &path,
-                Some(body),
-                with_managed_agents_beta(options),
-            )
+        let path = route("/deployments/{}", &[deployment_id])?;
+        let body = body_with_initial_events(&request)?;
+        self.resource
+            .send(HttpMethod::Post, &path, &body, options)
             .await
     }
 
-    /// Delete a deployment.
-    pub async fn delete(&self, deployment_id: &str, options: Option<RequestOptions>) -> Result<()> {
-        let path = format!("/deployments/{}", deployment_id);
-        let _: serde_json::Value = self
-            .client
-            .request(
-                HttpMethod::Delete,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await?;
-        Ok(())
-    }
-
-    /// Access the runs sub-resource for a deployment.
-    pub fn runs(&self, deployment_id: &str) -> DeploymentRunsApi {
-        DeploymentRunsApi::new(self.client.clone(), deployment_id.to_string())
-    }
-}
-
-/// API client for the Managed Agents — Deployment Runs endpoints
-/// (`/v1/deployments/{deployment_id}/runs`).
-#[derive(Clone)]
-pub struct DeploymentRunsApi {
-    client: Client,
-    deployment_id: String,
-}
-
-impl DeploymentRunsApi {
-    /// Create a new Deployment Runs API client scoped to a deployment.
-    pub fn new(client: Client, deployment_id: String) -> Self {
-        Self {
-            client,
-            deployment_id,
-        }
-    }
-
-    /// List runs for the deployment (cursor-style pagination).
+    /// List deployments, one page at a time.
     pub async fn list(
         &self,
-        pagination: Option<Pagination>,
+        params: Option<DeploymentListParams>,
         options: Option<RequestOptions>,
-    ) -> Result<DeploymentRunListResponse> {
-        let base = format!("/deployments/{}/runs", self.deployment_id);
-        let path = build_paginated_path(&base, pagination.as_ref());
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
+    ) -> Result<TokenPage<Deployment>> {
+        self.resource
+            .list("/deployments", params.as_ref(), options)
             .await
     }
 
-    /// Retrieve a run by id.
-    pub async fn get(
+    /// Walk every page of deployments, within the given limits.
+    pub fn pages(
         &self,
-        run_id: &str,
+        params: DeploymentListParams,
+        limits: PaginationLimits,
+        options: Option<RequestOptions>,
+    ) -> Result<PageStream<Deployment>> {
+        self.resource
+            .pages("/deployments".to_owned(), params, limits, options)
+    }
+
+    /// Archive a deployment.
+    pub async fn archive(
+        &self,
+        deployment_id: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<Deployment> {
+        let path = route("/deployments/{}/archive", &[deployment_id])?;
+        self.resource
+            .request(HttpMethod::Post, &path, options)
+            .await
+    }
+
+    /// Pause a deployment, so that its schedule starts no more runs.
+    pub async fn pause(
+        &self,
+        deployment_id: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<Deployment> {
+        let path = route("/deployments/{}/pause", &[deployment_id])?;
+        self.resource
+            .request(HttpMethod::Post, &path, options)
+            .await
+    }
+
+    /// Start a run by hand.
+    pub async fn run(
+        &self,
+        deployment_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<DeploymentRun> {
-        let path = format!("/deployments/{}/runs/{}", self.deployment_id, run_id);
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
+        let path = route("/deployments/{}/run", &[deployment_id])?;
+        self.resource
+            .request(HttpMethod::Post, &path, options)
             .await
     }
 
-    /// Trigger a manual run of the deployment.
-    pub async fn trigger(&self, options: Option<RequestOptions>) -> Result<DeploymentRun> {
-        let path = format!("/deployments/{}/runs", self.deployment_id);
-        self.client
-            .request(
-                HttpMethod::Post,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
+    /// Resume a paused deployment.
+    pub async fn unpause(
+        &self,
+        deployment_id: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<Deployment> {
+        let path = route("/deployments/{}/unpause", &[deployment_id])?;
+        self.resource
+            .request(HttpMethod::Post, &path, options)
             .await
     }
 }

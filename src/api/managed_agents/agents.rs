@@ -1,137 +1,142 @@
-//! Managed Agents — Agents API implementation (beta: managed-agents-2026-04-01)
+//! Agents and their versions.
 
 use crate::{
-    api::managed_agents::with_managed_agents_beta,
-    api::utils::build_paginated_path,
-    client::Client,
+    api::resource::{route, with_query, Resource},
+    client::{beta_headers, Client},
     error::Result,
-    models::managed_agents::agent::{
-        Agent, AgentCreateRequest, AgentListResponse, AgentUpdateRequest,
+    models::managed_agents::{
+        Agent, AgentCreateRequest, AgentGetParams, AgentListParams, AgentUpdateRequest,
+        AgentVersionListParams,
     },
-    types::{HttpMethod, Pagination, RequestOptions},
+    types::{HttpMethod, PageStream, PaginationLimits, RequestOptions, TokenPage},
 };
 
-/// API client for the Managed Agents — Agents endpoints (`/v1/agents`).
+/// API client for agents (`/v1/agents`).
 #[derive(Clone)]
 pub struct AgentsApi {
-    client: Client,
+    resource: Resource,
 }
 
 impl AgentsApi {
-    /// Create a new Agents API client.
+    /// Create a client.
     pub fn new(client: Client) -> Self {
-        Self { client }
+        Self {
+            resource: Resource::workspace(client, &[beta_headers::MANAGED_AGENTS]),
+        }
+    }
+
+    /// An agent's versions.
+    pub fn versions(&self, agent_id: impl Into<String>) -> AgentVersionsApi {
+        AgentVersionsApi::new(self.resource.client().clone(), agent_id)
     }
 
     /// Create an agent.
-    ///
-    /// # Example
-    /// ```rust,no_run
-    /// use threatflux_anthropic_sdk::{Client, models::managed_agents::AgentCreateRequest};
-    ///
-    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-    /// let client = Client::from_env()?;
-    /// let request = AgentCreateRequest::new("triage", "claude-opus-4-8")
-    ///     .system("You are a security triage assistant.");
-    ///
-    /// let agent = client.agents().create(request, None).await?;
-    /// println!("Created agent: {} (version {})", agent.id, agent.version);
-    /// # Ok(())
-    /// # }
-    /// ```
     pub async fn create(
         &self,
         request: AgentCreateRequest,
         options: Option<RequestOptions>,
     ) -> Result<Agent> {
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                "/agents",
-                Some(body),
-                with_managed_agents_beta(options),
-            )
+        self.resource
+            .send(HttpMethod::Post, "/agents", &request, options)
             .await
     }
 
-    /// List agents (cursor-style pagination).
-    pub async fn list(
-        &self,
-        pagination: Option<Pagination>,
-        options: Option<RequestOptions>,
-    ) -> Result<AgentListResponse> {
-        let path = build_paginated_path("/agents", pagination.as_ref());
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await
-    }
-
-    /// Retrieve an agent by id (latest version).
+    /// Get the latest version of an agent.
     pub async fn get(&self, agent_id: &str, options: Option<RequestOptions>) -> Result<Agent> {
-        let path = format!("/agents/{}", agent_id);
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await
+        let path = route("/agents/{}", &[agent_id])?;
+        self.resource.request(HttpMethod::Get, &path, options).await
     }
 
-    /// Retrieve a specific version of an agent.
+    /// Get one version of an agent.
     pub async fn get_version(
         &self,
         agent_id: &str,
-        version: &str,
+        version: i64,
         options: Option<RequestOptions>,
     ) -> Result<Agent> {
-        let path = format!("/agents/{}/versions/{}", agent_id, version);
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await
+        let path = route("/agents/{}", &[agent_id])?;
+        let path = with_query(&path, Some(&AgentGetParams::new().version(version)))?;
+        self.resource.request(HttpMethod::Get, &path, options).await
     }
 
-    /// Update an agent. Each update mints a new version.
+    /// Update an agent, which creates a new version of it.
     pub async fn update(
         &self,
         agent_id: &str,
         request: AgentUpdateRequest,
         options: Option<RequestOptions>,
     ) -> Result<Agent> {
-        let path = format!("/agents/{}", agent_id);
-        let body = serde_json::to_value(request)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                &path,
-                Some(body),
-                with_managed_agents_beta(options),
-            )
+        let path = route("/agents/{}", &[agent_id])?;
+        self.resource
+            .send(HttpMethod::Post, &path, &request, options)
             .await
+    }
+
+    /// List agents, one page at a time.
+    pub async fn list(
+        &self,
+        params: Option<AgentListParams>,
+        options: Option<RequestOptions>,
+    ) -> Result<TokenPage<Agent>> {
+        self.resource
+            .list("/agents", params.as_ref(), options)
+            .await
+    }
+
+    /// Walk every page of agents, within the given limits.
+    pub fn pages(
+        &self,
+        params: AgentListParams,
+        limits: PaginationLimits,
+        options: Option<RequestOptions>,
+    ) -> Result<PageStream<Agent>> {
+        self.resource
+            .pages("/agents".to_owned(), params, limits, options)
     }
 
     /// Archive an agent.
     pub async fn archive(&self, agent_id: &str, options: Option<RequestOptions>) -> Result<Agent> {
-        let path = format!("/agents/{}/archive", agent_id);
-        self.client
-            .request(
-                HttpMethod::Post,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
+        let path = route("/agents/{}/archive", &[agent_id])?;
+        self.resource
+            .request(HttpMethod::Post, &path, options)
             .await
+    }
+}
+
+/// API client for agent versions (`/v1/agents/{agent_id}/versions`).
+#[derive(Clone)]
+pub struct AgentVersionsApi {
+    resource: Resource,
+    agent_id: String,
+}
+
+impl AgentVersionsApi {
+    /// Create a client for the agent with the given ID.
+    pub fn new(client: Client, agent_id: impl Into<String>) -> Self {
+        Self {
+            resource: Resource::workspace(client, &[beta_headers::MANAGED_AGENTS]),
+            agent_id: agent_id.into(),
+        }
+    }
+
+    /// List an agent's versions, one page at a time.
+    pub async fn list(
+        &self,
+        params: Option<AgentVersionListParams>,
+        options: Option<RequestOptions>,
+    ) -> Result<TokenPage<Agent>> {
+        let path = route("/agents/{}/versions", &[&self.agent_id])?;
+        self.resource.list(&path, params.as_ref(), options).await
+    }
+
+    /// Walk every page of agent versions, within the given limits.
+    pub fn pages(
+        &self,
+        params: AgentVersionListParams,
+        limits: PaginationLimits,
+        options: Option<RequestOptions>,
+    ) -> Result<PageStream<Agent>> {
+        let path = route("/agents/{}/versions", &[&self.agent_id])?;
+        self.resource.pages(path, params, limits, options)
     }
 }

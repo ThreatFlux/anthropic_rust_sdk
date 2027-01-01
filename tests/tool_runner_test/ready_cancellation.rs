@@ -9,7 +9,8 @@ async fn a_ready_execution_hook_cannot_start_callbacks_after_cancelling() {
         assert_eq!(count.load(Ordering::SeqCst), 0);
         assert!(result.started_calls.is_empty());
         assert!(result.completed_calls.is_empty());
-        assert_eq!(result.messages.len(), 2);
+        assert_eq!(result.messages.len(), 3);
+        assert_every_call_is_answered(&result, "hook");
         assert!(result.error.is_none());
     }
 }
@@ -23,8 +24,9 @@ async fn a_ready_callback_cannot_start_the_next_buffered_callback_after_cancelli
         assert_eq!(result.started_calls, ["first"]);
         assert_eq!(result.completed_calls, ["first"]);
         let blocks = &result.messages.last().unwrap().content;
-        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks.len(), 2);
         let completed = serde_json::to_value(blocks).unwrap();
+        assert_eq!(completed[1], unstarted("second", "calculate"));
         assert_eq!(completed[0]["tool_use_id"], "first");
         assert_eq!(completed[0]["content"], "completed external work");
         assert!(result.error.is_none());

@@ -97,10 +97,10 @@ async fn model_id_pages_encode_cursors_and_preserve_options() {
             .and(query_param("limit", "5"))
             .and(header("test-options", "every-page"));
         if let Some(cursor) = cursor {
-            mock = mock.and(query_param("after", cursor));
+            mock = mock.and(query_param("after_id", cursor));
         } else {
             mock = mock.and(|request: &wiremock::Request| {
-                request.url.query_pairs().all(|(key, _)| key != "after")
+                request.url.query_pairs().all(|(key, _)| key != "after_id")
             });
         }
         mock.respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -133,7 +133,7 @@ async fn model_id_pages_encode_cursors_and_preserve_options() {
 #[tokio::test]
 async fn model_invalid_continuation_and_reverse_contract() {
     let server = MockServer::start().await;
-    Mock::given(method("GET")).and(path("/v1/models")).and(query_param("before", "start"))
+    Mock::given(method("GET")).and(path("/v1/models")).and(query_param("before_id", "start"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "data":[{"id":"model","type":"model","display_name":"Model","created_at":"2026-10-03T00:00:00Z"}],
             "has_more":true,"first_id":null,"last_id":"must-not-be-used"
@@ -174,4 +174,50 @@ async fn mount_file_pages(server: &MockServer) {
         .mount(server)
         .await;
     }
+}
+
+#[tokio::test]
+async fn a_plain_pagination_becomes_token_parameters_or_an_error() {
+    use threatflux_anthropic_sdk::models::{
+        managed_agents::VaultListParams, organization::PluginListParams,
+        user_profile::UserProfileListParams,
+    };
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"data": [], "next_page": null})),
+        )
+        .mount(&server)
+        .await;
+    let vaults = client(&server).vaults();
+    let list = |pagination: Pagination| {
+        let vaults = vaults.clone();
+        async move {
+            let params = VaultListParams::try_from(pagination).map_err(|e| e.to_string())?;
+            let page = vaults.list(Some(params), None).await;
+            page.map_err(|e| e.to_string())
+        }
+    };
+
+    let before = || Pagination::new().with_before("cursor");
+    let error = list(before()).await.unwrap_err();
+    assert!(error.contains("pages forward only"), "{error}");
+    for refused in [
+        before().with_after("page_2"),
+        Pagination::new().with_after(""),
+        Pagination::new().with_limit(0),
+    ] {
+        list(refused).await.unwrap_err();
+    }
+    assert!(UserProfileListParams::try_from(before()).is_err());
+    assert!(PluginListParams::try_from(before()).is_err());
+    assert!(server.received_requests().await.unwrap().is_empty());
+
+    list(Pagination::new().with_limit(5).with_after("page_2"))
+        .await
+        .unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let query: Vec<_> = requests[0].url.query_pairs().into_owned().collect();
+    let expected = [("limit", "5"), ("page", "page_2")];
+    assert_eq!(query, expected.map(|(k, v)| (k.to_owned(), v.to_owned())));
 }

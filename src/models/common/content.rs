@@ -8,7 +8,8 @@ pub enum ToolResultContent {
     Text(String),
     /// Structured content blocks.
     Blocks(Vec<ContentBlock>),
-    /// Arbitrary JSON payload.
+    /// Another JSON value, kept from a stored history. The API takes only text or
+    /// blocks, so a request with it is refused before it is sent.
     Json(serde_json::Value),
 }
 
@@ -328,7 +329,38 @@ impl ContentBlock {
         }
     }
 
-    /// Create a JSON tool result content block.
+    /// Create a tool result that says where the call stands (async tools).
+    ///
+    /// `Running` keeps the call open while the model carries on; send another
+    /// result with the same ID when the work ends.
+    pub fn tool_result_with_status(
+        tool_use_id: impl Into<String>,
+        content: impl Into<String>,
+        status: ToolResultStatus,
+    ) -> Self {
+        Self::ToolResult {
+            tool_use_id: tool_use_id.into(),
+            content: Some(ToolResultContent::Text(content.into())),
+            // The API rejects a block with both `is_error` and `status`.
+            is_error: None,
+            extra: ExtraFields::from([("status".to_owned(), status.as_str().into())]),
+        }
+    }
+
+    /// Name the toolset a result belongs to, when the tool call carried one.
+    ///
+    /// Has no effect on other blocks.
+    pub fn with_toolset_name(mut self, toolset_name: impl Into<String>) -> Self {
+        if let Self::ToolResult { extra, .. } = &mut self {
+            extra.insert("toolset_name".to_owned(), toolset_name.into().into());
+        }
+        self
+    }
+
+    /// Create a tool result from JSON.
+    ///
+    /// The API takes only a string or an array of content blocks. Anything else is
+    /// refused before it is sent, so turn other JSON into text first.
     pub fn tool_result_json(tool_use_id: impl Into<String>, content: serde_json::Value) -> Self {
         Self::ToolResult {
             tool_use_id: tool_use_id.into(),

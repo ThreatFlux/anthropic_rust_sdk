@@ -1,10 +1,11 @@
 //! Models API implementation
 
+use crate::api::resource::route;
 use crate::{
-    api::utils::{build_paginated_path, id_cursor, paginate, TraversalPage},
+    api::utils::{build_paginated_path, build_query_path, id_cursor, paginate, TraversalPage},
     client::Client,
     error::Result,
-    models::model::{Model, ModelListResponse},
+    models::model::{Model, ModelLifecycle, ModelListResponse},
     types::{HttpMethod, PageStream, Pagination, PaginationLimits, RequestOptions},
 };
 
@@ -52,6 +53,31 @@ impl ModelsApi {
             .await
     }
 
+    /// List models in the given lifecycle stages.
+    ///
+    /// Without this filter the API leaves out retired models. Repeats the
+    /// `lifecycle[]` query parameter once per stage.
+    pub async fn list_by_lifecycle(
+        &self,
+        stages: &[ModelLifecycle],
+        pagination: Option<Pagination>,
+        options: Option<RequestOptions>,
+    ) -> Result<ModelListResponse> {
+        if let Some(pagination) = &pagination {
+            pagination.validate()?;
+        }
+        let path = build_query_path(
+            &build_paginated_path("/models", pagination.as_ref()),
+            stages
+                .iter()
+                .map(|stage| ("lifecycle[]".to_string(), stage.to_string()))
+                .collect(),
+        );
+        self.client
+            .request(HttpMethod::Get, &path, None, options)
+            .await
+    }
+
     /// Get a specific model by ID
     ///
     /// # Example
@@ -68,7 +94,7 @@ impl ModelsApi {
     /// # }
     /// ```
     pub async fn get(&self, model_id: &str, options: Option<RequestOptions>) -> Result<Model> {
-        let path = format!("/models/{}", model_id);
+        let path = route("/models/{}", &[model_id])?;
         self.client
             .request(HttpMethod::Get, &path, None, options)
             .await
@@ -138,7 +164,8 @@ impl ModelsApi {
             .await
     }
 
-    /// Get models by capability (e.g., vision, tool use)
+    /// Get the models that have a capability, by its key in
+    /// [`Model::capabilities`], such as `image_input`
     pub async fn list_by_capability(
         &self,
         capability: &str,
@@ -158,7 +185,7 @@ impl ModelsApi {
             .collect())
     }
 
-    /// Check if a model exists
+    /// Whether a model can be retrieved. Any error gives `false`, not only a 404.
     pub async fn exists(&self, model_id: &str, options: Option<RequestOptions>) -> bool {
         self.get(model_id, options).await.is_ok()
     }

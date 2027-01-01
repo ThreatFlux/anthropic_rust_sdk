@@ -120,6 +120,7 @@ mod request_options_tests {
     }
 
     #[test]
+    #[allow(deprecated)]
     fn test_request_options_with_1m_context() {
         let options = RequestOptions::new().with_1m_context();
         assert!(options.enable_1m_context);
@@ -161,6 +162,7 @@ mod request_options_tests {
     }
 
     #[test]
+    #[allow(deprecated)]
     fn test_request_options_chaining() {
         let options = RequestOptions::new()
             .with_header("X-Custom", "value")

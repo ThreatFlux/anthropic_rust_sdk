@@ -461,8 +461,11 @@ impl SkillVersionCreateRequest {
 /// Response for deleting a skill.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SkillDeleteResponse {
-    /// Deleted skill ID.
+    /// Deleted skill ID. The API deprecates it in favor of `skill_id`.
     pub id: String,
+    /// Deleted skill ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill_id: Option<String>,
     /// Object type, usually `skill_deleted`.
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub object_type: Option<String>,
@@ -474,8 +477,11 @@ pub struct SkillDeleteResponse {
 /// Response for deleting a skill version.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SkillVersionDeleteResponse {
-    /// Deleted version ID.
+    /// Deleted version ID. The API deprecates it in favor of `skill_version_id`.
     pub id: String,
+    /// Deleted version ID.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill_version_id: Option<String>,
     /// Object type, usually `skill_version_deleted`.
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub object_type: Option<String>,

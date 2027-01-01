@@ -60,8 +60,10 @@ impl RateLimitConfig {
 
     /// Create a quota from this configuration
     fn create_quota(&self) -> Quota {
-        Quota::with_period(self.window / self.max_requests.get())
-            .expect("Invalid quota configuration")
+        // A window too short to share out is as good as no limit.
+        let period = (self.window / self.max_requests.get()).max(Duration::from_nanos(1));
+        Quota::with_period(period)
+            .expect("the period is not zero")
             .allow_burst(self.burst.unwrap_or(nonzero!(1u32)))
     }
 }
@@ -104,9 +106,13 @@ impl RateLimiter {
 
     /// Wait until a request can be made (respecting rate limits)
     pub async fn acquire(&self) -> Result<(), RateLimitError> {
-        let start = Instant::now();
-        self.limiter.until_ready().await;
-        let wait_time = start.elapsed();
+        let wait_time = if self.limiter.check().is_ok() {
+            Duration::ZERO
+        } else {
+            let start = Instant::now();
+            self.limiter.until_ready().await;
+            start.elapsed()
+        };
 
         // Update stats
         {
@@ -125,25 +131,23 @@ impl RateLimiter {
         }
     }
 
-    /// Check how many requests can be made immediately
+    /// Take a permit if one is free, and return 1 if so or else 0.
+    ///
+    /// A 1 uses up that permit, so make the request without another check.
     pub fn available_permits(&self) -> u32 {
-        // Use a more accurate implementation by checking if we can acquire permits
-        match self.limiter.check() {
-            Ok(_) => {
-                // We can make at least one request
-                // For simplicity, return 1 if available, 0 if not
-                1
-            }
-            Err(_) => 0,
-        }
+        u32::from(self.try_acquire().is_ok())
     }
 
-    /// Check if the rate limiter would allow a request
+    /// Take a permit if one is free, like [`RateLimiter::try_acquire`].
+    ///
+    /// `true` uses up that permit, so make the request without another check.
     pub fn would_allow(&self) -> bool {
         self.try_acquire().is_ok()
     }
 
-    /// Get the time until the next request can be made
+    /// The time until the next request can be made, or `None` if that is now.
+    ///
+    /// `None` uses up a permit, so make the request without another check.
     pub fn time_until_ready(&self) -> Option<Duration> {
         match self.limiter.check() {
             Ok(_) => None, // Ready now
@@ -182,7 +186,10 @@ pub enum RateLimitError {
     Config(String),
 }
 
-/// Adaptive rate limiter that adjusts based on response headers
+/// Rate limiter that also records the limit that responses report.
+///
+/// It logs a warning near that limit. The pace stays that of the initial
+/// configuration.
 #[derive(Clone)]
 pub struct AdaptiveRateLimiter {
     base_limiter: RateLimiter,
@@ -204,7 +211,7 @@ impl AdaptiveRateLimiter {
         }
     }
 
-    /// Update rate limit based on response headers
+    /// Record the limit that a response reports, and warn when it is nearly used up
     pub fn update_from_headers(&self, rate_limit_info: &crate::utils::http::RateLimitInfo) {
         if let (Some(remaining), Some(limit)) = (rate_limit_info.remaining, rate_limit_info.limit) {
             {
@@ -237,22 +244,22 @@ impl AdaptiveRateLimiter {
         }
     }
 
-    /// Acquire with adaptive behavior
+    /// Wait until the initial configuration allows a request
     pub async fn acquire(&self) -> Result<(), RateLimitError> {
         self.base_limiter.acquire().await
     }
 
-    /// Try to acquire with adaptive behavior
+    /// Take a permit if the initial configuration allows a request now
     pub fn try_acquire(&self) -> Result<(), RateLimitError> {
         self.base_limiter.try_acquire()
     }
 
-    /// Get the current effective rate limit
+    /// The limit that a response reported last, or else the configured one
     pub fn current_limit(&self) -> u32 {
         *self.current_limit.read().unwrap()
     }
 
-    /// Set adaptation factor (0.0 to 1.0)
+    /// Set the used share of the limit that logs a warning (0.0 to 1.0)
     pub fn set_adaptation_factor(&mut self, factor: f32) {
         self.adaptation_factor = factor.clamp(0.0, 1.0);
     }

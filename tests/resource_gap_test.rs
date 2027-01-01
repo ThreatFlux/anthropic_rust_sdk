@@ -7,7 +7,7 @@ use std::time::Duration;
 use threatflux_anthropic_sdk::{
     api::message_batches::BatchResultsStreamOptions,
     models::{
-        file::{File, FileListParams, FileUploadRequest},
+        file::{File, FileListParams, FileStatus, FileUploadRequest},
         skill::{
             CurrentSkillCreateRequest, CurrentSkillVersionCreateRequest, SkillFileUpload,
             SkillListParams, SkillVersionListParams,
@@ -31,6 +31,8 @@ mod files;
 mod jsonl;
 #[path = "resource_gap_test/pagination.rs"]
 mod pagination;
+#[path = "resource_gap_test/previews.rs"]
+mod previews;
 #[path = "resource_gap_test/skills.rs"]
 mod skills;
 #[path = "resource_gap_test/support.rs"]

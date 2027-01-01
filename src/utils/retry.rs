@@ -11,6 +11,16 @@ use serde::de::DeserializeOwned;
 use std::{sync::Arc, time::Duration};
 use url::Url;
 
+/// Longest total wait between the attempts of one request.
+const MAX_TOTAL_RETRY_DELAY: Duration = Duration::from_secs(300);
+
+/// Shorten a delay by up to a quarter, so that clients that failed together do
+/// not all return together.
+fn with_jitter(delay: Duration) -> Duration {
+    let sample = f64::from(uuid::Uuid::new_v4().as_bytes()[0]) / 255.0;
+    delay.mul_f64(1.0 - 0.25 * sample)
+}
+
 /// A lightweight exponential backoff state machine used by the retry client.
 #[derive(Debug, Clone)]
 pub struct ExponentialBackoff {
@@ -86,7 +96,11 @@ impl RetryClient {
     /// Create a new retry client
     pub fn new(config: Arc<Config>) -> Self {
         let http_client = HttpClient::new(config.clone());
+        Self::with_http_client(config, http_client)
+    }
 
+    /// Create a retry client that shares an existing connection pool
+    pub(crate) fn with_http_client(config: Arc<Config>, http_client: HttpClient) -> Self {
         Self {
             http_client,
             config,
@@ -151,8 +165,11 @@ impl RetryClient {
                         return Err(error);
                     }
 
-                    // Calculate delay
-                    let delay = self.calculate_delay(&error, &mut backoff);
+                    let Some(delay) = self.calculate_delay(&error, &mut backoff) else {
+                        let mut stats = self.stats.lock().unwrap();
+                        stats.failed_requests += 1;
+                        return Err(error);
+                    };
 
                     tracing::debug!(
                         "Request failed (attempt {}/{}), retrying in {:?}: {}",
@@ -182,10 +199,10 @@ impl RetryClient {
     /// Create exponential backoff configuration
     fn create_backoff(&self) -> ExponentialBackoff {
         ExponentialBackoff {
-            initial_interval: Duration::from_millis(1000),
-            max_interval: Duration::from_secs(60),
+            initial_interval: Duration::from_millis(500),
+            max_interval: Duration::from_secs(8),
             multiplier: 2.0,
-            max_elapsed_time: Some(Duration::from_secs(300)), // 5 minutes total
+            max_elapsed_time: Some(MAX_TOTAL_RETRY_DELAY),
             ..Default::default()
         }
     }
@@ -193,46 +210,28 @@ impl RetryClient {
     /// Determine if an error should trigger a retry
     fn should_retry(&self, error: &AnthropicError) -> bool {
         match error {
-            AnthropicError::Http(reqwest_error) => {
-                // Retry on network errors (connection failed, timeout, etc.)
-                reqwest_error.is_timeout()
-                    || reqwest_error.is_connect()
-                    || reqwest_error.is_request()
-            }
-            AnthropicError::Api { status, .. } => {
-                // Retry on specific HTTP status codes
-                HttpClient::should_retry(*status)
-            }
+            AnthropicError::Http(_) | AnthropicError::Api { .. } => error.is_retryable(),
             AnthropicError::RateLimit(_) => true,
             AnthropicError::Timeout(_) => true,
             _ => false,
         }
     }
 
-    /// Calculate delay before next retry attempt
+    /// Delay before the next attempt, or `None` when waiting is not worthwhile.
+    ///
+    /// Follows `retry-after` when the API sent one that is not zero. A wait that would take the
+    /// total past [`MAX_TOTAL_RETRY_DELAY`] returns the error to the caller,
+    /// who can read [`AnthropicError::retry_after`] from it.
     fn calculate_delay(
         &self,
         error: &AnthropicError,
         backoff: &mut ExponentialBackoff,
-    ) -> Duration {
-        match error {
-            AnthropicError::RateLimit(_) => {
-                // For rate limit errors, use a longer delay
-                Duration::from_secs(60)
-            }
-            AnthropicError::Api { status: 429, .. } => {
-                // 429 Too Many Requests - use exponential backoff but start with longer delay
-                backoff.next_backoff().unwrap_or(Duration::from_secs(30))
-            }
-            AnthropicError::Api { status, .. } if HttpClient::is_server_error(*status) => {
-                // Server errors - use exponential backoff
-                backoff.next_backoff().unwrap_or(Duration::from_secs(30))
-            }
-            _ => {
-                // Default exponential backoff
-                backoff.next_backoff().unwrap_or(Duration::from_secs(1))
-            }
-        }
+    ) -> Option<Duration> {
+        let Some(retry_after) = error.retry_after().filter(|wait| !wait.is_zero()) else {
+            return backoff.next_backoff().map(with_jitter);
+        };
+        backoff.elapsed_time = backoff.elapsed_time.saturating_add(retry_after);
+        (backoff.elapsed_time <= MAX_TOTAL_RETRY_DELAY).then_some(retry_after)
     }
 
     /// Create a smart backoff that considers rate limit headers
@@ -266,7 +265,8 @@ impl RetryClient {
 /// Retry policy configuration
 #[derive(Debug, Clone)]
 pub struct RetryPolicy {
-    /// Maximum number of retry attempts
+    /// Maximum number of retry attempts. For your own use:
+    /// [`RetryPolicy::create_backoff`] does not read it
     pub max_retries: u32,
     /// Initial delay between retries
     pub initial_delay: Duration,
@@ -276,7 +276,8 @@ pub struct RetryPolicy {
     pub backoff_multiplier: f64,
     /// Maximum total time to spend retrying
     pub max_elapsed_time: Option<Duration>,
-    /// Jitter to add to delays (prevents thundering herd)
+    /// Whether to vary delays at random. For your own use:
+    /// [`RetryPolicy::create_backoff`] does not read it
     pub jitter: bool,
 }
 
@@ -284,8 +285,8 @@ impl Default for RetryPolicy {
     fn default() -> Self {
         Self {
             max_retries: 3,
-            initial_delay: Duration::from_millis(1000),
-            max_delay: Duration::from_secs(60),
+            initial_delay: Duration::from_millis(500),
+            max_delay: Duration::from_secs(8),
             backoff_multiplier: 2.0,
             max_elapsed_time: Some(Duration::from_secs(300)),
             jitter: true,
@@ -354,11 +355,12 @@ pub struct RetryStats {
     pub total_requests: u64,
     /// Number of requests that succeeded on first try
     pub successful_first_try: u64,
-    /// Number of requests that required retries
+    /// Number of requests that succeeded after a retry
     pub retried_requests: u64,
-    /// Number of requests that failed after all retries
+    /// Number of requests that failed, retried or not
     pub failed_requests: u64,
-    /// Total number of retry attempts made
+    /// Number of retries that those requests took
+    /// ([`retried_requests`](Self::retried_requests))
     pub total_retry_attempts: u64,
     /// Total time spent waiting for retries
     pub total_retry_delay: Duration,
@@ -375,7 +377,7 @@ impl RetryStats {
         successful as f64 / self.total_requests as f64
     }
 
-    /// Get retry rate (requests that required retries)
+    /// Share of the requests that succeeded after a retry
     pub fn retry_rate(&self) -> f64 {
         if self.total_requests == 0 {
             return 0.0;
@@ -384,7 +386,7 @@ impl RetryStats {
         self.retried_requests as f64 / self.total_requests as f64
     }
 
-    /// Get average retries per request
+    /// Retries of requests that succeeded, per request made
     pub fn average_retries(&self) -> f64 {
         if self.total_requests == 0 {
             return 0.0;

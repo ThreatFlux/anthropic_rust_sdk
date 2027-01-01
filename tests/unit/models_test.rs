@@ -5,7 +5,7 @@
 use jiff::Timestamp;
 use serde_json::{from_str, json, to_string};
 use threatflux_anthropic_sdk::models::{
-    admin::{ApiKey, MemberRole, Organization, UsageReport, Workspace, WorkspaceStatus},
+    admin::{ApiKey, MemberRole, Organization, UsageReport, Workspace},
     batch::{
         BatchRequestItem, MessageBatch, MessageBatchCreateRequest, MessageBatchStatus,
         RequestCounts,
@@ -194,14 +194,13 @@ mod message_models_tests {
 
     #[test]
     fn test_message_with_multiple_content() {
-        let message = Message {
-            role: Role::User,
-            content: vec![
+        let message = Message::new(
+            Role::User,
+            vec![
                 ContentBlock::text("Describe this image:"),
                 ContentBlock::image(ImageSource::base64("image/jpeg", "base64data")),
             ],
-            metadata: None,
-        };
+        );
 
         assert_eq!(message.content.len(), 2);
         assert_eq!(message.text(), "Describe this image:");
@@ -289,7 +288,10 @@ mod message_models_tests {
                 index: 0,
                 content_block: ContentBlock::text(""),
             },
-            StreamEvent::ContentBlockStop { index: 0 },
+            StreamEvent::ContentBlockStop {
+                index: 0,
+                incomplete: None,
+            },
             StreamEvent::MessageStop,
         ];
 
@@ -391,7 +393,12 @@ mod model_info_tests {
             output_cost_per_token: Some(0.00125),
             capabilities: Some(vec!["vision".to_string(), "tool_use".to_string()].into()),
             created_at: Timestamp::now(),
-            updated_at: Timestamp::now(),
+            updated_at: None,
+            lifecycle: None,
+            allowed_fallback_models: None,
+            deprecated_at: None,
+            retires_at: None,
+            line: None,
             deprecated: Some(false),
             deprecation_date: None,
         };
@@ -423,7 +430,12 @@ mod model_info_tests {
                 output_cost_per_token: Some(0.00125),
                 capabilities: Some(vec!["vision".to_string()].into()),
                 created_at: Timestamp::now(),
-                updated_at: Timestamp::now(),
+                updated_at: None,
+                lifecycle: None,
+                allowed_fallback_models: None,
+                deprecated_at: None,
+                retires_at: None,
+                line: None,
                 deprecated: Some(false),
                 deprecation_date: None,
             }],
@@ -477,6 +489,8 @@ mod batch_models_tests {
             in_progress_at: None,
             completed_at: None,
             cancelled_at: None,
+            cancel_initiated_at: None,
+            archived_at: None,
             failed_at: None,
             expires_at: Timestamp::now() + jiff::SignedDuration::from_hours(24),
             error: None,
@@ -576,6 +590,7 @@ mod file_models_tests {
             purpose: Some("user_data".to_string()),
             downloadable: None,
             expires_at: None,
+            scope: None,
             extra: Default::default(),
             status: Some(FileStatus::Ready),
             created_at: Timestamp::now(),
@@ -647,21 +662,12 @@ mod admin_models_tests {
 
     #[test]
     fn test_workspace() {
-        let workspace = Workspace {
-            object_type: Some("workspace".to_string()),
-            id: "ws_123".to_string(),
-            name: "Test Workspace".to_string(),
-            display_name: Some("Test WS".to_string()),
-            display_color: None,
-            description: None,
-            settings: None,
-            status: Some(WorkspaceStatus::Active),
-            data_residency: None,
-            created_at: Some(Timestamp::now()),
-            updated_at: Some(Timestamp::now()),
-            archived_at: None,
-            extra: HashMap::new(),
-        };
+        let workspace: Workspace = serde_json::from_value(serde_json::json!({
+            "type": "workspace", "id": "ws_123", "name": "Test Workspace",
+            "created_at": "2026-12-01T00:00:00Z", "archived_at": null
+        }))
+        .unwrap();
+        assert!(!workspace.is_archived());
 
         // Test serialization
         let json = to_string(&workspace).unwrap();
@@ -710,22 +716,11 @@ mod admin_models_tests {
 
     #[test]
     fn test_api_key() {
-        let api_key = ApiKey {
-            object_type: Some("api_key".to_string()),
-            id: "key_123".to_string(),
-            name: "Test Key".to_string(),
-            created_by: None,
-            workspace_id: None,
-            description: None,
-            partial_key_hint: Some("sk-ant-...abc123".to_string()),
-            status: None,
-            permissions: None,
-            rate_limits: None,
-            created_at: Some(Timestamp::now()),
-            last_used_at: Some(Timestamp::now()),
-            expires_at: None,
-            extra: HashMap::new(),
-        };
+        let api_key: ApiKey = serde_json::from_value(serde_json::json!({
+            "type": "api_key", "id": "key_123", "name": "Test Key",
+            "partial_key_hint": "sk-ant-...abc123", "created_at": "2026-12-01T00:00:00Z"
+        }))
+        .unwrap();
 
         // Test serialization
         let json = to_string(&api_key).unwrap();

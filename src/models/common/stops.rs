@@ -18,6 +18,13 @@ pub enum StopReason {
     Refusal,
     /// Model context window was exhausted.
     ModelContextWindowExceeded,
+    /// The server time limit was reached before the response ended.
+    ServerTimeout,
+    /// The response is the summary that a compaction request asked for.
+    Compaction,
+    /// The output did not match the requested schema. Discard the response and
+    /// run none of its tool calls; sending the request again can succeed.
+    SchemaEnforcementFailed,
     /// An unfamiliar API reason, preserved exactly.
     Unknown(String),
 }
@@ -43,10 +50,45 @@ pub struct StopDetails {
     /// Whether the refusal token can be redeemed with assistant-prefill form.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fallback_has_prefill_claim: Option<bool>,
+    /// Whether the turn can be continued with a token, when the request enabled
+    /// `resumption`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resumption: Option<ResumptionState>,
     /// Forward-compatible extra fields.
     #[serde(flatten, default)]
     pub extra: HashMap<String, serde_json::Value>,
 }
+
+open_tagged_enum! {
+    /// Whether a stopped turn can be continued, and with which token.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum ResumptionState {
+        /// Send the token back, with the response's content as the last assistant message
+        Available {
+            /// Opaque continuation token
+            token: String,
+        },
+        /// Another model can take over the refused turn with this token
+        AvailableOnOtherModel {
+            /// Opaque continuation token
+            token: String,
+        },
+        /// This stop has no token
+        Unavailable,
+    }
+}
+
+impl StopDetails {
+    /// The token that continues this turn on the same model, if there is one.
+    pub fn resumption_token(&self) -> Option<&str> {
+        match self.resumption.as_ref()? {
+            ResumptionState::Available { token } => Some(token),
+            _ => None,
+        }
+    }
+}
+
 impl StopReason {
     /// The exact API wire value.
     pub fn as_str(&self) -> &str {
@@ -58,6 +100,9 @@ impl StopReason {
             Self::PauseTurn => "pause_turn",
             Self::Refusal => "refusal",
             Self::ModelContextWindowExceeded => "model_context_window_exceeded",
+            Self::ServerTimeout => "server_timeout",
+            Self::Compaction => "compaction",
+            Self::SchemaEnforcementFailed => "schema_enforcement_failed",
             Self::Unknown(value) => value,
         }
     }
@@ -77,6 +122,9 @@ impl<'de> Deserialize<'de> for StopReason {
             "pause_turn" => Self::PauseTurn,
             "refusal" => Self::Refusal,
             "model_context_window_exceeded" => Self::ModelContextWindowExceeded,
+            "server_timeout" => Self::ServerTimeout,
+            "compaction" => Self::Compaction,
+            "schema_enforcement_failed" => Self::SchemaEnforcementFailed,
             value => Self::Unknown(value.to_owned()),
         })
     }

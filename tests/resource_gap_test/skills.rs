@@ -16,7 +16,7 @@ async fn current_skill_lifecycle_uses_name_object_source_and_version_ids() {
             Some(
                 RequestOptions::new()
                     .with_beta_feature("unrelated-2026-01-01")
-                    .with_header("anthropic-workspace-id", "workspace_test"),
+                    .with_workspace("workspace_test"),
             ),
         )
         .await
@@ -80,7 +80,7 @@ async fn mount_current_skills(server: &MockServer) {
         (
             "DELETE",
             "/v1/skills/skl_current",
-            json!({"id":"skl_current","type":"skill_deleted"}),
+            json!({"id":"skl_current","skill_id":"skl_current","type":"skill_deleted"}),
         ),
     ] {
         mount_current_resource(server, verb, endpoint, payload).await;
@@ -106,7 +106,7 @@ async fn mount_current_versions(server: &MockServer) {
         (
             "DELETE",
             "/v1/skills/skl_current/versions/skv_current",
-            json!({"id":"skv_current","type":"skill_version_deleted"}),
+            json!({"id":"skv_current","skill_version_id":"skv_current","type":"skill_version_deleted"}),
         ),
     ] {
         mount_current_resource(server, verb, endpoint, payload).await;
@@ -144,6 +144,7 @@ async fn assert_current_skill_headers(server: &MockServer) {
     let requests = server.received_requests().await.unwrap();
     let form = String::from_utf8(requests[0].body.clone()).unwrap();
     assert!(form.contains("name=\"display_name\""));
+    assert!(form.contains("name=\"files[]\"; filename=\"my-skill/SKILL.md\""));
     assert!(!form.contains("name=\"display_title\""));
     assert_eq!(
         requests[0].headers["anthropic-beta"],

@@ -1,5 +1,6 @@
 //! Common types and utilities
 
+use crate::error::AnthropicError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -25,12 +26,28 @@ impl HttpMethod {
     }
 }
 
+/// Remove the spaces and tabs around a header value, which HTTP does not count
+/// as part of it. The SDK sends the value without them, so that a check here
+/// reads what the server reads.
+pub(crate) fn trim_header_value(value: &str) -> &str {
+    value.trim_matches([' ', '\t'])
+}
+
 /// Request options for customizing API calls
 #[derive(Debug, Clone, Default)]
 pub struct RequestOptions {
-    /// Custom headers to include in the request
+    /// Custom headers to include in the request. The case of a name doesn't
+    /// matter to HTTP, so a request is refused if two entries differ only in the
+    /// case of the name and have different values.
+    ///
+    /// A header here replaces one that the SDK sets, such as the whole
+    /// `anthropic-beta` list. To add to that list, use `beta_features`. Calls that
+    /// take an Admin API key always send that key.
     pub headers: HashMap<String, String>,
-    /// Override the default timeout for this request
+    /// Limit for one attempt, response body included. Retries and the waits
+    /// between them come on top, unless `no_retry` is set. It replaces the
+    /// configured timeout. On a streamed response it ends the stream when it
+    /// passes, even while data is arriving.
     pub timeout: Option<std::time::Duration>,
     /// Disable retries for this request
     pub no_retry: bool,
@@ -40,9 +57,10 @@ pub struct RequestOptions {
     pub enable_pdf_support: bool,
     /// Enable prompt caching beta feature
     pub enable_prompt_caching: bool,
-    /// Enable 1M context window for Sonnet 4
+    /// Send the beta header for the 1M context window of retired Sonnet models. It
+    /// has no effect since 2026-04-30
     pub enable_1m_context: bool,
-    /// Enable extended thinking with tools
+    /// Enable thinking between tool calls on models before Claude 4.6
     pub enable_extended_thinking_tools: bool,
     /// Enable Skills API beta feature
     pub enable_skills_api: bool,
@@ -56,10 +74,52 @@ impl RequestOptions {
         Self::default()
     }
 
-    /// Add a custom header
+    /// Add a custom header. It replaces one that was set before, whatever the
+    /// case of the name, and one that the SDK sets. See
+    /// [`headers`](Self::headers).
     pub fn with_header(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
-        self.headers.insert(key.into(), value.into());
+        self.set_header(key, value);
         self
+    }
+
+    pub(crate) fn set_header(&mut self, key: impl Into<String>, value: impl Into<String>) {
+        let key = key.into();
+        self.headers
+            .retain(|name, _| !name.eq_ignore_ascii_case(&key));
+        self.headers.insert(key, value.into());
+    }
+
+    /// The custom headers as they are sent. A header with two values is refused,
+    /// since the order of the map would decide which one counts.
+    pub(crate) fn checked_headers(&self) -> crate::Result<Vec<(&str, &str)>> {
+        let mut seen = HashMap::with_capacity(self.headers.len());
+        let mut headers = Vec::with_capacity(self.headers.len());
+        for (name, value) in &self.headers {
+            let value = trim_header_value(value);
+            let earlier = seen.insert(name.to_ascii_lowercase(), value);
+            if earlier.is_some_and(|earlier| earlier != value) {
+                return Err(AnthropicError::invalid_input(format!(
+                    "the header {} is set to two values",
+                    name.to_ascii_lowercase()
+                )));
+            }
+            headers.push((name.as_str(), value));
+        }
+        Ok(headers)
+    }
+
+    /// The value of a header, exactly as it is sent.
+    pub(crate) fn header(&self, name: &str) -> crate::Result<Option<&str>> {
+        let mut headers = self.checked_headers()?.into_iter();
+        let found = headers.find(|(key, _)| key.eq_ignore_ascii_case(name));
+        Ok(found.map(|(_, value)| value))
+    }
+
+    /// Select the workspace that the request acts on, by ID.
+    ///
+    /// Only a credential that can act on several workspaces needs this.
+    pub fn with_workspace(self, workspace_id: impl Into<String>) -> Self {
+        self.with_header("anthropic-workspace-id", workspace_id)
     }
 
     /// Set a custom timeout
@@ -92,13 +152,17 @@ impl RequestOptions {
         self
     }
 
-    /// Enable 1M context window for Sonnet 4
+    /// Send the beta header for the 1M context window of retired Sonnet models.
+    #[deprecated(note = "has no effect since 2026-04-30; current models have a 1M window")]
     pub fn with_1m_context(mut self) -> Self {
         self.enable_1m_context = true;
         self
     }
 
-    /// Enable extended thinking with tools
+    /// Enable thinking between tool calls on models before Claude 4.6.
+    ///
+    /// Sends [`beta_headers::INTERLEAVED_THINKING`](crate::client::beta_headers::INTERLEAVED_THINKING).
+    /// Later models do this without a header.
     pub fn with_extended_thinking_tools(mut self) -> Self {
         self.enable_extended_thinking_tools = true;
         self
@@ -110,7 +174,11 @@ impl RequestOptions {
         self
     }
 
-    /// Enable User Profiles beta API.
+    /// Select the first version of the User Profiles API.
+    #[deprecated(
+        note = "User Profiles needs no header since 2026-10-20, and this one hides fields"
+    )]
+    #[allow(deprecated)]
     pub fn with_user_profiles(self) -> Self {
         self.with_beta_feature(crate::client::beta_headers::USER_PROFILES)
     }
@@ -156,9 +224,35 @@ impl RequestOptions {
         self.with_beta_feature(crate::client::beta_headers::TASK_BUDGETS)
     }
 
-    /// Enable context compaction.
+    /// Enable compaction at a token threshold, through `context_management`.
     pub fn with_compaction(self) -> Self {
         self.with_beta_feature(crate::client::beta_headers::COMPACTION)
+    }
+
+    /// Enable compaction on request, through `MessageRequest::compaction`.
+    pub fn with_compaction_requests(self) -> Self {
+        self.with_beta_feature(crate::client::beta_headers::COMPACTION_2026_09)
+    }
+
+    /// Enable conversation state kept by the API, through `MessageRequest::thread`.
+    pub fn with_message_threads(self) -> Self {
+        self.with_beta_feature(crate::client::beta_headers::MESSAGE_THREADS)
+    }
+
+    /// Enable continuing a stopped response, through `MessageRequest::resumption`.
+    pub fn with_resumption(self) -> Self {
+        self.with_beta_feature(crate::client::beta_headers::RESUMPTION)
+    }
+
+    /// Enable `effort` changes inside a conversation, through
+    /// `Message::output_config` on a system message.
+    pub fn with_mid_conversation_output_config(self) -> Self {
+        self.with_beta_feature(crate::client::beta_headers::MID_CONVERSATION_OUTPUT_CONFIG)
+    }
+
+    /// Enable system messages that expire, through `Message::clear_at`.
+    pub fn with_system_clear_at(self) -> Self {
+        self.with_beta_feature(crate::client::beta_headers::MID_CONVERSATION_SYSTEM_CLEAR_AT)
     }
 
     /// Enable mid-conversation system messages.
@@ -176,7 +270,10 @@ impl RequestOptions {
         self.with_beta_feature(crate::client::beta_headers::MANAGED_AGENTS)
     }
 
-    /// Create options for Claude 4 with extended thinking
+    /// Options for a thinking budget on models before Claude 4.6.
+    ///
+    /// Above 32,000 tokens they enable thinking between tool calls. Set the budget
+    /// itself on the request.
     pub fn for_claude_4_thinking(budget_tokens: u32) -> Self {
         let mut options = Self::new();
         if budget_tokens > 32000 {
@@ -185,9 +282,13 @@ impl RequestOptions {
         options
     }
 
-    /// Create options for Sonnet 4 with 1M context
+    /// Options that send the beta header for the 1M context window of retired
+    /// Sonnet models. It has no effect since 2026-04-30.
     pub fn for_sonnet_4_large_context() -> Self {
-        Self::new().with_1m_context()
+        Self {
+            enable_1m_context: true,
+            ..Self::new()
+        }
     }
 }
 
@@ -251,6 +352,17 @@ impl Pagination {
         if self.after.as_deref() == Some("") || self.before.as_deref() == Some("") {
             return Err(crate::error::AnthropicError::invalid_input(
                 "Pagination cursors must not be empty",
+            ));
+        }
+        Ok(())
+    }
+
+    /// The same checks for a list that pages by token, which has no reverse cursor.
+    pub(crate) fn validate_forward(&self) -> crate::error::Result<()> {
+        self.validate()?;
+        if self.before.is_some() {
+            return Err(crate::error::AnthropicError::invalid_input(
+                "This endpoint pages forward only; pass next_page as the after cursor",
             ));
         }
         Ok(())
@@ -345,6 +457,49 @@ pub struct PaginatedResponse<T> {
     pub first_id: Option<String>,
     /// The cursor for the last item
     pub last_id: Option<String>,
+}
+
+/// A page from a list endpoint that continues with a token.
+///
+/// Managed Agents, Dreams, MCP Tunnels, User Profiles and the newer
+/// administration endpoints use this shape. Pass `next_page` as
+/// [`Pagination::with_after`] to fetch the following page.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(bound(deserialize = "T: Deserialize<'de>"))]
+#[non_exhaustive]
+pub struct TokenPage<T> {
+    /// The items on this page
+    pub data: Vec<T>,
+    /// Token for the next page; absent or null on the last page
+    #[serde(default)]
+    pub next_page: Option<String>,
+    /// Token for the previous page, on the lists that can be read backwards
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prev_page: Option<String>,
+    /// How recent the data is, on analytics reports
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data_refreshed_at: Option<jiff::Timestamp>,
+    /// Other page-level fields, kept as received
+    #[serde(flatten, default)]
+    pub extra: HashMap<String, serde_json::Value>,
+}
+
+impl<T> TokenPage<T> {
+    /// Create a page, for tests and mock servers.
+    pub fn new(data: Vec<T>, next_page: Option<String>) -> Self {
+        Self {
+            data,
+            next_page,
+            prev_page: None,
+            data_refreshed_at: None,
+            extra: HashMap::new(),
+        }
+    }
+
+    /// Whether another page follows.
+    pub fn has_more(&self) -> bool {
+        self.next_page.is_some()
+    }
 }
 
 /// API error response structure

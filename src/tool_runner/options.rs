@@ -10,9 +10,13 @@ pub struct ToolCall {
     pub name: String,
     /// Complete, already decoded object input.
     pub input: Value,
+    /// Whether the model made the call itself, not through code that it runs.
+    pub(super) direct: bool,
 }
 
 /// Callback error handling. Remote error content never includes callback details.
+///
+/// An error of the execution hook always stops the run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CallbackErrorPolicy {
@@ -44,9 +48,14 @@ pub struct ToolRunnerOptions {
     pub call_timeout: Duration,
     /// Deadline for all HTTP, hook, and callback work.
     pub overall_timeout: Duration,
-    /// Maximum serialized tool-result content bytes per call.
+    /// Maximum serialized content bytes of each tool result sent to the model,
+    /// including the runner's own notes that a background call is running or that
+    /// a `wait` ended. Notes that only close the history of a run that stopped
+    /// early are not sent and do not count.
     pub max_result_bytes: usize,
-    /// Maximum concurrently executing callbacks; defaults to one.
+    /// Maximum concurrently executing callbacks, including those of background
+    /// tools; defaults to one. A tool choice that disables parallel tool use
+    /// lowers it to one.
     pub max_parallel_calls: usize,
     /// Callback failure handling; defaults to returning a partial result.
     pub callback_errors: CallbackErrorPolicy,

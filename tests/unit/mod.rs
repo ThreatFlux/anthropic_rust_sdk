@@ -8,10 +8,7 @@ mod claude_4_test;
 mod client_test;
 mod config_test;
 mod error_test;
-mod managed_agents_requests_test;
-mod managed_agents_test;
 mod models_test;
-mod session_stream_test;
 mod streaming_test;
 mod types_test;
 mod utils_test;
@@ -38,7 +35,7 @@ mod legacy_config_tests {
     fn test_config_creation() {
         let config = Config::new("test-key").unwrap();
         assert_eq!(config.api_key, "test-key");
-        assert_eq!(config.timeout, Duration::from_secs(60));
+        assert_eq!(config.timeout, Duration::from_secs(600));
         assert_eq!(config.max_retries, 3);
     }
 
@@ -344,7 +341,12 @@ mod legacy_model_tests {
             output_cost_per_token: Some(0.00125),
             capabilities: Some(vec!["vision".to_string(), "tool_use".to_string()].into()),
             created_at: Timestamp::now(),
-            updated_at: Timestamp::now(),
+            updated_at: None,
+            lifecycle: None,
+            allowed_fallback_models: None,
+            deprecated_at: None,
+            retires_at: None,
+            line: None,
             deprecated: Some(false),
             deprecation_date: None,
         };

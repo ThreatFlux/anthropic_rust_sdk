@@ -1,15 +1,27 @@
 //! Model-related data models
 
+use super::macros::open_string_enum;
 use crate::types::PaginatedResponse;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+open_string_enum! {
+    /// Lifecycle stage of a model.
+    pub enum ModelLifecycle {
+        /// Available and not scheduled for retirement
+        Active = "active",
+        /// Still served, with a retirement scheduled
+        Deprecated = "deprecated",
+        /// No longer served
+        Retired = "retired",
+    }
+}
+
 /// Information about an available model.
 ///
-/// Field set is a superset of the Anthropic Models API response so that both
-/// the list endpoint (`id`, `type`, `display_name`, `created_at`) and the
-/// retrieve endpoint (`max_input_tokens`, `max_tokens`, nested `capabilities`)
-/// deserialize. Fields absent from a given response default to `None`.
+/// Listing models and getting one return the same fields. Some fields here are
+/// not sent by the API and are for other sources. Fields absent from a response
+/// are `None`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Model {
     /// Unique identifier for the model
@@ -20,7 +32,7 @@ pub struct Model {
     /// Human-readable display name
     #[serde(default)]
     pub display_name: String,
-    /// Model description
+    /// Model description (not sent by the API)
     #[serde(default)]
     pub description: Option<String>,
     /// Maximum context window in tokens (Models API: `max_input_tokens`)
@@ -29,13 +41,13 @@ pub struct Model {
     /// Maximum output tokens (Models API: `max_tokens`)
     #[serde(default)]
     pub max_tokens: Option<u32>,
-    /// Maximum output tokens (legacy alias; populated from custom responses)
+    /// Older name of `max_tokens` (not sent by the API)
     #[serde(default)]
     pub max_output_tokens: Option<u32>,
-    /// Input cost per token (in cents), when provided
+    /// Input cost per token in cents (not sent by the API)
     #[serde(default)]
     pub input_cost_per_token: Option<f64>,
-    /// Output cost per token (in cents), when provided
+    /// Output cost per token in cents (not sent by the API)
     #[serde(default)]
     pub output_cost_per_token: Option<f64>,
     /// Full capability metadata, including unknown and conditional feature data.
@@ -44,13 +56,28 @@ pub struct Model {
     /// When the model was created (synthesized if absent)
     #[serde(default = "Timestamp::now")]
     pub created_at: Timestamp,
-    /// When the model was last updated (synthesized if absent)
-    #[serde(default = "Timestamp::now")]
-    pub updated_at: Timestamp,
-    /// Whether the model is deprecated
+    /// When the model was last updated (not sent by the API)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<Timestamp>,
+    /// Lifecycle stage
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<ModelLifecycle>,
+    /// When the model was last deprecated, for deprecated and retired models
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deprecated_at: Option<Timestamp>,
+    /// Scheduled retirement. The date can move until the model is retired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retires_at: Option<Timestamp>,
+    /// Model line, such as `opus`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
+    /// Models that this one accepts in `fallbacks`. Empty when it takes none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowed_fallback_models: Option<Vec<String>>,
+    /// Whether the model is deprecated (not sent by the API; see `lifecycle`)
     #[serde(default)]
     pub deprecated: Option<bool>,
-    /// Deprecation date if applicable
+    /// Deprecation date if applicable (not sent by the API; see `deprecated_at`)
     #[serde(default)]
     pub deprecation_date: Option<Timestamp>,
 }
@@ -137,7 +164,10 @@ impl Model {
         self.has_capability("vision") || self.has_capability("image_input")
     }
 
-    /// Check if the model supports tool use
+    /// Whether the capabilities list `tool_use` or `tools`.
+    ///
+    /// The API reports neither, so this is `false` for models from it, although
+    /// they all support tools.
     pub fn supports_tools(&self) -> bool {
         self.has_capability("tool_use") || self.has_capability("tools")
     }
@@ -147,9 +177,15 @@ impl Model {
         self.max_input_tokens
     }
 
-    /// Check if the model is deprecated
+    /// Check if the model is deprecated or already retired
     pub fn is_deprecated(&self) -> bool {
-        self.deprecated.unwrap_or(false)
+        match &self.lifecycle {
+            Some(lifecycle) => matches!(
+                lifecycle,
+                ModelLifecycle::Deprecated | ModelLifecycle::Retired
+            ),
+            None => self.deprecated.unwrap_or(false),
+        }
     }
 
     /// Get the cost per 1000 tokens for input
@@ -325,6 +361,35 @@ mod tests {
         assert_eq!(model.max_tokens, Some(128_000));
         assert!(model.supports_vision());
         assert_eq!(model.family(), ModelFamily::Claude4);
+    }
+
+    #[test]
+    fn test_lifecycle_fields() {
+        // Shape from https://platform.claude.com/docs/en/api/models/list
+        let model: Model = serde_json::from_value(json!({
+            "id": "claude-opus-4-5-20251101",
+            "type": "model",
+            "display_name": "Claude Opus 4.5",
+            "created_at": "2025-11-24T00:00:00Z",
+            "lifecycle": "deprecated",
+            "deprecated_at": "2026-11-23T00:00:00Z",
+            "retires_at": "2027-01-22T00:00:00Z",
+            "line": "opus"
+        }))
+        .unwrap();
+        assert!(model.is_deprecated());
+        assert_eq!(model.updated_at, None);
+        assert_eq!(model.line.as_deref(), Some("opus"));
+        assert_eq!(
+            model.retires_at.unwrap().to_string(),
+            "2027-01-22T00:00:00Z"
+        );
+
+        let active: Model =
+            serde_json::from_value(json!({"id": "claude-opus-5-6", "lifecycle": "active"}))
+                .unwrap();
+        assert!(!active.is_deprecated());
+        assert_eq!(active.family(), ModelFamily::Claude5);
     }
 
     #[test]

@@ -1,460 +1,600 @@
-//! Managed Agents — Session data models (beta: managed-agents-2026-04-01)
+//! Sessions, their resources and their threads.
 
-use crate::types::PaginatedResponse;
+mod resource;
+mod thread;
+
+pub use resource::*;
+pub use thread::*;
+
+use crate::api::resource::page_params;
+use crate::models::common::{ContentBlock, SortOrder};
+use crate::models::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
+use crate::models::managed_agents::agent::{
+    AgentModel, AgentSkill, AgentTool, ExecutionIdentity, McpServer, MultiagentAdvisor,
+    MultiagentInlineAgents,
+};
+use crate::types::TokenPage;
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// Reference to the agent a session runs.
-///
-/// Sessions take either a bare agent id string or an object
-/// `{ type: "agent", id, version }`. They NEVER inline model/system/tools.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum SessionAgentRef {
-    /// Bare agent id string.
-    Id(String),
-    /// Structured agent reference.
-    Ref {
-        /// Discriminator (always `"agent"`).
-        #[serde(rename = "type")]
-        kind: String,
-        /// Agent identifier.
-        id: String,
-        /// Optional pinned version.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        version: Option<String>,
-    },
+open_string_enum! {
+    /// Whether a tool call may run.
+    pub enum ToolConfirmation {
+        /// Allow it
+        Allow = "allow",
+        /// Deny it
+        Deny = "deny",
+    }
 }
 
-impl SessionAgentRef {
-    /// Returns the agent id regardless of representation.
-    pub fn id(&self) -> &str {
-        match self {
-            Self::Id(id) => id.as_str(),
-            Self::Ref { id, .. } => id.as_str(),
+open_tagged_enum! {
+    /// How to grade an outcome.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum OutcomeRubric {
+        /// A file
+        #[serde(rename = "file")]
+        File {
+            /// ID of the file
+            file_id: String,
+        },
+        /// Text
+        #[serde(rename = "text")]
+        Text {
+            /// Content
+            content: String,
+        },
+    }
+}
+
+open_tagged_enum! {
+    /// An agent that a session's coordinator may start.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SessionMultiagentCoordinatorAgent {
+        /// A saved agent
+        #[serde(rename = "agent")]
+        Agent(Box<SessionThreadAgent>),
+        /// A model to consult, which runs no tools
+        #[serde(rename = "advisor")]
+        Advisor {
+            /// Model ID
+            model: String,
+        },
+    }
+}
+
+open_tagged_enum! {
+    /// Whether a session can start threads.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SessionMultiagentSubagents {
+        /// Switched on
+        #[serde(rename = "enabled")]
+        Enabled {
+            /// Whether the agent may define unsaved agents when it starts session threads
+            inline_agents: MultiagentInlineAgents,
+            /// Saved agents that this agent may start as session threads
+            predefined_agents: Vec<SessionThreadAgent>,
+        },
+        /// Switched off
+        #[serde(rename = "disabled")]
+        Disabled,
+    }
+}
+
+open_tagged_enum! {
+    /// Whether a session can start workflow runs.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SessionMultiagentWorkflows {
+        /// Switched on
+        #[serde(rename = "enabled")]
+        Enabled {
+            /// Whether a run's plan may define unsaved agents
+            inline_agents: MultiagentInlineAgents,
+            /// Saved agents that a run's plan may use
+            predefined_agents: Vec<SessionThreadAgent>,
+        },
+        /// Switched off
+        #[serde(rename = "disabled")]
+        Disabled,
+    }
+}
+
+open_tagged_enum! {
+    /// How a session's agent works with other agents.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SessionMultiagent {
+        /// A coordinator with a list of agents
+        #[serde(rename = "coordinator")]
+        Coordinator {
+            /// Agents that the coordinator may start as session threads
+            agents: Vec<SessionMultiagentCoordinatorAgent>,
+        },
+        /// Advisor, session threads and workflow runs, each switched on separately
+        #[serde(rename = "multiagent_20261001")]
+        Multiagent {
+            /// Whether the primary thread can consult an advisor model
+            advisor: MultiagentAdvisor,
+            /// Whether the agent can start session threads
+            subagents: SessionMultiagentSubagents,
+            /// Whether the agent can start workflow runs
+            workflows: SessionMultiagentWorkflows,
+        },
+    }
+}
+
+response_struct! {
+    /// The agent as a session runs it.
+    pub struct SessionAgent {
+        required {
+            /// ID
+            id: String,
+            /// Identity that runs act as
+            execution_identity: ExecutionIdentity,
+            /// MCP servers that the agent can use
+            mcp_servers: Vec<McpServer>,
+            /// Model ID
+            model: AgentModel,
+            /// Name
+            name: String,
+            /// Skills that the agent can use
+            skills: Vec<AgentSkill>,
+            /// Tools that the agent can use
+            tools: Vec<AgentTool>,
+            /// Version number
+            version: i64,
+        }
+        optional {
+            /// Description
+            description: String,
+            /// How the agent works with other agents
+            multiagent: SessionMultiagent,
+            /// System prompt
+            system: String,
         }
     }
+}
 
-    /// Create a structured reference pinned to a specific version.
-    pub fn versioned(id: impl Into<String>, version: impl Into<String>) -> Self {
-        Self::Ref {
-            kind: "agent".to_string(),
-            id: id.into(),
-            version: Some(version.into()),
+open_string_enum! {
+    /// Currency of an amount.
+    pub enum Currency {
+        /// `USD`
+        USD = "USD",
+    }
+}
+
+request_struct! {
+    /// An amount of money.
+    pub struct MonetaryAmount {
+        required {
+            /// Amount in minor units, as a decimal string: `"2500"` is 25.00 USD
+            amount: String,
+            /// Currency of the amount
+            currency: Currency,
         }
     }
 }
 
-impl From<String> for SessionAgentRef {
-    fn from(value: String) -> Self {
-        Self::Id(value)
+request_struct! {
+    /// Spending limit of a session.
+    pub struct BudgetLimit {
+        type "limit";
+        required {
+            /// Most that the session may cost at list price
+            max_list_cost: MonetaryAmount,
+        }
     }
 }
 
-impl From<&str> for SessionAgentRef {
-    fn from(value: &str) -> Self {
-        Self::Id(value.to_string())
+response_struct! {
+    /// Tokens written to the prompt cache, by lifetime.
+    pub struct SessionCacheCreationUsage {
+        optional {
+            /// Tokens written with a one-hour lifetime
+            ephemeral_1h_input_tokens: i64,
+            /// Tokens written with a five-minute lifetime
+            ephemeral_5m_input_tokens: i64,
+        }
     }
 }
 
-/// Lifecycle status of a session.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SessionStatus {
-    /// Session is being (re)scheduled onto compute.
-    Rescheduling,
-    /// Session is actively running.
-    Running,
-    /// Session is idle, awaiting input or stopped.
-    Idle,
-    /// Session has terminated.
-    Terminated,
-    /// Forward-compatible catch-all for unknown statuses.
-    #[serde(other)]
-    Unknown,
+response_struct! {
+    /// Tool calls run by the server.
+    pub struct SessionServerToolUsage {
+        optional {
+            /// Web fetches run by the server
+            web_fetch_requests: i64,
+            /// Web searches run by the server
+            web_search_requests: i64,
+        }
+    }
 }
 
-/// Why a session went idle.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SessionStopReason {
-    /// The agent ended its turn.
-    EndTurn,
-    /// The agent is awaiting client input.
-    AwaitingInput,
-    /// The agent is awaiting tool-use confirmation.
-    ToolConfirmation,
-    /// The outcome was defined / satisfied.
-    OutcomeDefined,
-    /// Forward-compatible catch-all for unknown stop reasons.
-    #[serde(other)]
-    Other,
+open_tagged_enum! {
+    /// Whether an agent keeps working while its tools run.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SessionAsyncTools {
+        /// Switched on
+        #[serde(rename = "enabled")]
+        Enabled,
+        /// Switched off
+        #[serde(rename = "disabled")]
+        Disabled,
+    }
 }
 
-/// A resource specification mountable into a session.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum SessionResourceSpec {
-    /// A file mounted into the session.
-    File {
-        /// File identifier.
-        file_id: String,
-        /// Optional mount path inside the session.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        mount_path: Option<String>,
-    },
-    /// A GitHub repository cloned into the session.
-    GithubRepository {
-        /// Repository URL.
-        url: String,
-        /// Optional authorization token (write-only).
-        #[serde(skip_serializing_if = "Option::is_none")]
-        authorization_token: Option<String>,
-        /// Optional mount path inside the session.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        mount_path: Option<String>,
-        /// Optional git ref to check out.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        checkout: Option<String>,
-    },
-    /// A memory store attached to the session.
-    MemoryStore {
-        /// Memory store identifier.
-        memory_store_id: String,
-        /// Access level (`read` | `read_write`).
-        #[serde(skip_serializing_if = "Option::is_none")]
-        access: Option<String>,
-        /// Usage instructions for the agent.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        instructions: Option<String>,
-    },
+response_struct! {
+    /// State of one outcome given to a session.
+    pub struct OutcomeEvaluation {
+        required {
+            /// Description
+            description: String,
+            /// Which revision this is, starting at 0
+            iteration: i64,
+            /// ID of the outcome
+            outcome_id: String,
+            /// State of the evaluation, such as `running` or `satisfied`
+            result: String,
+        }
+        optional {
+            /// When the outcome was settled
+            completed_at: Timestamp,
+            /// The grader's explanation of its latest evaluation
+            explanation: String,
+        }
+    }
 }
 
-/// A session driving a managed agent.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Session {
-    /// Object type (always `"session"`).
-    #[serde(rename = "type")]
-    pub object_type: String,
-    /// Unique session identifier.
-    pub id: String,
-    /// The agent this session runs.
-    pub agent: SessionAgentRef,
-    /// Environment the session executes in.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub environment_id: Option<String>,
-    /// Optional title.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    /// Current lifecycle status.
-    pub status: SessionStatus,
-    /// Why the session is idle (when applicable).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub stop_reason: Option<SessionStopReason>,
-    /// Resources mounted into the session.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub resources: Vec<SessionResourceSpec>,
-    /// Vaults available to the session.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub vault_ids: Vec<String>,
-    /// Arbitrary metadata.
-    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    pub metadata: HashMap<String, String>,
-    /// ISO 8601 creation timestamp.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub created_at: Option<Timestamp>,
-    /// Additional fields not yet modeled explicitly.
-    #[serde(flatten, default)]
-    pub extra: HashMap<String, serde_json::Value>,
+response_struct! {
+    /// How long a session has existed and run.
+    pub struct SessionStats {
+        optional {
+            /// Seconds spent running
+            active_seconds: f64,
+            /// Seconds since creation, up to the end if it has ended
+            duration_seconds: f64,
+        }
+    }
+}
+
+open_string_enum! {
+    /// Status of a session.
+    pub enum SessionStatus {
+        /// Retrying after an error
+        Rescheduling = "rescheduling",
+        /// Working
+        Running = "running",
+        /// Waiting for input
+        Idle = "idle",
+        /// Ended
+        Terminated = "terminated",
+    }
+}
+
+response_struct! {
+    /// What a session has used in total.
+    pub struct SessionUsage {
+        optional {
+            /// Seconds spent running
+            active_seconds: f64,
+            /// Tokens written to the prompt cache, by lifetime
+            cache_creation: SessionCacheCreationUsage,
+            /// Tokens read from the prompt cache
+            cache_read_input_tokens: i64,
+            /// Input tokens of all turns
+            input_tokens: i64,
+            /// Cost so far at list price
+            list_cost: MonetaryAmount,
+            /// Output tokens
+            output_tokens: i64,
+            /// Tool calls run by the server
+            server_tool_use: SessionServerToolUsage,
+        }
+    }
+}
+
+response_struct! {
+    /// A run of an agent in an environment.
+    pub struct Session {
+        required {
+            /// ID
+            id: String,
+            /// The agent and the version of it to run
+            agent: SessionAgent,
+            /// Whether the agent keeps working while its tools run
+            async_tools: SessionAsyncTools,
+            /// When it was created
+            created_at: Timestamp,
+            /// ID of the environment
+            environment_id: String,
+            /// Your own key-value pairs
+            metadata: HashMap<String, String>,
+            /// State of each outcome given to the session
+            outcome_evaluations: Vec<OutcomeEvaluation>,
+            /// Files, repositories and memory stores available in the container
+            resources: Vec<SessionResource>,
+            /// How long it has existed and run
+            stats: SessionStats,
+            /// Current status
+            status: SessionStatus,
+            /// When it was last changed
+            updated_at: Timestamp,
+            /// Tokens used
+            usage: SessionUsage,
+            /// IDs of the vaults whose credentials the session can use
+            vault_ids: Vec<String>,
+        }
+        optional {
+            /// When it was archived, or `None`
+            archived_at: Timestamp,
+            /// Spending limit. `None` means no limit
+            budget: BudgetLimit,
+            /// Title
+            title: String,
+            /// ID of the deployment
+            deployment_id: String,
+        }
+    }
+}
+
+response_struct! {
+    /// Confirms that a session was deleted.
+    pub struct DeletedSession {
+        required {
+            /// ID
+            id: String,
+        }
+    }
+}
+
+open_tagged_enum! {
+    /// An event to send to a session.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SendEvent {
+        /// A message from the user
+        #[serde(rename = "user.message")]
+        UserMessage {
+            /// Content
+            content: Vec<ContentBlock>,
+        },
+        /// A request to stop the current turn
+        #[serde(rename = "user.interrupt")]
+        UserInterrupt {
+            /// ID of the session thread
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            session_thread_id: Option<String>,
+        },
+        /// An answer to a tool call that waited for confirmation
+        #[serde(rename = "user.tool_confirmation")]
+        UserToolConfirmation {
+            /// Whether the call may run
+            result: ToolConfirmation,
+            /// ID of the tool-use event that this answers
+            tool_use_id: String,
+            /// Reason for a denial, shown to the agent
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            deny_message: Option<String>,
+        },
+        /// The result of a custom tool
+        #[serde(rename = "user.custom_tool_result")]
+        UserCustomToolResult {
+            /// ID of the `agent.custom_tool_use` event that this answers
+            custom_tool_use_id: String,
+            /// Content
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            content: Option<Vec<ContentBlock>>,
+            /// Whether the tool failed
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            is_error: Option<bool>,
+        },
+        /// An outcome to work toward
+        #[serde(rename = "user.define_outcome")]
+        UserDefineOutcome {
+            /// Description
+            description: String,
+            /// How to grade the outcome
+            rubric: OutcomeRubric,
+            /// How many times to evaluate and revise before giving up
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            max_iterations: Option<i64>,
+        },
+        /// The result of a built-in tool that your worker ran
+        #[serde(rename = "user.tool_result")]
+        UserToolResult {
+            /// ID of the tool-use event that this answers
+            tool_use_id: String,
+            /// Content
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            content: Option<Vec<ContentBlock>>,
+            /// Whether the tool failed
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            is_error: Option<bool>,
+        },
+        /// An instruction with system-prompt authority
+        #[serde(rename = "system.message")]
+        SystemMessage {
+            /// Content
+            content: Vec<ContentBlock>,
+        },
+    }
+}
+
+open_string_enum! {
+    /// An event that can be streamed piece by piece.
+    pub enum EventDeltaType {
+        /// `agent.message`
+        AgentMessage = "agent.message",
+        /// `agent.thinking`
+        AgentThinking = "agent.thinking",
+    }
+}
+
+request_struct! {
+    /// A saved agent with some settings replaced for one session.
+    pub struct AgentWithOverrides {
+        required {
+            /// ID
+            id: String,
+        }
+        optional {
+            /// MCP servers that the agent can use
+            mcp_servers: Vec<McpServer>,
+            /// Model and settings that replace the agent's own
+            model: AgentModel,
+            /// Skills that the agent can use
+            skills: Vec<AgentSkill>,
+            /// System prompt
+            system: String,
+            /// Tools that the agent can use
+            tools: Vec<AgentTool>,
+            /// Version number
+            version: i64,
+        }
+    }
+}
+
+open_tagged_enum! {
+    /// Which agent a session or deployment runs.
+    ///
+    /// The API also takes a bare agent ID. JSON with one reads as `Unknown` and is
+    /// sent as it is.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum SessionAgentRef or String {
+        /// A saved agent
+        #[serde(rename = "agent")]
+        Agent {
+            /// ID
+            id: String,
+            /// Version number
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            version: Option<i64>,
+        },
+        /// A saved agent with some settings replaced for one session.
+        #[serde(rename = "agent_with_overrides")]
+        AgentWithOverrides(Box<AgentWithOverrides>),
+    }
+}
+
+request_struct! {
+    /// Settings to replace in a running session's agent.
+    pub struct SessionAgentUpdate {
+        optional {
+            /// MCP servers that the agent can use
+            mcp_servers: Vec<McpServer>,
+            /// Tools that the agent can use
+            tools: Vec<AgentTool>,
+        }
+    }
+}
+
+request_struct! {
+    /// Settings for a new session.
+    pub struct SessionCreateRequest {
+        required {
+            /// The agent and the version of it to run
+            agent: SessionAgentRef,
+            /// ID of the environment
+            environment_id: String,
+        }
+        optional {
+            /// Whether the agent keeps working while its tools run
+            async_tools: SessionAsyncTools,
+            /// Spending limit. `None` means no limit
+            budget: BudgetLimit,
+            /// Events sent to the session as soon as it exists
+            initial_events: Vec<SendEvent>,
+            /// Your own key-value pairs
+            metadata: HashMap<String, String>,
+            /// Files, repositories and memory stores available in the container
+            resources: Vec<SessionResourceParams>,
+            /// Title
+            title: String,
+            /// IDs of the vaults whose credentials the session can use
+            vault_ids: Vec<String>,
+        }
+    }
+}
+
+request_struct! {
+    /// Changes to a session. Fields left out keep their value.
+    pub struct SessionUpdateRequest {
+        optional {
+            /// Tools and MCP servers to replace in the session's agent. The session must not be
+            /// running
+            agent: SessionAgentUpdate,
+            /// Reserved. The API rejects a request that sets it
+            vault_ids: Vec<String>,
+        }
+        clearable {
+            /// New spending limit of a session that was created with one. `FieldUpdate::Null`
+            /// removes it for good
+            budget: BudgetLimit,
+            /// Your own key-value pairs
+            metadata: HashMap<String, Option<String>>,
+            /// Title
+            title: String,
+        }
+    }
+}
+
+request_struct! {
+    /// Filters and paging for a list of sessions.
+    pub struct SessionListParams {
+        optional {
+            /// ID of the agent
+            agent_id: String,
+            /// Version of the agent. Needs `agent_id`
+            agent_version: i64,
+            /// Created after this time
+            #[serde(rename = "created_at[gt]")]
+            created_at_gt: Timestamp,
+            /// Created at or after this time
+            #[serde(rename = "created_at[gte]")]
+            created_at_gte: Timestamp,
+            /// Created before this time
+            #[serde(rename = "created_at[lt]")]
+            created_at_lt: Timestamp,
+            /// Created at or before this time
+            #[serde(rename = "created_at[lte]")]
+            created_at_lte: Timestamp,
+            /// ID of the deployment
+            deployment_id: String,
+            /// Whether to include archived ones
+            include_archived: bool,
+            /// Page size
+            limit: u32,
+            /// ID of the memory store
+            memory_store_id: String,
+            /// Sort direction
+            order: SortOrder,
+            /// Token from the previous page's `next_page`
+            page: String,
+            /// Only sessions with one of these statuses
+            statuses: Vec<SessionStatus>,
+        }
+    }
 }
 
 impl Session {
-    /// Whether the session has reached a resting state (idle or terminated).
+    /// Whether the session waits for input or has ended.
     pub fn is_resting(&self) -> bool {
         matches!(self.status, SessionStatus::Idle | SessionStatus::Terminated)
     }
 }
 
-/// A materialized resource attached to a session.
-///
-/// The wire shape is the resource spec plus an `id`, e.g.
-/// `{"type":"file","id":"res_…","file_id":"…","mount_path":"…"}` — the `type`
-/// field is the spec discriminator (`file` / `github_repository` /
-/// `memory_store`), so there is no separate object-type field.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionResource {
-    /// Unique resource identifier.
-    pub id: String,
-    /// The resource specification (the `type` discriminator and its fields).
-    #[serde(flatten)]
-    pub spec: SessionResourceSpec,
-}
+/// A page of sessions.
+pub type SessionListResponse = TokenPage<Session>;
 
-/// Request body for creating a session.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionCreateRequest {
-    /// The agent to run.
-    pub agent: SessionAgentRef,
-    /// Environment to execute in.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub environment_id: Option<String>,
-    /// Optional title.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    /// Resources to mount.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub resources: Vec<SessionResourceSpec>,
-    /// Vaults to attach.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub vault_ids: Vec<String>,
-    /// Arbitrary metadata.
-    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    pub metadata: HashMap<String, String>,
-    /// Events to seed into the session (up to 50, as accepted by the API).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub initial_events: Vec<serde_json::Value>,
-}
-
-impl SessionCreateRequest {
-    /// Create a new session create request for the given agent.
-    pub fn new(agent: impl Into<SessionAgentRef>) -> Self {
-        Self {
-            agent: agent.into(),
-            environment_id: None,
-            title: None,
-            resources: Vec::new(),
-            vault_ids: Vec::new(),
-            metadata: HashMap::new(),
-            initial_events: Vec::new(),
-        }
-    }
-
-    /// Set the environment.
-    pub fn environment(mut self, environment_id: impl Into<String>) -> Self {
-        self.environment_id = Some(environment_id.into());
-        self
-    }
-
-    /// Set the title.
-    pub fn title(mut self, title: impl Into<String>) -> Self {
-        self.title = Some(title.into());
-        self
-    }
-
-    /// Add a resource.
-    pub fn add_resource(mut self, resource: SessionResourceSpec) -> Self {
-        self.resources.push(resource);
-        self
-    }
-
-    /// Add a vault.
-    pub fn add_vault(mut self, vault_id: impl Into<String>) -> Self {
-        self.vault_ids.push(vault_id.into());
-        self
-    }
-
-    /// Insert a metadata entry.
-    pub fn metadata(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
-        self.metadata.insert(key.into(), value.into());
-        self
-    }
-
-    /// Add an initial client-originated event to the session.
-    pub fn initial_event(mut self, event: serde_json::Value) -> Self {
-        self.initial_events.push(event);
-        self
+impl From<String> for SessionAgentRef {
+    /// The latest version of the agent with this ID.
+    fn from(id: String) -> Self {
+        Self::Agent { id, version: None }
     }
 }
 
-/// Request body for updating a session.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-pub struct SessionUpdateRequest {
-    /// New title.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    /// Replacement metadata.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<HashMap<String, String>>,
-}
-
-impl SessionUpdateRequest {
-    /// Create an empty update request.
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Set the title.
-    pub fn title(mut self, title: impl Into<String>) -> Self {
-        self.title = Some(title.into());
-        self
+impl From<&str> for SessionAgentRef {
+    /// The latest version of the agent with this ID.
+    fn from(id: &str) -> Self {
+        Self::from(id.to_owned())
     }
 }
 
-/// Request body for updating a session resource.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-pub struct SessionResourceUpdateRequest {
-    /// New mount path.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mount_path: Option<String>,
-    /// New access level (for memory-store resources).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub access: Option<String>,
-    /// Additional fields not yet modeled explicitly.
-    #[serde(flatten, default)]
-    pub extra: HashMap<String, serde_json::Value>,
-}
-
-impl SessionResourceUpdateRequest {
-    /// Create an empty update request.
-    pub fn new() -> Self {
-        Self::default()
-    }
-}
-
-/// A multiagent thread within a session (a sub-agent's conversation).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionThread {
-    /// Object type (always `"session_thread"`).
-    #[serde(rename = "type")]
-    pub object_type: String,
-    /// Unique thread identifier.
-    pub id: String,
-    /// Parent session identifier.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub session_id: Option<String>,
-    /// Optional sub-agent identifier this thread runs.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub agent_id: Option<String>,
-    /// Optional thread title.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    /// Current lifecycle status.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub status: Option<SessionStatus>,
-    /// ISO 8601 creation timestamp.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub created_at: Option<Timestamp>,
-    /// Additional fields not yet modeled explicitly.
-    #[serde(flatten, default)]
-    pub extra: HashMap<String, serde_json::Value>,
-}
-
-/// Response when listing sessions (cursor-style pagination).
-pub type SessionListResponse = PaginatedResponse<Session>;
-
-/// Response when listing session threads (cursor-style pagination).
-pub type SessionThreadListResponse = PaginatedResponse<SessionThread>;
-
-/// Response when listing session resources (cursor-style pagination).
-pub type SessionResourceListResponse = PaginatedResponse<SessionResource>;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn session_agent_ref_untagged_bare_string() {
-        let parsed: SessionAgentRef = serde_json::from_str("\"agent_123\"").unwrap();
-        assert!(matches!(parsed, SessionAgentRef::Id(_)));
-        assert_eq!(parsed.id(), "agent_123");
-        assert_eq!(serde_json::to_string(&parsed).unwrap(), "\"agent_123\"");
-    }
-
-    #[test]
-    fn session_agent_ref_untagged_object() {
-        let parsed: SessionAgentRef =
-            serde_json::from_str(r#"{"type":"agent","id":"agent_123","version":"3"}"#).unwrap();
-        match &parsed {
-            SessionAgentRef::Ref { kind, id, version } => {
-                assert_eq!(kind, "agent");
-                assert_eq!(id, "agent_123");
-                assert_eq!(version.as_deref(), Some("3"));
-            }
-            _ => panic!("expected ref variant"),
-        }
-        let value = serde_json::to_value(&parsed).unwrap();
-        assert_eq!(value["type"], "agent");
-    }
-
-    #[test]
-    fn session_resource_spec_file() {
-        let parsed: SessionResourceSpec =
-            serde_json::from_str(r#"{"type":"file","file_id":"file_1","mount_path":"/in"}"#)
-                .unwrap();
-        match &parsed {
-            SessionResourceSpec::File {
-                file_id,
-                mount_path,
-            } => {
-                assert_eq!(file_id, "file_1");
-                assert_eq!(mount_path.as_deref(), Some("/in"));
-            }
-            _ => panic!("expected file"),
-        }
-    }
-
-    #[test]
-    fn session_resource_spec_github_repository() {
-        let parsed: SessionResourceSpec = serde_json::from_str(
-            r#"{"type":"github_repository","url":"https://github.com/a/b","checkout":"main"}"#,
-        )
-        .unwrap();
-        match &parsed {
-            SessionResourceSpec::GithubRepository { url, checkout, .. } => {
-                assert_eq!(url, "https://github.com/a/b");
-                assert_eq!(checkout.as_deref(), Some("main"));
-            }
-            _ => panic!("expected github_repository"),
-        }
-        let value = serde_json::to_value(&parsed).unwrap();
-        assert_eq!(value["type"], "github_repository");
-    }
-
-    #[test]
-    fn session_resource_spec_memory_store() {
-        let parsed: SessionResourceSpec = serde_json::from_str(
-            r#"{"type":"memory_store","memory_store_id":"mem_1","access":"read_write"}"#,
-        )
-        .unwrap();
-        match &parsed {
-            SessionResourceSpec::MemoryStore {
-                memory_store_id,
-                access,
-                ..
-            } => {
-                assert_eq!(memory_store_id, "mem_1");
-                assert_eq!(access.as_deref(), Some("read_write"));
-            }
-            _ => panic!("expected memory_store"),
-        }
-    }
-
-    #[test]
-    fn session_resource_roundtrips() {
-        // A materialized resource: the `type` field is the spec discriminator,
-        // alongside an `id`. This must both deserialize and re-serialize with a
-        // single `type` key (regression test for the object_type/flatten clash).
-        let json = serde_json::json!({
-            "type": "file",
-            "id": "res_1",
-            "file_id": "file_1",
-            "mount_path": "/workspace/data.csv"
-        });
-        let res: SessionResource = serde_json::from_value(json).unwrap();
-        assert_eq!(res.id, "res_1");
-        assert!(matches!(res.spec, SessionResourceSpec::File { .. }));
-
-        let back = serde_json::to_value(&res).unwrap();
-        assert_eq!(back["type"], "file");
-        assert_eq!(back["id"], "res_1");
-        assert_eq!(back["file_id"], "file_1");
-        assert_eq!(back["mount_path"], "/workspace/data.csv");
-    }
-
-    #[test]
-    fn session_stop_reason_forward_compat() {
-        let parsed: SessionStopReason = serde_json::from_str("\"some_future_reason\"").unwrap();
-        assert_eq!(parsed, SessionStopReason::Other);
-    }
-}
+page_params!(SessionListParams; optional SessionListParams);

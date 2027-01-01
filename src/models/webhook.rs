@@ -21,7 +21,10 @@ pub struct WebhookEventData {
     pub organization_id: String,
     #[serde(rename = "type")]
     pub event_type: String,
-    pub workspace_id: String,
+    /// Workspace ID. Absent from events about user profiles, external keys and external
+    /// storage
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_id: Option<String>,
     #[serde(default)]
     pub session_thread_id: Option<String>,
     #[serde(default)]

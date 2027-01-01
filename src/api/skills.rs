@@ -1,7 +1,11 @@
 //! Skills API implementation
 
+use crate::utils::http::error_for_status;
 use crate::{
-    api::utils::{build_path_with_query, encode_query_value, paginate, TraversalPage},
+    api::{
+        resource::route,
+        utils::{build_path_with_query, encode_query_value, paginate, TraversalPage},
+    },
     client::{beta_headers, Client},
     error::{AnthropicError, Result},
     models::skill::{
@@ -52,7 +56,7 @@ impl SkillsApi {
                 .map_err(|e| {
                     AnthropicError::file_error(format!("Invalid MIME type for skill file: {}", e))
                 })?;
-            form = form.part("files", part);
+            form = form.part("files[]", part);
         }
 
         Ok(form)
@@ -234,7 +238,7 @@ impl SkillsApi {
 
     /// Retrieve a skill
     pub async fn get(&self, skill_id: &str, options: Option<RequestOptions>) -> Result<Skill> {
-        let path = format!("/skills/{}", skill_id);
+        let path = route("/skills/{}", &[skill_id])?;
         self.client
             .request(
                 HttpMethod::Get,
@@ -285,35 +289,39 @@ impl SkillsApi {
         skill_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<SkillDeleteResponse> {
-        let path = format!("/skills/{}", skill_id);
+        let path = route("/skills/{}", &[skill_id])?;
+        let deleted = self.send_delete(&path, options).await?;
+        Ok(deleted.unwrap_or_else(|| SkillDeleteResponse {
+            id: skill_id.to_string(),
+            object_type: Some("skill_deleted".to_string()),
+            skill_id: Some(skill_id.to_string()),
+            extra: HashMap::new(),
+        }))
+    }
+
+    /// Send a delete and read its response, or `None` if that has no body.
+    async fn send_delete<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<Option<T>> {
+        let mut options = Self::with_skills_beta(options).unwrap_or_default();
+        // This reads the whole reply, so the configured timeout covers all of it
+        // and not only the wait between reads.
+        options.timeout.get_or_insert(self.client.config().timeout);
         let response = self
             .client
-            .request_stream(
-                HttpMethod::Delete,
-                &path,
-                None,
-                Self::with_skills_beta(options),
-            )
+            .request_stream(HttpMethod::Delete, path, None, Some(options))
             .await?;
-        let status = response.status();
-
-        if !status.is_success() {
-            let error_text = response.text().await.unwrap_or_default();
-            return Err(AnthropicError::api_error(status.as_u16(), error_text, None));
-        }
-
-        let body = response.text().await.unwrap_or_default();
+        // A body that breaks off says nothing about the delete, so it must not
+        // pass for an empty one.
+        let body = error_for_status(response).await?.text().await?;
         if body.trim().is_empty() {
-            return Ok(SkillDeleteResponse {
-                id: skill_id.to_string(),
-                object_type: Some("skill_deleted".to_string()),
-                extra: HashMap::new(),
-            });
+            return Ok(None);
         }
-
-        serde_json::from_str(&body).map_err(|e| {
-            AnthropicError::json(format!("Failed to parse delete skill response: {}", e))
-        })
+        serde_json::from_str(&body)
+            .map(Some)
+            .map_err(|e| AnthropicError::json(format!("Failed to parse delete response: {e}")))
     }
 
     /// List versions for a specific skill.
@@ -335,7 +343,7 @@ impl SkillsApi {
             }
         }
 
-        let path = build_path_with_query(&format!("/skills/{}/versions", skill_id), query_params);
+        let path = build_path_with_query(&route("/skills/{}/versions", &[skill_id])?, query_params);
         self.client
             .request(
                 HttpMethod::Get,
@@ -368,7 +376,7 @@ impl SkillsApi {
         version_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<SkillVersion> {
-        let path = format!("/skills/{}/versions/{}", skill_id, version_id);
+        let path = route("/skills/{}/versions/{}", &[skill_id, version_id])?;
         self.client
             .request(
                 HttpMethod::Get,
@@ -391,7 +399,7 @@ impl SkillsApi {
         let form = Self::build_skill_upload_form(None, request.files)?;
         self.multipart_request(
             HttpMethod::Post,
-            &format!("/skills/{}/versions", skill_id),
+            &route("/skills/{}/versions", &[skill_id])?,
             form,
             options,
         )
@@ -432,39 +440,30 @@ impl SkillsApi {
         version_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<SkillVersionDeleteResponse> {
-        let path = format!("/skills/{}/versions/{}", skill_id, version_id);
-        let response = self
-            .client
-            .request_stream(
-                HttpMethod::Delete,
-                &path,
-                None,
-                Self::with_skills_beta(options),
-            )
-            .await?;
-        let status = response.status();
-
-        if !status.is_success() {
-            let error_text = response.text().await.unwrap_or_default();
-            return Err(AnthropicError::api_error(status.as_u16(), error_text, None));
-        }
-
-        let body = response.text().await.unwrap_or_default();
-        if body.trim().is_empty() {
-            return Ok(SkillVersionDeleteResponse {
-                id: version_id.to_string(),
-                object_type: Some("skill_version_deleted".to_string()),
-                extra: HashMap::new(),
-            });
-        }
-
-        serde_json::from_str(&body).map_err(|e| {
-            AnthropicError::json(format!(
-                "Failed to parse delete skill version response: {}",
-                e
-            ))
-        })
+        let path = route("/skills/{}/versions/{}", &[skill_id, version_id])?;
+        let deleted = self.send_delete(&path, options).await?;
+        Ok(deleted.unwrap_or_else(|| SkillVersionDeleteResponse {
+            id: version_id.to_string(),
+            object_type: Some("skill_version_deleted".to_string()),
+            skill_version_id: Some(version_id.to_string()),
+            extra: HashMap::new(),
+        }))
     }
+
+    /// Download a version's files as a zip archive. The request is sent once.
+    ///
+    /// Under the legacy beta header the version is its epoch timestamp
+    /// ([`SkillVersion::version`]), not its ID.
+    pub async fn download_version(
+        &self,
+        skill_id: &str,
+        version: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<Vec<u8>> {
+        let options = Self::with_skills_beta(options);
+        download_version(&self.client, skill_id, version, options).await
+    }
+
     /// Lazily traverse legacy Skills pages while preserving filters and options.
     pub fn pages(
         &self,
@@ -552,6 +551,19 @@ impl SkillsApi {
             .collect_items()
             .await
     }
+}
+
+async fn download_version(
+    client: &Client,
+    skill_id: &str,
+    version: &str,
+    options: Option<RequestOptions>,
+) -> Result<Vec<u8>> {
+    let path = route("/skills/{}/versions/{}/content", &[skill_id, version])?;
+    let response = client
+        .request_stream(HttpMethod::Get, &path, None, options)
+        .await?;
+    Ok(error_for_status(response).await?.bytes().await?.to_vec())
 }
 
 fn validate_skill_pagination(limit: Option<u32>, page: Option<&str>) -> Result<()> {
@@ -843,6 +855,17 @@ impl CurrentSkillsApi {
                 current_skill_options(options)?,
             )
             .await
+    }
+
+    /// Download a version's files as a zip archive. The request is sent once.
+    pub async fn download_version(
+        &self,
+        skill_id: &str,
+        version_id: &str,
+        options: Option<RequestOptions>,
+    ) -> Result<Vec<u8>> {
+        let options = current_skill_options(options)?;
+        download_version(&self.client, skill_id, version_id, options).await
     }
 
     /// Traverse current skill pages lazily, preserving source and request options.

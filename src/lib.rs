@@ -5,22 +5,27 @@
 //! Anthropic.
 //!
 //! The crate provides high-level clients for Messages, Models, Message Batches,
-//! Files, Skills, selected administration resources, and selected beta or
-//! research-preview resources. API schemas and preview availability can change
+//! Files, Skills, Managed Agents, administration and analytics, and selected beta
+//! or research-preview resources. API schemas and preview availability can change
 //! independently of a crate release; consult the repository's coverage notes
 //! and Anthropic's official API documentation before relying on a less common
 //! surface.
 //!
 //! ## Operational behavior
 //!
-//! - Non-streaming requests retry eligible network, timeout, rate-limit, and
-//!   selected server errors by default. Use [`RequestOptions::no_retry`] when a
+//! - Non-streaming requests retry timeouts, failures to connect or send, HTTP 408,
+//!   409 and 429, and every 5xx response by default. An `x-should-retry` header
+//!   overrules that, and the waits add up to 5 minutes at most. Uploads and
+//!   downloads are sent once. Use [`RequestOptions::no_retry`] when a
 //!   mutation must not be replayed automatically.
 //! - Streaming requests are not automatically reconnected, resumed, or retried.
-//! - Request timeouts apply per attempt; total retry time can be longer.
+//! - Request timeouts apply per attempt; total retry time can be longer. On a
+//!   stream the configured timeout is the longest wait between reads.
 //! - Rate-limiter utilities are available in [`utils::rate_limit`], but
 //!   [`Client`] does not automatically apply them in the current implementation.
 //! - A custom base URL receives the configured credential and must be trusted.
+//!   Redirects to another host, port or scheme are not followed, so that no other
+//!   server gets it.
 //!
 //! ## Quick Start
 //!
@@ -74,11 +79,13 @@ pub mod utils;
 
 // Re-export main types for convenience
 pub use client::Client;
-pub use config::{Config, DEFAULT_MODEL};
+pub use config::{ApiVersion, Config, DEFAULT_MODEL};
 pub use error::{AnthropicError, Result};
 pub use oauth::{OAuthAdminClient, OAuthConfig, OAuthPrincipal, OAuthToken, TokenProvider};
 
 // Re-export commonly used model types
+#[allow(deprecated)]
+pub use models::DEFAULT_COMPLETION_MODEL;
 pub use models::{
     // Managed Agents types
     Agent,
@@ -91,6 +98,8 @@ pub use models::{
     ApiKeyActor,
     ApiKeyListParams,
     BatchResult,
+    BillTo,
+    BillingPolicy,
     // Prompt caching
     CacheControl,
     ClaudeCodeCoreMetrics,
@@ -99,6 +108,8 @@ pub use models::{
     ClaudeCodeUsageReportParams,
     ClaudeCodeUsageReportResponse,
     ClaudeCodeUsageReportRow,
+    ClearAt,
+    CompactionConfig,
     CompletionRequest,
     CompletionResponse,
     CompletionStopReason,
@@ -107,7 +118,6 @@ pub use models::{
     ContentBlockDelta,
     Credential,
     CredentialCreateRequest,
-    CredentialKind,
     CredentialListResponse,
     Deployment,
     DeploymentCreateRequest,
@@ -122,6 +132,7 @@ pub use models::{
     DreamModel,
     DreamModelConfig,
     DreamOutput,
+    DreamOutputBehavior,
     DreamStatus,
     DreamUsage,
     EnrollmentUrl,
@@ -138,6 +149,7 @@ pub use models::{
     FileDownload,
     FileListResponse,
     FilePurpose,
+    FileScope,
     FileStatus,
     FileUploadRequest,
     FileUploadResponse,
@@ -177,6 +189,7 @@ pub use models::{
     // Model types
     Model,
     ModelFamily,
+    ModelLifecycle,
     ModelListResponse,
     ModelSize,
     // Admin types
@@ -185,6 +198,8 @@ pub use models::{
     OutputEffort,
     OutputFormat,
     OutputTokensDetails,
+    Resumption,
+    ResumptionState,
     Role,
     SendEvent,
     Session,
@@ -214,12 +229,12 @@ pub use models::{
     SystemPrompt,
     TaskBudget,
     ThinkingConfig,
+    ThreadConfig,
     TokenCountRequest,
     TokenCountResponse,
     Tool,
     ToolChoice,
-    TrustGrant,
-    TrustGrantStatus,
+    ToolResultStatus,
     Tunnel,
     TunnelCertificate,
     TunnelCertificateCreateRequest,
@@ -239,7 +254,6 @@ pub use models::{
     UserProfileCreateRequest,
     UserProfileListParams,
     UserProfileListResponse,
-    UserProfileRelationship,
     UserProfileUpdateRequest,
     UserRole,
     UserUpdateRequest,
@@ -261,7 +275,6 @@ pub use models::{
     WorkspaceMemberRole,
     WorkspaceMemberUpdateRequest,
     WorkspaceStatus,
-    DEFAULT_COMPLETION_MODEL,
 };
 
 pub use api::message_batches::{BatchResultsStream, BatchResultsStreamOptions};
@@ -278,7 +291,7 @@ pub use types::{PageStream, PaginationLimits};
 // Re-export utility types
 pub use types::{
     ApiErrorResponse, HttpMethod, ModelCapability, PaginatedResponse, Pagination, RequestOptions,
-    RequestPriority,
+    RequestPriority, TokenPage,
 };
 
 // Re-export streaming types

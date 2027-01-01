@@ -1,5 +1,6 @@
 //! Bounded message streaming and strict, presence-aware message accumulation.
 
+use crate::utils::http::error_for_status;
 use crate::{
     error::{AnthropicError, Result},
     models::common::ContentBlock,
@@ -15,6 +16,7 @@ mod accumulator;
 mod content_delta;
 mod framing;
 
+pub(super) use accumulator::describe_error_event;
 use accumulator::MessageAccumulator;
 use framing::pump_lines;
 
@@ -60,6 +62,10 @@ impl StreamLimits {
 }
 
 /// Stream of message events. Dropping it cancels the HTTP producer task.
+///
+/// An error that the API sends during the stream arrives as an event,
+/// [`StreamEvent::Error`], not as an `Err`. [`MessageStream::collect_message`]
+/// and [`MessageStream::collect_text`] return it as an `Err`.
 pub struct MessageStream {
     receiver: mpsc::Receiver<Result<StreamEvent>>,
     handle: tokio::task::JoinHandle<()>,
@@ -78,11 +84,7 @@ impl MessageStream {
         limits: StreamLimits,
     ) -> Result<Self> {
         limits.validate()?;
-        let status = response.status();
-        if !status.is_success() {
-            let error_text = response.text().await.unwrap_or_default();
-            return Err(AnthropicError::api_error(status.as_u16(), error_text, None));
-        }
+        let response = error_for_status(response).await?;
         Ok(Self::from_bytes(response.bytes_stream(), limits))
     }
 

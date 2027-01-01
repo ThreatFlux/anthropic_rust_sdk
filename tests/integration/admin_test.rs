@@ -98,10 +98,7 @@ mod admin_api_tests {
         assert!(response.is_ok());
         let workspace = response.unwrap();
         assert_eq!(workspace.id, "ws_test123");
-        assert_eq!(
-            workspace.status,
-            Some(threatflux_anthropic_sdk::models::admin::WorkspaceStatus::Active)
-        );
+        assert!(!workspace.is_archived());
     }
 
     #[tokio::test]
@@ -115,7 +112,7 @@ mod admin_api_tests {
                 "id": "ws_new123",
                 "type": "workspace",
                 "name": "new-workspace",
-                "display_name": "New Workspace",
+                "display_color": "#6C5BB9",
                 "status": "active",
                 "created_at": "2024-01-01T00:00:00Z",
                 "updated_at": "2024-01-01T00:00:00Z",
@@ -127,13 +124,13 @@ mod admin_api_tests {
         let client = setup_test_admin_client(&mock_server).await;
         let admin = client.admin().unwrap();
 
-        let request = WorkspaceCreateRequest::new("new-workspace").display_name("New Workspace");
+        let request = WorkspaceCreateRequest::new("new-workspace").display_color("#6C5BB9");
         let response = admin.workspaces().create(request, None).await;
 
         assert!(response.is_ok());
         let workspace = response.unwrap();
         assert_eq!(workspace.name, "new-workspace");
-        assert_eq!(workspace.display_name, Some("New Workspace".to_string()));
+        assert_eq!(workspace.display_color.as_deref(), Some("#6C5BB9"));
     }
 
     #[tokio::test]
@@ -144,7 +141,6 @@ mod admin_api_tests {
             "id": "ws_test123",
             "type": "workspace",
             "name": "updated-workspace",
-            "display_name": "Updated Workspace",
             "status": "active",
             "created_at": "2024-01-01T00:00:00Z",
             "updated_at": "2024-01-01T12:00:00Z",
@@ -160,15 +156,12 @@ mod admin_api_tests {
         let client = setup_test_admin_client(&mock_server).await;
         let admin = client.admin().unwrap();
 
-        let request = WorkspaceUpdateRequest::new().display_name("Updated Workspace");
+        let request = WorkspaceUpdateRequest::new().name("updated-workspace");
         let response = admin.workspaces().update("ws_test123", request, None).await;
 
         assert!(response.is_ok());
         let workspace = response.unwrap();
-        assert_eq!(
-            workspace.display_name,
-            Some("Updated Workspace".to_string())
-        );
+        assert_eq!(workspace.name, "updated-workspace");
     }
 
     #[tokio::test]
@@ -179,7 +172,6 @@ mod admin_api_tests {
             "id": "ws_test123",
             "type": "workspace",
             "name": "test-workspace",
-            "display_name": "Test Workspace",
             "status": "archived",
             "created_at": "2024-01-01T00:00:00Z",
             "updated_at": "2024-01-01T12:00:00Z",
@@ -199,11 +191,7 @@ mod admin_api_tests {
 
         assert!(response.is_ok());
         let workspace = response.unwrap();
-        assert_eq!(
-            workspace.status,
-            Some(threatflux_anthropic_sdk::models::admin::WorkspaceStatus::Archived)
-        );
-        assert!(workspace.archived_at.is_some());
+        assert!(workspace.is_archived());
     }
 
     #[tokio::test]
@@ -559,7 +547,6 @@ mod admin_api_tests {
                     "id": "ws_active",
                     "type": "workspace",
                     "name": "active-workspace",
-                    "display_name": "Active Workspace",
                     "status": "active",
                     "created_at": "2024-01-01T00:00:00Z",
                     "updated_at": "2024-01-01T00:00:00Z",
@@ -569,7 +556,6 @@ mod admin_api_tests {
                     "id": "ws_archived",
                     "type": "workspace",
                     "name": "archived-workspace",
-                    "display_name": "Archived Workspace",
                     "status": "archived",
                     "created_at": "2024-01-01T00:00:00Z",
                     "updated_at": "2024-01-01T00:00:00Z",
@@ -595,13 +581,7 @@ mod admin_api_tests {
 
         let workspaces = response.unwrap();
         assert_eq!(workspaces.data.len(), 2);
-        assert_eq!(
-            workspaces.data[0].status,
-            Some(threatflux_anthropic_sdk::models::admin::WorkspaceStatus::Active)
-        );
-        assert_eq!(
-            workspaces.data[1].status,
-            Some(threatflux_anthropic_sdk::models::admin::WorkspaceStatus::Archived)
-        );
+        assert!(!workspaces.data[0].is_archived());
+        assert!(workspaces.data[1].is_archived());
     }
 }

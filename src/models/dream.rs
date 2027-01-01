@@ -1,25 +1,50 @@
 //! Dreams API models (research preview: dreaming-2026-04-21).
 
-use crate::types::{PaginatedResponse, Pagination};
+use super::macros::{open_string_enum, open_tagged_enum, request_struct, response_struct};
+use crate::types::{Pagination, TokenPage};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
-/// An input source read by a Dream.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-pub enum DreamInput {
-    /// Read an existing memory store without mutating it.
-    MemoryStore { memory_store_id: String },
-    /// Read session transcripts.
-    Sessions { session_ids: Vec<String> },
+open_tagged_enum! {
+    /// What a dream reads. A request takes one memory store and one list of
+    /// sessions.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum DreamInput {
+        /// The memory store to reorganize
+        MemoryStore { memory_store_id: String },
+        /// Up to 100 sessions whose transcripts are read
+        Sessions { session_ids: Vec<String> },
+    }
 }
 
-/// A memory store written by a Dream.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DreamOutput {
-    pub memory_store_id: String,
-    #[serde(rename = "type")]
-    pub object_type: String,
+open_tagged_enum! {
+    /// Where a dream writes its result.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    #[serde(rename_all = "snake_case")]
+    pub enum DreamOutputBehavior {
+        /// Into a new memory store, which is the default
+        CreateNew,
+        /// Into the memory store that the dream reads
+        UpdateExisting {
+            /// The same ID as in the `memory_store` input
+            memory_store_id: String,
+        },
+    }
+}
+
+response_struct! {
+    /// A memory store written by a Dream.
+    #[derive(Eq)]
+    pub struct DreamOutput {
+        required {
+            /// ID of the memory store
+            memory_store_id: String,
+            /// Object type, `memory_store`
+            #[serde(rename = "type")]
+            object_type: String,
+        }
+    }
 }
 
 /// Model configuration applied to every Dream pipeline stage.
@@ -50,90 +75,117 @@ impl From<&str> for DreamModel {
     }
 }
 
-/// Dream lifecycle status.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum DreamStatus {
-    Pending,
-    Running,
-    Completed,
-    Failed,
-    Canceled,
-    #[serde(other)]
-    Unknown,
+impl From<DreamModelConfig> for DreamModel {
+    fn from(value: DreamModelConfig) -> Self {
+        Self::Config(value)
+    }
 }
 
-/// Dream failure details.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DreamError {
-    pub message: String,
-    #[serde(rename = "type")]
-    pub error_type: String,
+open_string_enum! {
+    /// Dream lifecycle status.
+    pub enum DreamStatus {
+        /// Waiting to start
+        Pending = "pending",
+        /// Reading its inputs and writing its result
+        Running = "running",
+        /// Ended with a complete result
+        Completed = "completed",
+        /// Ended with an error
+        Failed = "failed",
+        /// Ended by a cancel request
+        Canceled = "canceled",
+    }
 }
 
-/// Aggregate token usage across all Dream pipeline stages.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
-pub struct DreamUsage {
-    #[serde(default)]
-    pub cache_creation_input_tokens: u32,
-    #[serde(default)]
-    pub cache_read_input_tokens: u32,
-    #[serde(default)]
-    pub input_tokens: u32,
-    #[serde(default)]
-    pub output_tokens: u32,
-}
-
-/// An asynchronous memory-consolidation job.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Dream {
-    pub id: String,
-    #[serde(default)]
-    pub archived_at: Option<String>,
-    #[serde(default)]
-    pub created_at: String,
-    #[serde(default)]
-    pub ended_at: Option<String>,
-    #[serde(default)]
-    pub error: Option<DreamError>,
-    pub inputs: Vec<DreamInput>,
-    #[serde(default)]
-    pub instructions: Option<String>,
-    pub model: DreamModelConfig,
-    pub outputs: Vec<DreamOutput>,
-    #[serde(default)]
-    pub session_id: Option<String>,
-    pub status: DreamStatus,
-    #[serde(rename = "type")]
-    pub object_type: String,
-    pub usage: DreamUsage,
-    #[serde(flatten, default)]
-    pub extra: HashMap<String, serde_json::Value>,
-}
-
-/// Request body for creating a Dream.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct DreamCreateRequest {
-    pub inputs: Vec<DreamInput>,
-    pub model: DreamModel,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub instructions: Option<String>,
-}
-
-impl DreamCreateRequest {
-    /// Create a Dream from input sources and a model id.
-    pub fn new(inputs: Vec<DreamInput>, model: impl Into<DreamModel>) -> Self {
-        Self {
-            inputs,
-            model: model.into(),
-            instructions: None,
+response_struct! {
+    /// Dream failure details.
+    #[derive(Eq)]
+    pub struct DreamError {
+        required {
+            /// Explanation for people
+            message: String,
+            /// Error code, such as `timeout`
+            #[serde(rename = "type")]
+            error_type: String,
         }
     }
+}
 
-    /// Set optional consolidation instructions.
-    pub fn instructions(mut self, instructions: impl Into<String>) -> Self {
-        self.instructions = Some(instructions.into());
-        self
+response_struct! {
+    /// Aggregate token usage across all Dream pipeline stages.
+    #[derive(Eq, Default)]
+    pub struct DreamUsage {
+        required {
+            /// Input tokens written to the prompt cache
+            #[serde(default)]
+            cache_creation_input_tokens: u64,
+            /// Input tokens read from the prompt cache
+            #[serde(default)]
+            cache_read_input_tokens: u64,
+            /// Other input tokens
+            #[serde(default)]
+            input_tokens: u64,
+            /// Output tokens
+            #[serde(default)]
+            output_tokens: u64,
+        }
+    }
+}
+
+response_struct! {
+    /// An asynchronous memory-consolidation job.
+    pub struct Dream {
+        required {
+            /// ID
+            id: String,
+            /// When it was created
+            created_at: Timestamp,
+            /// What it reads
+            inputs: Vec<DreamInput>,
+            /// The model that runs it
+            model: DreamModelConfig,
+            /// Where it writes its result. Empty until the memory store is known.
+            outputs: Vec<DreamOutput>,
+            /// Where it is in its lifecycle
+            status: DreamStatus,
+            /// Object type, `dream`
+            #[serde(rename = "type")]
+            object_type: String,
+            /// Tokens used so far
+            usage: DreamUsage,
+        }
+        optional {
+            /// When it was archived
+            archived_at: Timestamp,
+            /// When it completed, failed or was canceled
+            ended_at: Timestamp,
+            /// Why it failed
+            error: DreamError,
+            /// The guidance it was given
+            instructions: String,
+            /// Whether it writes into a new memory store or the one it reads
+            output_behavior: DreamOutputBehavior,
+            /// The session that runs it, once started
+            session_id: String,
+        }
+    }
+}
+
+request_struct! {
+    /// Request body for creating a Dream.
+    pub struct DreamCreateRequest {
+        required {
+            /// One memory store and one list of sessions
+            inputs: Vec<DreamInput>,
+            /// The model to run it with
+            model: DreamModel,
+        }
+        optional {
+            /// Guidance on what to look for and how to organize the result
+            instructions: String,
+            /// Where to write the result; a new memory store by default
+            output_behavior: DreamOutputBehavior,
+        }
     }
 }
 
@@ -179,4 +231,4 @@ impl DreamListParams {
 }
 
 /// Cursor response from the Dreams list endpoint.
-pub type DreamListResponse = PaginatedResponse<Dream>;
+pub type DreamListResponse = TokenPage<Dream>;

@@ -1,10 +1,8 @@
-//! Managed Agents data models (beta: managed-agents-2026-04-01).
+//! Models of Claude Managed Agents (beta).
 //!
-//! These models cover the Managed Agents surface: agents, environments,
-//! sessions (with events and resources), vaults/credentials, memory stores, and
-//! deployments. They mirror the SDK's existing model conventions — `type`
-//! discriminators via `object_type`, `#[serde(skip_serializing_if)]` on
-//! options, and a forward-compatible `extra: HashMap` escape hatch.
+//! Enums read values and kinds that the SDK does not know into `Unknown`, and
+//! structs keep unknown fields in `extra`, so that a newer API does not break
+//! reading.
 
 pub mod agent;
 pub mod deployment;
@@ -15,29 +13,69 @@ pub mod session_event;
 pub mod vault;
 
 pub use agent::{
-    Agent, AgentCreateRequest, AgentListResponse, AgentModel, AgentSkillRef, AgentTool,
-    AgentUpdateRequest, McpServer, Multiagent, MultiagentMember,
+    Agent, AgentCreateRequest, AgentEffort, AgentGetParams, AgentListParams, AgentListResponse,
+    AgentModel, AgentReference, AgentSkill, AgentSpeed, AgentTool, AgentToolConfig,
+    AgentToolDefaults, AgentToolName, AgentUpdateRequest, AgentVersionListParams, CustomTool,
+    CustomToolInputSchema, ExecutionIdentity, McpServer, McpToolConfig, McpToolDefaults,
+    Multiagent, MultiagentAdvisor, MultiagentCoordinatorAgent, MultiagentInlineAgents,
+    MultiagentParams, MultiagentPredefinedAgent, MultiagentRosterEntry, MultiagentSubagents,
+    MultiagentSubagentsParams, MultiagentWorkflows, MultiagentWorkflowsParams, PermissionPolicy,
+    UserLocation, WebFetchUrlSourceToolFilter, WebFetchUrlSourceToolReference,
+    WebFetchUrlSourceUserInput, WebFetchUrlSources,
 };
 pub use deployment::{
-    Deployment, DeploymentCreateRequest, DeploymentListResponse, DeploymentRun,
-    DeploymentRunListResponse, DeploymentSchedule, DeploymentUpdateRequest,
+    Deployment, DeploymentCreateRequest, DeploymentListParams, DeploymentListResponse,
+    DeploymentPausedError, DeploymentPausedReason, DeploymentResource, DeploymentRun,
+    DeploymentRunError, DeploymentRunErrorKind, DeploymentRunListParams, DeploymentRunListResponse,
+    DeploymentSchedule, DeploymentStatus, DeploymentTrigger, DeploymentTriggerType,
+    DeploymentUpdateRequest,
 };
 pub use environment::{
-    Environment, EnvironmentConfig, EnvironmentCreateRequest, EnvironmentListResponse,
-    EnvironmentUpdateRequest, NetworkingConfig,
+    DeletedEnvironment, Environment, EnvironmentConfig, EnvironmentCreateRequest,
+    EnvironmentListParams, EnvironmentListResponse, EnvironmentPackages, EnvironmentScope,
+    EnvironmentUpdateRequest, EnvironmentWork, EnvironmentWorkHeartbeat,
+    EnvironmentWorkHeartbeatParams, EnvironmentWorkListParams, EnvironmentWorkPollParams,
+    EnvironmentWorkQueueStats, EnvironmentWorkSession, EnvironmentWorkState,
+    EnvironmentWorkStopRequest, EnvironmentWorkUpdateRequest, NetworkingConfig,
 };
 pub use memory::{
-    Memory, MemoryCreateRequest, MemoryListResponse, MemoryRedactRequest, MemoryStore,
-    MemoryStoreCreateRequest, MemoryStoreListResponse, MemoryStoreUpdateRequest,
-    MemoryUpdateRequest, MemoryVersion, MemoryVersionListResponse,
+    DeletedMemory, DeletedMemoryStore, Memory, MemoryActor, MemoryCreateParams,
+    MemoryCreateRequest, MemoryDeleteParams, MemoryGetParams, MemoryListItem, MemoryListParams,
+    MemoryListResponse, MemoryPrecondition, MemoryStore, MemoryStoreCreateRequest,
+    MemoryStoreListParams, MemoryStoreListResponse, MemoryStoreUpdateRequest, MemoryUpdateParams,
+    MemoryUpdateRequest, MemoryVersion, MemoryVersionGetParams, MemoryVersionListParams,
+    MemoryVersionListResponse, MemoryVersionOperation, MemoryView,
 };
 pub use session::{
-    Session, SessionAgentRef, SessionCreateRequest, SessionListResponse, SessionResource,
-    SessionResourceListResponse, SessionResourceSpec, SessionResourceUpdateRequest, SessionStatus,
-    SessionStopReason, SessionThread, SessionThreadListResponse, SessionUpdateRequest,
+    AgentWithOverrides, BudgetLimit, Currency, DeletedSession, DeletedSessionResource,
+    EventDeltaType, FileResource, GithubRepositoryResource, GithubRepositoryResourceParams,
+    InlineAgent, MemoryStoreAccess, MemoryStoreResource, MonetaryAmount, OutcomeEvaluation,
+    OutcomeRubric, RepositoryCheckout, SendEvent, Session, SessionAgent, SessionAgentRef,
+    SessionAgentUpdate, SessionAsyncTools, SessionCacheCreationUsage, SessionCreateRequest,
+    SessionListParams, SessionListResponse, SessionMultiagent, SessionMultiagentCoordinatorAgent,
+    SessionMultiagentSubagents, SessionMultiagentWorkflows, SessionResource,
+    SessionResourceListParams, SessionResourceListResponse, SessionResourceParams,
+    SessionResourceUpdateRequest, SessionServerToolUsage, SessionStats, SessionStatus,
+    SessionThread, SessionThreadAgent, SessionThreadEventListParams, SessionThreadListParams,
+    SessionThreadListResponse, SessionThreadStats, SessionThreadStatus, SessionThreadUsage,
+    SessionUpdateRequest, SessionUsage, ThreadAgent, ToolConfirmation,
 };
-pub use session_event::{SendEvent, SessionEvent, SessionEventListResponse, SessionEventMeta};
+pub use session_event::{
+    AgentAutoEvaluatedPermission, AgentEvaluatedPermission, AgentToolEvaluation, DeltaContent,
+    RetryStatus, SendSessionEvents, SessionError, SessionErrorKind, SessionEvent,
+    SessionEventListParams, SessionEventListResponse, SessionEventSendRequest, SessionEventType,
+    SessionRefusalStopDetails, SessionRefusalStopDetailsCategory, SessionStopReason,
+    SessionUsageSnapshot, SpanModelUsage, StartEventPreview, WorkflowRunError,
+    WorkflowRunErrorKind, WorkflowRunPhase, WorkflowRunResult,
+};
 pub use vault::{
-    Credential, CredentialCreateRequest, CredentialKind, CredentialListResponse,
-    CredentialUpdateRequest, Vault, VaultCreateRequest, VaultListResponse, VaultUpdateRequest,
+    Credential, CredentialAuth, CredentialAuthParams, CredentialAuthUpdate,
+    CredentialCreateRequest, CredentialHttpResponse, CredentialListParams, CredentialListResponse,
+    CredentialNetworking, CredentialNetworkingParams, CredentialRefreshCheck,
+    CredentialRefreshStatus, CredentialUpdateRequest, CredentialValidation,
+    CredentialValidationStatus, DeletedCredential, DeletedVault, EnvironmentVariableParams,
+    InjectionLocation, InjectionLocationParams, InjectionLocationUpdate, McpOAuthParams,
+    McpOAuthRefresh, McpOAuthRefreshParams, McpOAuthRefreshUpdate, McpProbe,
+    TokenEndpointAuthMethod, TokenEndpointAuthParams, TokenEndpointAuthUpdate, Vault,
+    VaultCreateRequest, VaultListParams, VaultListResponse, VaultUpdateRequest,
 };

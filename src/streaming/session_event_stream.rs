@@ -3,7 +3,7 @@
 use crate::{
     error::{AnthropicError, Result},
     models::{managed_agents::session_event::SessionEvent, message::StreamEvent},
-    streaming::message_stream::{MessageStream, StreamLimits},
+    streaming::message_stream::{describe_error_event, MessageStream, StreamLimits},
 };
 use futures::Stream;
 use std::{
@@ -65,11 +65,12 @@ impl Stream for SessionEventStream {
                 }
                 Some(Ok(StreamEvent::Ping)) => continue,
                 Some(Ok(StreamEvent::Unknown { data, .. })) => data,
-                Some(Ok(StreamEvent::Error { .. })) => {
+                Some(Ok(StreamEvent::Error { error })) => {
                     self.close();
-                    return Poll::Ready(Some(Err(AnthropicError::stream(
-                        "API error in session event stream",
-                    ))));
+                    return Poll::Ready(Some(Err(AnthropicError::stream(format!(
+                        "API error in session event stream: {}",
+                        describe_error_event(&error)
+                    )))));
                 }
                 Some(Ok(event)) => match serde_json::to_string(&event) {
                     Ok(data) => data,
@@ -89,7 +90,7 @@ impl Stream for SessionEventStream {
                 continue;
             }
             let event = serde_json::from_str(&data)
-                .map_err(|_| AnthropicError::stream("Invalid session event JSON/schema"));
+                .map_err(|error| AnthropicError::stream(format!("Invalid session event: {error}")));
             if event.is_err() {
                 self.close();
             }

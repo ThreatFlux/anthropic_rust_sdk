@@ -5,7 +5,7 @@ use crate::builders::common::{
 };
 use crate::models::{
     common::{ContentBlock, DocumentSource, ImageSource, Metadata, Role, Tool, ToolChoice},
-    message::{Message, MessageRequest, OutputConfig, OutputEffort, ThinkingConfig},
+    message::{Message, MessageRequest, OutputConfig, OutputEffort, Resumption, ThinkingConfig},
 };
 use std::path::Path;
 
@@ -13,10 +13,10 @@ use std::path::Path;
 ///
 /// Preset sampling values (from [`ParameterBuilder::creative`] and the other
 /// presets) are resolved when the request is built: they are sent only when
-/// the final model accepts sampling parameters
-/// ([`crate::config::models::supports_sampling_parameters`]). Values set
+/// the final model is known to accept sampling parameters. Values set
 /// explicitly with [`MessageBuilder::temperature`], [`MessageBuilder::top_p`]
-/// or [`MessageBuilder::top_k`] are always sent as given.
+/// or [`MessageBuilder::top_k`] are sent for any model. A preset that comes
+/// after them replaces the temperature and top-p.
 #[derive(Debug, Clone)]
 pub struct MessageBuilder {
     request: MessageRequest,
@@ -86,13 +86,12 @@ impl MessageBuilder {
         self
     }
 
-    /// Set temperature (0.0 to 1.0)
+    /// Set temperature. A value outside 0.0 to 1.0 becomes the nearest limit.
     ///
-    /// An explicit value is always sent. Current models such as the default
+    /// An explicit value is sent for any model. Current models such as the default
     /// Claude Haiku 5.5 reject non-default values; see
     /// [`crate::config::models::supports_sampling_parameters`].
     pub fn temperature(mut self, temperature: f32) -> Self {
-        // Note: We clamp here for backwards compatibility, but validation will catch invalid values
         self.request.temperature = Some(temperature.clamp(0.0, 1.0));
         if let Some(preset) = self.preset_sampling.as_mut() {
             preset.temperature = None;
@@ -100,11 +99,10 @@ impl MessageBuilder {
         self
     }
 
-    /// Set top-p (0.0 to 1.0)
+    /// Set top-p. A value outside 0.0 to 1.0 becomes the nearest limit.
     ///
-    /// An explicit value is always sent; see [`MessageBuilder::temperature`].
+    /// An explicit value is sent for any model; see [`MessageBuilder::temperature`].
     pub fn top_p(mut self, top_p: f32) -> Self {
-        // Note: We clamp here for backwards compatibility, but validation will catch invalid values
         self.request.top_p = Some(top_p.clamp(0.0, 1.0));
         if let Some(preset) = self.preset_sampling.as_mut() {
             preset.top_p = None;
@@ -229,9 +227,10 @@ impl MessageBuilder {
         self
     }
 
-    /// Configure JSON-schema constrained output.
+    /// Constrain the output to a JSON schema. Other output settings, such as the
+    /// effort, are kept.
     pub fn output_json_schema(mut self, schema: serde_json::Value) -> Self {
-        self.request.output_config = Some(OutputConfig::json_schema(schema));
+        self.request = self.request.output_json_schema(schema);
         self
     }
 
@@ -391,7 +390,8 @@ impl MessageBuilder {
         Ok(self.user_with_base64_document(text, data, media_type))
     }
 
-    /// Add conversation history
+    /// Add conversation history. A system entry replaces the system prompt, so only
+    /// the last one counts.
     pub fn conversation(mut self, messages: &[(Role, &str)]) -> Self {
         for (role, content) in messages {
             match role {
@@ -414,7 +414,7 @@ impl MessageBuilder {
         self.user(question)
     }
 
-    /// Create a chat completion with conversation history
+    /// Add conversation history, like [`MessageBuilder::conversation`]
     pub fn chat(self, messages: &[(Role, &str)]) -> Self {
         self.conversation(messages)
     }
@@ -439,7 +439,10 @@ impl MessageBuilder {
         self
     }
 
-    /// Preset for code generation (includes stop sequences specific to code)
+    /// Preset for code generation.
+    ///
+    /// It makes a Markdown code fence a stop sequence, so ask for bare code: a
+    /// reply that opens with a fence ends there.
     pub fn code_generation(self) -> Self {
         ParameterBuilder::with_preset(self, PresetConfig::CODE_GENERATION)
             .stop_sequences(vec!["```".to_string()])
@@ -481,9 +484,10 @@ impl MessageBuilder {
         self
     }
 
-    /// Enable extended thinking mode with tool use (legacy models only)
+    /// Same as a plain thinking budget; tools need no separate setting.
+    #[deprecated(note = "tools work with thinking as is; set a thinking budget")]
     pub fn thinking_with_tools(mut self, budget_tokens: u32) -> Self {
-        self.request.thinking = Some(ThinkingConfig::enabled_with_tools(budget_tokens));
+        self.request.thinking = Some(ThinkingConfig::enabled(budget_tokens));
         self
     }
 
@@ -513,12 +517,12 @@ impl MessageBuilder {
 
     /// Build the message request
     ///
-    /// Pending preset sampling values are applied only when the model accepts
-    /// sampling parameters.
+    /// Pending preset sampling values are applied only when the model is known to
+    /// accept sampling parameters.
     pub fn build(self) -> MessageRequest {
         let mut request = self.request;
         if let Some(preset) = self.preset_sampling {
-            if crate::config::models::supports_sampling_parameters(&request.model) {
+            if crate::config::models::is_known_to_accept_sampling(&request.model) {
                 if request.temperature.is_none() {
                     request.temperature = preset.temperature;
                 }
@@ -572,35 +576,30 @@ impl MessageBuilder {
     }
 }
 
-/// Validate documented restrictions for exact known model IDs.
+/// Validate documented restrictions for known model IDs, dated snapshots
+/// included.
 ///
 /// Unknown IDs pass through unchanged. Low-level HTTP calls remain available for
 /// callers deliberately bypassing local validation as service capabilities evolve.
 pub fn validate_model_options(
     request: &MessageRequest,
 ) -> Result<(), crate::error::AnthropicError> {
-    use crate::config::models::{
-        supports_sampling_parameters, FABLE_5_1, FABLE_5_2, HAIKU_5_5, MYTHOS_5_1, MYTHOS_5_2,
-        OPUS_5_5, SONNET_5_5,
-    };
+    use crate::config::models::{support, undated, Feature, Support, HAIKU_5_5};
     use crate::error::AnthropicError;
     // Current guides say to omit sampling parameters on these models: any
     // non-default value is a 400. Validated builds require omission instead
     // of second-guessing per-parameter defaults; unvalidated low-level calls
     // still send explicitly supplied values.
-    if !supports_sampling_parameters(&request.model)
+    let rejects = |feature| support(&request.model, feature) == Support::Unsupported;
+    if rejects(Feature::SamplingParameters)
         && (request.temperature.is_some() || request.top_p.is_some() || request.top_k.is_some())
     {
         return Err(AnthropicError::invalid_input(
             "This model rejects non-default sampling parameters; omit temperature, top_p and top_k",
         ));
     }
-    let model = request.model.as_str();
-    let rejects_forced_tools = matches!(
-        model,
-        OPUS_5_5 | SONNET_5_5 | FABLE_5_2 | MYTHOS_5_2 | FABLE_5_1 | MYTHOS_5_1
-    );
-    if !rejects_forced_tools && model != HAIKU_5_5 {
+    let rejects_forced_tools = rejects(Feature::ForcedToolChoice);
+    if !rejects_forced_tools && undated(&request.model) != HAIKU_5_5 {
         return Ok(());
     }
     validate_current_model_prompt(request, rejects_forced_tools)?;
@@ -622,11 +621,7 @@ fn validate_current_model_prompt(
             "This model supports auto or none tool choice; forced tools are unsupported",
         ));
     }
-    if request
-        .messages
-        .last()
-        .is_some_and(|message| message.role == Role::Assistant)
-    {
+    if ends_with_prefill(request) {
         return Err(AnthropicError::invalid_input(
             "This model does not accept assistant prefill",
         ));
@@ -634,13 +629,33 @@ fn validate_current_model_prompt(
     Ok(())
 }
 
+/// Whether the request ends with the start of an answer. A last assistant message is
+/// also how a paused turn is sent back: with a token, or ending with the block of a
+/// server tool.
+fn ends_with_prefill(request: &MessageRequest) -> bool {
+    let has_token = request.fallback_credit_token.is_some()
+        || matches!(
+            request.resumption,
+            Some(Resumption::Enabled { token: Some(_) })
+        );
+    !has_token
+        && request.messages.last().is_some_and(|message| {
+            message.role == Role::Assistant
+                && matches!(
+                    message.content.last(),
+                    None | Some(ContentBlock::Text { .. })
+                )
+        })
+}
+
 fn validate_current_model_thinking(
     request: &MessageRequest,
 ) -> Result<(), crate::error::AnthropicError> {
     use crate::{
-        config::models::{HAIKU_5_5, SONNET_5_5},
+        config::models::{undated, HAIKU_5_5, SONNET_5_5},
         error::AnthropicError,
     };
+    let model = undated(&request.model);
     let high_effort = request
         .output_config
         .as_ref()
@@ -649,8 +664,8 @@ fn validate_current_model_thinking(
     if let Some(thinking) = &request.thinking {
         let mode = thinking.thinking_type.as_str();
         let allowed = mode == "adaptive"
-            || (request.model == SONNET_5_5 && mode == "between_tools")
-            || (request.model == HAIKU_5_5 && mode == "disabled");
+            || (model == SONNET_5_5 && mode == "between_tools")
+            || (model == HAIKU_5_5 && mode == "disabled");
         if !allowed {
             return Err(AnthropicError::invalid_input(
                 "This model requires adaptive thinking (Sonnet 5.5 also accepts between_tools; Haiku 5.5 also accepts disabled)",

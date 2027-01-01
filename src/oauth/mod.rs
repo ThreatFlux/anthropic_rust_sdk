@@ -125,7 +125,8 @@ pub struct OAuthConfig {
     pub max_retries: u32,
     /// User agent.
     pub user_agent: String,
-    /// Refresh provider credentials before they enter this expiration window.
+    /// How long before they expire provider credentials are replaced. The next
+    /// request then gets new ones first.
     pub refresh_skew: Duration,
 }
 
@@ -307,7 +308,7 @@ impl OAuthAdminClient {
                     .map_err(|_| AnthropicError::invalid_input("Invalid beta header"))?,
             );
         }
-        for (name, value) in &options.headers {
+        for (name, value) in options.checked_headers()? {
             let name = HeaderName::from_bytes(name.as_bytes())
                 .map_err(|_| AnthropicError::invalid_input("Invalid header name"))?;
             if name == reqwest::header::AUTHORIZATION || name == "x-api-key" {

@@ -3,13 +3,39 @@
 use std::time::Duration;
 use thiserror::Error;
 
+mod response;
+
+pub(crate) use response::{parse_retry_after, ErrorBody, ErrorObject};
+
 /// Result type alias for Threatflux operations
 pub type Result<T> = std::result::Result<T, AnthropicError>;
 
+/// What an API error response says beyond its status, type and message.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ApiErrorDetails {
+    /// ID to quote when asking Anthropic about the request
+    pub request_id: Option<String>,
+    /// Finer-grained code, such as `enforced_spend_limit_reached`
+    pub error_code: Option<String>,
+    /// How long the API asks callers to wait.
+    ///
+    /// This is `retry-after-ms`, in milliseconds, when that header holds a usable
+    /// number. Otherwise it is `retry-after`, in seconds or as an HTTP date. A date
+    /// that has passed gives a wait of zero.
+    pub retry_after: Option<Duration>,
+    /// Whether the API says to retry, from the `x-should-retry` header
+    pub should_retry: Option<bool>,
+    /// The whole `details` value of the error as received
+    pub raw: Option<serde_json::Value>,
+}
+
 /// Main error type for the Anthropic API SDK
 #[derive(Error, Debug)]
+#[non_exhaustive]
 pub enum AnthropicError {
-    /// HTTP request error (deprecated - use Network instead)
+    /// Transport failure: no connection, a timeout, or a response body that could
+    /// not be read or decoded
     #[error("HTTP request failed: {0}")]
     Http(#[from] reqwest::Error),
 
@@ -19,10 +45,13 @@ pub enum AnthropicError {
 
     /// API error response
     #[error("API error: {status} - {message}{}", error_type.as_ref().map(|t| format!(" ({})", t)).unwrap_or_default())]
+    #[non_exhaustive]
     Api {
         status: u16,
         message: String,
         error_type: Option<String>,
+        /// Request ID, error code and retry advice, when the response had any
+        details: Box<ApiErrorDetails>,
     },
 
     /// Configuration error
@@ -33,7 +62,8 @@ pub enum AnthropicError {
     #[error("Authentication error: {0}")]
     Auth(String),
 
-    /// Rate limit error
+    /// Rate limit error of your own code. A 429 from the API is
+    /// [`Api`](Self::Api)
     #[error("Rate limit exceeded: {0}")]
     RateLimit(String),
 
@@ -49,11 +79,13 @@ pub enum AnthropicError {
     #[error("File error: {0}")]
     File(String),
 
-    /// Network error (includes HTTP, connection, and timeout issues)
+    /// Network error of your own code. The client reports its own as
+    /// [`Http`](Self::Http)
     #[error("Network error: {0}")]
     Network(String),
 
-    /// Request timeout error
+    /// A callback or hook of the tool runner took too long. A request that did is
+    /// [`Http`](Self::Http)
     #[error("Request timeout: {0:?}")]
     Timeout(Duration),
 
@@ -77,7 +109,75 @@ impl AnthropicError {
             status,
             message,
             error_type,
+            details: Box::default(),
         }
+    }
+
+    /// Create an API error from the parts of an unsuccessful HTTP response.
+    ///
+    /// Reads the documented body, `{"type": "error", "error": {…},
+    /// "request_id": …}`, or the same fields without the nesting, and the retry
+    /// headers. Any other body becomes the message as is, so an error from a
+    /// proxy is still readable.
+    pub fn from_response_parts(status: u16, headers: &http::HeaderMap, body: &str) -> Self {
+        let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+        let mut details = ApiErrorDetails {
+            request_id: header("request-id").map(str::to_owned),
+            retry_after: parse_retry_after(headers),
+            should_retry: header("x-should-retry").and_then(|value| value.parse().ok()),
+            ..ApiErrorDetails::default()
+        };
+        let parsed = serde_json::from_str::<ErrorBody>(body).ok();
+        if let Some(id) = parsed.as_ref().and_then(|body| body.request_id.clone()) {
+            details.request_id = Some(id);
+        }
+        let Some(error) = parsed.and_then(ErrorBody::into_object) else {
+            let message = match body.trim() {
+                "" => format!("HTTP {status}"),
+                text => text.to_owned(),
+            };
+            return Self::Api {
+                status,
+                message,
+                error_type: None,
+                details: Box::new(details),
+            };
+        };
+        details.error_code = error
+            .details
+            .as_ref()
+            .and_then(|raw| raw.get("error_code")?.as_str())
+            .map(str::to_owned);
+        details.raw = error.details;
+        Self::Api {
+            status,
+            message: error.message,
+            error_type: Some(error.error_type),
+            details: Box::new(details),
+        }
+    }
+
+    /// Request ID, error code and retry advice of an API error
+    pub fn api_details(&self) -> Option<&ApiErrorDetails> {
+        match self {
+            Self::Api { details, .. } => Some(details),
+            _ => None,
+        }
+    }
+
+    /// ID of the failed request, if the API returned one
+    pub fn request_id(&self) -> Option<&str> {
+        self.api_details()?.request_id.as_deref()
+    }
+
+    /// Finer-grained code of an API error, if the API returned one
+    pub fn error_code(&self) -> Option<&str> {
+        self.api_details()?.error_code.as_deref()
+    }
+
+    /// How long the API asks to wait before trying again
+    pub fn retry_after(&self) -> Option<Duration> {
+        self.api_details()?.retry_after
     }
 
     /// Create a configuration error
@@ -128,8 +228,12 @@ impl AnthropicError {
     /// Check if this is a retryable error
     pub fn is_retryable(&self) -> bool {
         match self {
-            Self::Http(e) => e.is_timeout() || e.is_connect(),
-            Self::Api { status, .. } => matches!(status, 429 | 500 | 502 | 503 | 504),
+            Self::Http(e) => e.is_timeout() || e.is_connect() || e.is_request(),
+            Self::Api {
+                status, details, ..
+            } => details
+                .should_retry
+                .unwrap_or_else(|| is_retryable_status(*status)),
             Self::RateLimit(_) => true,
             Self::Network(_) => true,
             Self::Timeout(_) => true,
@@ -162,7 +266,10 @@ impl AnthropicError {
         }
     }
 
-    /// Add context to an existing error
+    /// Put a context in front of the error's message.
+    ///
+    /// Variants that wrap another error, such as `Http` and `Io`, and `Timeout`
+    /// have no message of their own and are returned unchanged.
     pub fn with_context(self, context: impl Into<String>) -> Self {
         let context = context.into();
         match self {
@@ -178,14 +285,22 @@ impl AnthropicError {
                 status,
                 message,
                 error_type,
+                details,
             } => Self::Api {
                 status,
                 message: format!("{}: {}", context, message),
                 error_type,
+                details,
             },
             other => other, // For variants without string messages, return as-is
         }
     }
+}
+
+/// Statuses that a later attempt can succeed on: timeouts, lock conflicts, rate
+/// limits, and every server error, 529 `overloaded_error` included.
+pub(crate) fn is_retryable_status(status: u16) -> bool {
+    matches!(status, 408 | 409 | 429) || (500..600).contains(&status)
 }
 
 // Custom From implementations to handle automatic conversions
@@ -215,6 +330,7 @@ mod tests {
             status,
             message,
             error_type,
+            ..
         } = error
         {
             assert_eq!(status, 404);
@@ -233,6 +349,7 @@ mod tests {
             status,
             message,
             error_type,
+            ..
         } = error
         {
             assert_eq!(status, 500);
@@ -353,6 +470,69 @@ mod tests {
         assert!(
             !AnthropicError::api_error(422, "Validation error".to_string(), None).is_retryable()
         );
+    }
+
+    #[test]
+    fn documented_error_body_and_headers_are_read() {
+        let mut headers = http::HeaderMap::new();
+        headers.insert("retry-after", "12".parse().unwrap());
+        headers.insert("request-id", "req_header".parse().unwrap());
+        let error = AnthropicError::from_response_parts(
+            429,
+            &headers,
+            r#"{"type":"error","error":{"type":"rate_limit_error","message":"Slow down",
+                "details":{"error_code":"enforced_spend_limit_reached"}},
+                "request_id":"req_body"}"#,
+        );
+        assert_eq!(
+            error.to_string(),
+            "API error: 429 - Slow down (rate_limit_error)"
+        );
+        assert_eq!(error.request_id(), Some("req_body"));
+        assert_eq!(error.error_code(), Some("enforced_spend_limit_reached"));
+        assert_eq!(error.retry_after(), Some(Duration::from_secs(12)));
+        assert!(error.is_retryable());
+
+        headers.insert("x-should-retry", "false".parse().unwrap());
+        let error = AnthropicError::from_response_parts(529, &headers, "<html>busy</html>");
+        assert!(!error.is_retryable());
+        assert_eq!(error.request_id(), Some("req_header"));
+        assert!(error.to_string().contains("<html>busy</html>"));
+
+        let error = AnthropicError::from_response_parts(502, &http::HeaderMap::new(), "");
+        assert_eq!(error.to_string(), "API error: 502 - HTTP 502");
+    }
+
+    #[test]
+    fn details_survive_with_and_without_nesting() {
+        let raw = serde_json::json!({"error_code": "enforced_spend_limit_reached", "limit": 5});
+        let object = serde_json::json!({"type": "rate_limit_error", "message": "Slow down",
+            "details": raw});
+        let mut flat = object.clone();
+        flat["request_id"] = "req_body".into();
+        let nested =
+            serde_json::json!({"type": "error", "error": object, "request_id": "req_body"});
+        for body in [nested, flat] {
+            let headers = http::HeaderMap::new();
+            let error = AnthropicError::from_response_parts(429, &headers, &body.to_string());
+            assert_eq!(
+                error.to_string(),
+                "API error: 429 - Slow down (rate_limit_error)"
+            );
+            assert_eq!(error.request_id(), Some("req_body"));
+            assert_eq!(error.error_code(), Some("enforced_spend_limit_reached"));
+            assert_eq!(error.api_details().unwrap().raw, Some(raw.clone()));
+        }
+    }
+
+    #[test]
+    fn conflicts_timeouts_and_overload_are_retryable() {
+        for status in [408, 409, 429, 500, 529] {
+            assert!(AnthropicError::api_error(status, String::new(), None).is_retryable());
+        }
+        for status in [400, 401, 403, 404, 413, 422] {
+            assert!(!AnthropicError::api_error(status, String::new(), None).is_retryable());
+        }
     }
 
     #[test]
@@ -517,6 +697,7 @@ mod tests {
             status,
             message,
             error_type,
+            ..
         } = api_error
         {
             assert_eq!(status, 400);

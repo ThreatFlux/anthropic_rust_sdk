@@ -1,5 +1,7 @@
 //! Files API implementation
 
+use crate::api::resource::route;
+use crate::utils::http::error_for_status;
 use crate::{
     api::utils::{build_path_with_query, paginate, TraversalPage},
     client::Client,
@@ -124,6 +126,9 @@ impl FilesApi {
 
     /// List files
     ///
+    /// Of `pagination` only the limit is used; see
+    /// [`list_with_params`](Self::list_with_params) for more pages.
+    ///
     /// # Example
     /// ```rust,no_run
     /// use threatflux_anthropic_sdk::{Client, Config, types::Pagination};
@@ -150,19 +155,27 @@ impl FilesApi {
 
     /// List files with token pagination, explicit IDs, or a beta scope filter.
     ///
-    /// This is a backward-compatible companion to [`list`](Self::list): pass a
-    /// [`FileListParams`] (e.g. a session `scope_id` for Managed Agents session
-    /// outputs) alongside the usual pagination.
+    /// Of `pagination` only the limit is used; an `after` or `before` ID is an
+    /// error. For the next page, use [`FileListParams::with_page`]. To list the
+    /// files of a Managed Agents session, set `scope_id` to the session's ID and
+    /// add the beta header, as here.
     ///
     /// # Example
     /// ```rust,no_run
-    /// use threatflux_anthropic_sdk::{Client, models::file::FileListParams};
+    /// use threatflux_anthropic_sdk::{
+    ///     models::file::FileListParams, types::RequestOptions, Client,
+    /// };
     ///
     /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
     /// let client = Client::from_env()?;
     /// let params = FileListParams::new().scope_id("session_123");
     ///
-    /// let response = client.files().list_with_params(None, params, None).await?;
+    /// let options = RequestOptions::new().with_managed_agents();
+    ///
+    /// let response = client
+    ///     .files()
+    ///     .list_with_params(None, params, Some(options))
+    ///     .await?;
     /// for file in response.data {
     ///     println!("File: {}", file.filename);
     /// }
@@ -212,13 +225,15 @@ impl FilesApi {
     /// # }
     /// ```
     pub async fn get(&self, file_id: &str, options: Option<RequestOptions>) -> Result<File> {
-        let path = format!("/files/{}", file_id);
+        let path = route("/files/{}", &[file_id])?;
         self.client
             .request(HttpMethod::Get, &path, None, options)
             .await
     }
 
     /// Download file content
+    ///
+    /// The request is sent once: it is not retried, whatever the configuration.
     ///
     /// # Example
     /// ```rust,no_run
@@ -237,20 +252,13 @@ impl FilesApi {
         file_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<Vec<u8>> {
-        let path = format!("/files/{}/content", file_id);
+        let path = route("/files/{}/content", &[file_id])?;
         let response = self
             .client
             .request_stream(HttpMethod::Get, &path, None, options)
             .await?;
 
-        if !response.status().is_success() {
-            return Err(crate::error::AnthropicError::api_error(
-                response.status().as_u16(),
-                "File download failed".to_string(),
-                None,
-            ));
-        }
-        let bytes = response.bytes().await?;
+        let bytes = error_for_status(response).await?.bytes().await?;
         Ok(bytes.to_vec())
     }
 
@@ -307,7 +315,7 @@ impl FilesApi {
     /// # }
     /// ```
     pub async fn delete(&self, file_id: &str, options: Option<RequestOptions>) -> Result<()> {
-        let path = format!("/files/{}", file_id);
+        let path = route("/files/{}", &[file_id])?;
         let _: serde_json::Value = self
             .client
             .request(HttpMethod::Delete, &path, None, options)

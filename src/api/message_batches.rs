@@ -1,14 +1,17 @@
 //! Message Batches API implementation
 
+use crate::api::resource::route;
+use crate::utils::http::error_for_status;
 use crate::{
     api::utils::{build_paginated_path, id_cursor, paginate, TraversalPage},
     client::Client,
-    error::Result,
+    error::{AnthropicError, Result},
     models::batch::{
         MessageBatch, MessageBatchCreateRequest, MessageBatchListResponse, MessageBatchResultEntry,
         MessageBatchStatus,
     },
     types::{HttpMethod, PageStream, Pagination, PaginationLimits, RequestOptions},
+    utils::poll::poll_until,
 };
 use futures::StreamExt;
 
@@ -46,11 +49,12 @@ impl MessageBatchesApi {
     /// ```
     pub async fn create(
         &self,
-        request: MessageBatchCreateRequest,
+        mut request: MessageBatchCreateRequest,
         options: Option<RequestOptions>,
     ) -> Result<MessageBatch> {
-        for item in &request.requests {
-            crate::api::messages::validate_content(&item.params.messages)?;
+        let version = self.client.api_version(options.as_ref())?;
+        for item in &mut request.requests {
+            crate::api::messages::resolve_request(&mut item.params, &version)?;
         }
         let body = serde_json::to_value(request)?;
         self.client
@@ -77,7 +81,7 @@ impl MessageBatchesApi {
         batch_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<MessageBatch> {
-        let path = format!("/messages/batches/{}", batch_id);
+        let path = route("/messages/batches/{}", &[batch_id])?;
         self.client
             .request(HttpMethod::Get, &path, None, options)
             .await
@@ -134,7 +138,7 @@ impl MessageBatchesApi {
         batch_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<MessageBatch> {
-        let path = format!("/messages/batches/{}/cancel", batch_id);
+        let path = route("/messages/batches/{}/cancel", &[batch_id])?;
         self.client
             .request(HttpMethod::Post, &path, None, options)
             .await
@@ -155,7 +159,7 @@ impl MessageBatchesApi {
     /// # }
     /// ```
     pub async fn delete(&self, batch_id: &str, options: Option<RequestOptions>) -> Result<()> {
-        let path = format!("/messages/batches/{}", batch_id);
+        let path = route("/messages/batches/{}", &[batch_id])?;
         let _: serde_json::Value = self
             .client
             .request(HttpMethod::Delete, &path, None, options)
@@ -166,28 +170,18 @@ impl MessageBatchesApi {
     /// Retrieve raw batch results (JSONL) for a completed batch.
     ///
     /// This hits `/messages/batches/{batch_id}/results` and returns the raw bytes.
+    /// The request is sent once: it is not retried, whatever the configuration.
     pub async fn results_raw(
         &self,
         batch_id: &str,
         options: Option<RequestOptions>,
     ) -> Result<Vec<u8>> {
-        let path = format!("/messages/batches/{}/results", batch_id);
+        let path = route("/messages/batches/{}/results", &[batch_id])?;
         let response = self
             .client
             .request_stream(HttpMethod::Get, &path, None, options)
             .await?;
-        let status = response.status();
-
-        if !status.is_success() {
-            let error_text = response.text().await.unwrap_or_default();
-            return Err(crate::error::AnthropicError::api_error(
-                status.as_u16(),
-                error_text,
-                None,
-            ));
-        }
-
-        let bytes = response.bytes().await?;
+        let bytes = error_for_status(response).await?.bytes().await?;
         Ok(bytes.to_vec())
     }
 
@@ -244,12 +238,12 @@ impl MessageBatchesApi {
             .client
             .request_stream(
                 HttpMethod::Get,
-                &format!("/messages/batches/{batch_id}/results"),
+                &route("/messages/batches/{}/results", &[batch_id])?,
                 None,
                 options,
             )
             .await?;
-        BatchResultsStream::from_response(response, limits)
+        BatchResultsStream::from_response(response, limits).await
     }
 
     /// Lazily traverse batch pages with finite limits.
@@ -316,36 +310,33 @@ impl MessageBatchesApi {
             .await
     }
 
-    /// Wait for a batch to complete processing
+    /// Wait for a batch to complete processing.
+    ///
+    /// `max_wait` is a deadline for everything, so it also ends a request that is
+    /// still under way and a pause of `poll_interval`. If it is zero, this fails
+    /// without a request; use `retrieve` for a single check.
     pub async fn wait_for_completion(
         &self,
         batch_id: &str,
         poll_interval: std::time::Duration,
         max_wait: std::time::Duration,
     ) -> Result<MessageBatch> {
-        let start_time = std::time::Instant::now();
-
-        loop {
-            let batch = self.retrieve(batch_id, None).await?;
-
-            match batch.processing_status {
+        let read = || self.retrieve(batch_id, None);
+        let ended = |batch: &MessageBatch| {
+            matches!(
+                batch.processing_status,
                 MessageBatchStatus::Completed
-                | MessageBatchStatus::Failed
-                | MessageBatchStatus::Cancelled => {
-                    return Ok(batch);
-                }
-                _ => {
-                    if start_time.elapsed() >= max_wait {
-                        return Err(crate::error::AnthropicError::invalid_input(format!(
-                            "Batch {} did not complete within timeout",
-                            batch_id
-                        )));
-                    }
-
-                    tokio::time::sleep(poll_interval).await;
-                }
-            }
-        }
+                    | MessageBatchStatus::Failed
+                    | MessageBatchStatus::Cancelled
+            )
+        };
+        poll_until(poll_interval, max_wait, read, ended)
+            .await?
+            .ok_or_else(|| {
+                AnthropicError::invalid_input(format!(
+                    "Batch {batch_id} did not complete within timeout"
+                ))
+            })
     }
 
     /// List batches by status

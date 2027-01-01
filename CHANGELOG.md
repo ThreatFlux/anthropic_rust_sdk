@@ -5,6 +5,98 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.7.0 in detail
+
+The new shapes were tested against the examples of the published API reference,
+not against the live service.
+
+### Changed
+
+- **Breaking:** Managed Agents, User Profiles, Dreams and Tunnels types follow the
+  published API reference; several old shapes failed to read responses or lost
+  data. See the [migration guide](docs/migration-0.7.md) for this and every other
+  breaking change.
+- **Breaking:** `AnthropicError` and its `Api` variant are non-exhaustive, and `Api`
+  has `details` with the request ID, error code and retry advice. The type and
+  message come from the documented error body.
+- **Breaking:** token-paged lists return `TokenPage<T>`. ID-paged lists send
+  `after_id` and `before_id`, and token-paged ones `page`.
+- **Breaking:** message, stream event, batch, model, file, skill and Admin API types
+  have new fields, and several enums have new variants. The role enums of the Admin
+  API, `InviteStatus`, `MessageBatchStatus`, `FileStatus` and `DreamStatus` keep
+  values that they do not know.
+- Objects told apart by `type` keep an unfamiliar kind in `Unknown`. One of a known
+  kind with wrong fields is an error that names the problem.
+- The default timeout is 10 minutes, up from 60 seconds. On a stream it is the
+  longest wait between reads, so a long stream is no longer cut off.
+- Retries follow `x-should-retry`, `retry-after-ms` and `retry-after`, and cover HTTP 408, 409 and
+  every 5xx status, 529 included.
+- `output_format` is sent as `output_config.format`, in batches too.
+- Builder presets send sampling values only to models known to accept them.
+- When a tool run ends early, `ToolRunnerResult::messages` answers the calls that
+  never started with an error result, so that the history can be sent again. A turn
+  that paused with a resumption token is the exception: it stays last and its calls
+  stay unanswered, since the token needs that. Final results of background calls
+  that were still open are then in `ToolRunnerResult::unsent_results`. The
+  [migration guide](docs/migration-0.7.md) says when to send them.
+- `wait_until_idle` and `wait_for_completion` end at `max_wait` even during a
+  request or a pause. With zero they fail without a request.
+- User Profiles sends a beta header only for policy attestations, eligibility lists
+  and Google data controls. Memory stores send only their own.
+- Model checks such as `context_window` and `supports_effort` accept a dated snapshot
+  ID.
+- `is_retryable` is also true for a request that could not be sent, which the client
+  retries too.
+
+### Added
+
+- Clients for analytics, Claude Academy, Claude Code settings, Claude in Slack,
+  compliance settings, connectors, external keys and storage, Google data controls,
+  the IP allowlist, plugins, project tags, rate limits, RBAC, spend limits, telemetry
+  destinations and webhook endpoints, all under `client.admin()?`.
+- `Client::compliance_review` for flagged cases, notices and items.
+- `Client::rate_limits` with the limits that the latest response reported.
+- `Config::with_api_version` and `ApiVersion` for API version `2026-10-21`.
+- Toolsets (MCP connector, computer and browser use), newer server tools, message
+  threads, resumption, compaction on request, billing policy, `with_extra`, and
+  other Messages parameters.
+- Background tools in the tool runner, through `ToolRegistry::run_in_background`.
+- `OPUS_5_6` and `SONNET_5_6`, `models::retirement_date`, model lifecycle fields and
+  `ModelsApi::list_by_lifecycle`.
+- `download_version` for Skills, `RequestOptions::with_workspace`, the work queue of
+  self-hosted environments, and page walkers for the token-paged lists.
+- The examples `managed_agent_session` and `analytics_cost_report`.
+
+### Deprecated
+
+- `OPUS_4_5`, which retires on 2027-01-22, and the retired `SONNET_4_5` and
+  `OPUS_4_1`. The two retired models are no longer in the local catalog.
+- `WorkspaceApi::delete` and `restore`, and fields that the Admin API does not have.
+- `thinking_with_tools`, `RequestOptions::with_1m_context` and `with_user_profiles`,
+  and beta header names that have no effect any more.
+
+### Fixed
+
+- A redirect to another host, port or scheme is not followed. That server would have
+  received the API key.
+- A streamed tool call without arguments no longer fails to collect.
+- `create` for messages and completions leaves out `stream`, which made the response
+  unreadable. `output_json_schema` keeps the effort that was set before.
+- A user agent that is no valid header is an error, not a panic, and a timeout below
+  one second is accepted.
+- Session event streams report why an event could not be read, and what an API error
+  event says.
+- `RateLimiter` counts only requests that had to wait as rate limited, and takes a
+  window of any length.
+- Canceling a batch, and reading an errored batch row, no longer fail.
+- An API error event ends a collected stream with the message of the API.
+- `Debug` output of `Config` leaves the API keys out.
+- `WebhookEvent::parse` reads events about user profiles, external keys and
+  external storage, which have no `workspace_id`. The field is an `Option` now.
+- Page walkers continue past an empty page that has a next page.
+- The local check for assistant prefill lets a paused turn through.
+- IDs are percent-encoded in batch, file, model and skill paths.
+
 ## [0.6.3](https://github.com/ThreatFlux/anthropic_rust_sdk/compare/v0.6.2...v0.6.3) (2026-12-29)
 
 
@@ -48,7 +140,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** public timestamp and calendar-date fields and API parameters use
   the SDK's re-exported Jiff `Timestamp` and `Date`. RFC3339, calendar-only and
   explicit UTC query formats are preserved; see the
-  [migration guide](docs/maintained-time-migration.md).
+  [migration guide](docs/migration-0.6.md).
 - Rate-limit reset conversion is fallible: unrepresentable reset values are
   ignored without fabricating the current time. Backoff caps and explicit
   numeric Retry-After priority remain unchanged. No chrono advisory exception
@@ -245,7 +337,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - TLS/SSL support for all API communications
 - Input validation and sanitization
 
-## [0.1.0] - 2024-08-29
+## 0.1.0 - 2025-08-29
 
 ### Added
 - Initial public release
@@ -273,5 +365,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Code examples for all major features
 - Contributing guidelines
 
-[Unreleased]: https://github.com/ThreatFlux/anthropic_rust_sdk/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/ThreatFlux/anthropic_rust_sdk/releases/tag/v0.1.0
+[Unreleased]: https://github.com/ThreatFlux/anthropic_rust_sdk/compare/v0.6.3...HEAD

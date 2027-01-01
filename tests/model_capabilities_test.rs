@@ -1,7 +1,10 @@
 use serde_json::json;
-use threatflux_anthropic_sdk::builders::{BatchBuilder, ParameterBuilder, PresetConfig};
+use threatflux_anthropic_sdk::builders::{
+    message_builder::validate_model_options, BatchBuilder, ParameterBuilder, PresetConfig,
+};
 use threatflux_anthropic_sdk::config::models::{self, Feature, Support};
 use threatflux_anthropic_sdk::{
+    models::{common::Role, message::FallbackCreditToken, Message, Resumption},
     Config, MessageBuilder, MessageRequest, Model, OutputEffort, ThinkingConfig, ToolChoice,
     DEFAULT_MODEL,
 };
@@ -208,6 +211,8 @@ fn current_model_ids_are_exact() {
 fn current_models_document_limits_and_capabilities() {
     for id in [
         models::HAIKU_5_5,
+        models::OPUS_5_6,
+        models::SONNET_5_6,
         models::SONNET_5_5,
         models::OPUS_5_5,
         models::FABLE_5_1,
@@ -230,7 +235,6 @@ fn current_models_document_limits_and_capabilities() {
     }
     assert_eq!(models::context_window(models::HAIKU_4_5), Some(200_000));
     assert_eq!(models::max_output_tokens(models::HAIKU_4_5), Some(64_000));
-    assert_eq!(models::context_window(models::SONNET_4_5), Some(200_000));
     assert_eq!(models::context_window("claude-future-9"), None);
     assert_eq!(models::max_output_tokens("claude-future-9"), None);
     assert!(models::supports_sampling_parameters(models::SONNET_4_6));
@@ -264,7 +268,7 @@ fn haiku_5_5_rejects_sampling_and_legacy_thinking_but_keeps_forced_tools() {
     let disabled = |effort| {
         let mut request = base().effort(effort).build();
         request.thinking = Some(ThinkingConfig::disabled());
-        threatflux_anthropic_sdk::builders::message_builder::validate_model_options(&request)
+        validate_model_options(&request)
     };
     assert!(disabled(OutputEffort::High).is_ok());
     assert!(disabled(OutputEffort::XHigh).is_err());
@@ -373,4 +377,150 @@ fn batch_presets_are_model_aware() {
         .build();
     assert_eq!(batch.requests[0].params.temperature, None);
     assert_eq!(batch.requests[1].params.temperature, Some(0.9));
+}
+
+#[test]
+#[allow(deprecated)]
+fn retired_and_retiring_models_are_marked() {
+    use jiff::civil::date;
+    for (id, day) in [
+        (models::OPUS_4_5, date(2027, 1, 22)),
+        ("claude-opus-4-5-20251101", date(2027, 1, 22)),
+        (models::SONNET_4_5, date(2026, 11, 30)),
+        (models::OPUS_4_1, date(2026, 8, 5)),
+        (models::OPUS_4, date(2026, 6, 15)),
+    ] {
+        assert_eq!(models::retirement_date(id), Some(day), "{id}");
+    }
+    assert_eq!(models::retirement_date(models::OPUS_5_6), None);
+    assert!(models::is_valid_model(models::OPUS_4_5));
+    assert!(!models::is_valid_model(models::SONNET_4_5));
+    assert!(!models::is_valid_model(models::OPUS_4_1));
+}
+
+#[test]
+fn presets_send_sampling_only_to_models_known_to_accept_it() {
+    use threatflux_anthropic_sdk::builders::{message_builder::MessageBuilder, ParameterBuilder};
+    let preset = |model: &str| {
+        let request = MessageBuilder::new()
+            .creative()
+            .model(model)
+            .user("Hi")
+            .build();
+        (request.temperature, request.top_p)
+    };
+    for id in [
+        models::OPUS_5_6,
+        models::SONNET_5_6,
+        "claude-opus-5-6-20261221",
+        "claude-future-9",
+    ] {
+        assert_eq!(preset(id), (None, None), "{id}");
+    }
+    for id in [models::SONNET_4_6, "claude-haiku-4-5-20251001"] {
+        assert!(preset(id).0.is_some(), "{id}");
+    }
+}
+
+#[test]
+fn newest_models_reject_forced_tools_and_disabled_thinking_locally() {
+    use threatflux_anthropic_sdk::builders::message_builder::validate_model_options;
+    use threatflux_anthropic_sdk::models::{
+        common::ToolChoice, message::ThinkingConfig, MessageRequest,
+    };
+    for id in [models::OPUS_5_6, models::SONNET_5_6] {
+        let request = MessageRequest::new().model(id).add_user_message("Hi");
+        assert!(validate_model_options(&request).is_ok());
+        assert!(validate_model_options(&request.clone().tool_choice(ToolChoice::Any)).is_err());
+        for thinking in [ThinkingConfig::disabled(), ThinkingConfig::between_tools()] {
+            assert!(validate_model_options(&request.clone().thinking_config(thinking)).is_err());
+        }
+        assert_eq!(
+            models::support(id, Feature::ForcedToolChoice),
+            Support::Unsupported
+        );
+    }
+}
+
+/// The same answer for an ID and its dated snapshot.
+#[test]
+fn dated_snapshots_follow_the_rules_of_their_model() {
+    use threatflux_anthropic_sdk::builders::message_builder::validate_model_options;
+    use threatflux_anthropic_sdk::models::{
+        common::{Tool, ToolChoice},
+        message::{MessageRequest, ThinkingConfig},
+    };
+    let base = |model: &str| MessageRequest::new().model(model).add_user_message("Hi");
+    let sampled = |model: &str| validate_model_options(&base(model).temperature(0.5)).is_ok();
+    let forced = |model: &str| {
+        let tool = Tool::new(
+            "get_weather",
+            "Weather",
+            serde_json::json!({"type": "object"}),
+        );
+        let mut request = base(model);
+        request.tools = Some(vec![tool]);
+        request.tool_choice = Some(ToolChoice::Any);
+        validate_model_options(&request).is_ok()
+    };
+    let without_thinking = |model: &str| {
+        let mut request = base(model);
+        request.thinking = Some(ThinkingConfig::disabled());
+        validate_model_options(&request).is_ok()
+    };
+    for (model, expected) in [
+        (models::OPUS_5_6, [false, false, false]),
+        (models::SONNET_5_5, [false, false, false]),
+        (models::HAIKU_5_5, [false, true, true]),
+        (models::HAIKU_4_5, [true, true, true]),
+        ("claude-future-9", [true, true, true]),
+    ] {
+        for id in [model.to_owned(), format!("{model}-20261221")] {
+            let id = id.as_str();
+            assert_eq!(
+                [sampled(id), forced(id), without_thinking(id)],
+                expected,
+                "{id}"
+            );
+        }
+    }
+}
+
+/// A paused turn goes back as the last assistant message, which is no prefill.
+#[test]
+fn current_models_take_a_paused_turn_back() {
+    let server_call = json!({"type": "server_tool_use", "id": "srvtoolu_1",
+                             "name": "web_search", "input": {"query": "rust"}});
+    let text = json!({"type": "text", "text": "One moment."});
+    for model in [models::OPUS_5_6, models::HAIKU_5_5] {
+        let validated = |last: &serde_json::Value, change: fn(&mut MessageRequest)| {
+            let mut request = MessageBuilder::new().model(model).user("hello").build();
+            let content = serde_json::from_value(json!([text, last])).unwrap();
+            request
+                .messages
+                .push(Message::new(Role::Assistant, content));
+            change(&mut request);
+            validate_model_options(&request).is_ok()
+        };
+        assert!(!validated(&text, |_| {}), "{model}");
+        assert!(validated(&server_call, |_| {}), "{model}");
+        assert!(
+            validated(&text, |request| {
+                request.resumption = Some(Resumption::from_token("token"));
+            }),
+            "{model}"
+        );
+        assert!(
+            !validated(&text, |request| {
+                request.resumption = Some(Resumption::enabled());
+            }),
+            "{model}"
+        );
+        assert!(
+            validated(&text, |request| {
+                request.fallback_credit_token = Some(FallbackCreditToken::new("token"));
+            }),
+            "{model}"
+        );
+    }
 }

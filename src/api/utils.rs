@@ -2,7 +2,7 @@
 
 use crate::{
     error::{AnthropicError, Result},
-    types::{PageStream, Pagination, PaginationLimits},
+    types::{PageStream, Pagination, PaginationLimits, TokenPage},
 };
 use std::collections::HashSet;
 
@@ -83,11 +83,6 @@ impl TraversalState {
                 "Pagination response contains an empty next cursor",
             ));
         }
-        if page.next_cursor.is_some() && page.data.is_empty() {
-            return Err(AnthropicError::invalid_input(
-                "Pagination returned an empty continuing page",
-            ));
-        }
         if let Some(next) = &page.next_cursor {
             if !self.seen_cursors.insert(next.clone()) {
                 return Err(AnthropicError::invalid_input(
@@ -145,7 +140,11 @@ pub fn encode_query_value(value: &str) -> String {
     url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
 }
 
-/// Builds query parameters for pagination
+/// Builds the query for a list that pages by item ID.
+///
+/// `after` and `before` are sent as `after_id` and `before_id`, the names the
+/// Models and Message Batches endpoints read. Endpoints that return `next_page`
+/// use [`build_token_page_query`].
 pub fn build_pagination_query(pagination: &Pagination) -> Vec<String> {
     let mut query_params = Vec::new();
 
@@ -154,14 +153,69 @@ pub fn build_pagination_query(pagination: &Pagination) -> Vec<String> {
     }
 
     if let Some(after) = &pagination.after {
-        query_params.push(format!("after={}", encode_query_value(after)));
+        query_params.push(format!("after_id={}", encode_query_value(after)));
     }
 
     if let Some(before) = &pagination.before {
-        query_params.push(format!("before={}", encode_query_value(before)));
+        query_params.push(format!("before_id={}", encode_query_value(before)));
     }
 
     query_params
+}
+
+/// Builds the query for a list that pages by token.
+///
+/// These endpoints return `next_page` and take it back as `page`, so
+/// [`Pagination::after`] holds the token. They have no reverse cursor.
+pub fn build_token_page_query(pagination: Option<&Pagination>) -> Result<Vec<(String, String)>> {
+    let Some(pagination) = pagination else {
+        return Ok(Vec::new());
+    };
+    pagination.validate_forward()?;
+    let limit = pagination
+        .limit
+        .map(|limit| ("limit".to_owned(), limit.to_string()));
+    let page = pagination
+        .after
+        .clone()
+        .map(|token| ("page".to_owned(), token));
+    Ok(limit.into_iter().chain(page).collect())
+}
+
+/// Builds the path for a list that pages by token.
+pub fn build_token_page_path(base_path: &str, pagination: Option<&Pagination>) -> Result<String> {
+    Ok(build_query_path(
+        base_path,
+        build_token_page_query(pagination)?,
+    ))
+}
+
+/// Traverse a token-paged list with finite limits.
+pub(crate) fn token_pages<T, F, Fut>(
+    limits: PaginationLimits,
+    mut pagination: Pagination,
+    mut fetch: F,
+) -> Result<PageStream<T>>
+where
+    T: Send + 'static,
+    F: FnMut(Pagination) -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = Result<TokenPage<T>>> + Send,
+{
+    build_token_page_query(Some(&pagination))?;
+    let initial = pagination.after.take();
+    paginate(limits, initial, move |cursor| {
+        let mut pagination = pagination.clone();
+        pagination.after = cursor;
+        let page = fetch(pagination);
+        async move {
+            let page = page.await?;
+            Ok(TraversalPage {
+                data: page.data,
+                next_cursor: page.next_page,
+                item_ids: Vec::new(),
+            })
+        }
+    })
 }
 
 /// Builds a path with query parameters
@@ -215,7 +269,7 @@ mod tests {
     use futures::StreamExt;
 
     #[tokio::test]
-    async fn traversal_rejects_cursor_cycles_empty_pages_and_unchanged_items() {
+    async fn traversal_rejects_cursor_cycles_empty_cursors_and_unchanged_items() {
         for scenario in 0..3 {
             let mut requests = 0;
             let mut stream = paginate(PaginationLimits::default(), None, move |_| {
@@ -235,7 +289,7 @@ mod tests {
                         },
                         1 => TraversalPage {
                             data: Vec::new(),
-                            next_cursor: Some("second".into()),
+                            next_cursor: Some(String::new()),
                             item_ids: Vec::new(),
                         },
                         _ => TraversalPage {
@@ -252,6 +306,29 @@ mod tests {
             assert!(stream.next().await.unwrap().is_err());
             assert!(stream.next().await.is_none());
         }
+    }
+
+    /// A filtered list can have a page without matches in the middle.
+    #[tokio::test]
+    async fn traversal_continues_past_an_empty_page() {
+        let mut stream = paginate(PaginationLimits::default(), None, |cursor| async move {
+            Ok(match cursor.as_deref() {
+                None => TraversalPage {
+                    data: Vec::new(),
+                    next_cursor: Some("second".into()),
+                    item_ids: Vec::new(),
+                },
+                _ => TraversalPage {
+                    data: vec![1],
+                    next_cursor: None,
+                    item_ids: vec!["one".into()],
+                },
+            })
+        })
+        .unwrap();
+        assert!(stream.next().await.unwrap().unwrap().is_empty());
+        assert_eq!(stream.next().await.unwrap().unwrap(), vec![1]);
+        assert!(stream.next().await.is_none());
     }
 
     #[tokio::test]
@@ -322,7 +399,7 @@ mod tests {
                 "/models",
                 Some(&Pagination::new().with_after("x&before=bad"))
             ),
-            "/models?limit=20&after=x%26before%3Dbad"
+            "/models?limit=20&after_id=x%26before%3Dbad"
         );
         assert!(Pagination::new()
             .with_after("a")
@@ -358,8 +435,34 @@ mod tests {
         let query = build_pagination_query(&pagination);
         assert_eq!(
             query,
-            vec!["limit=50", "after=after_id", "before=before_id"]
+            vec!["limit=50", "after_id=after_id", "before_id=before_id"]
         );
+    }
+
+    #[tokio::test]
+    async fn token_pages_send_the_token_as_page_and_follow_next_page() {
+        assert!(build_token_page_query(Some(&Pagination::new().with_before("x"))).is_err());
+        assert_eq!(
+            build_token_page_query(Some(&Pagination::new().with_after("page_2"))).unwrap(),
+            vec![
+                ("limit".to_owned(), "20".to_owned()),
+                ("page".to_owned(), "page_2".to_owned())
+            ]
+        );
+
+        let stream = token_pages(
+            PaginationLimits::default(),
+            Pagination::new(),
+            |pagination| async move {
+                Ok(match pagination.after.as_deref() {
+                    None => TokenPage::new(vec![1], Some("page_2".into())),
+                    Some("page_2") => TokenPage::new(vec![2], None),
+                    other => panic!("unexpected token {other:?}"),
+                })
+            },
+        )
+        .unwrap();
+        assert_eq!(stream.collect_items().await.unwrap(), vec![1, 2]);
     }
 
     #[test]

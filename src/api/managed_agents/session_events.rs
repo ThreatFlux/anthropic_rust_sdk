@@ -1,83 +1,112 @@
-//! Managed Agents — Session Events API implementation (beta: managed-agents-2026-04-01)
+//! A session's events.
 
+use crate::models::common::ContentBlock;
+use crate::streaming::SessionEventStream;
 use crate::{
-    api::managed_agents::with_managed_agents_beta,
-    api::utils::{build_paginated_path, build_query_path},
-    client::Client,
+    api::resource::{route, with_query, Resource},
+    client::{beta_headers, Client},
     error::Result,
-    models::managed_agents::session_event::{SendEvent, SessionEvent, SessionEventListResponse},
-    streaming::session_event_stream::SessionEventStream,
-    types::{HttpMethod, Pagination, RequestOptions},
+    models::managed_agents::{
+        EventDeltaType, OutcomeRubric, SendEvent, SendSessionEvents, SessionEvent,
+        SessionEventListParams, SessionEventSendRequest,
+    },
+    types::{HttpMethod, PageStream, PaginationLimits, RequestOptions, TokenPage},
 };
+use crate::{error::AnthropicError, models::common::DocumentSource};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
-/// API client for the Managed Agents — Session Events endpoints
-/// (`/v1/sessions/{session_id}/events`).
+/// API client for a session's events: sending, listing and streaming them.
 #[derive(Clone)]
 pub struct SessionEventsApi {
-    client: Client,
+    resource: Resource,
     session_id: String,
 }
 
 impl SessionEventsApi {
-    /// Create a new Session Events API client scoped to a session.
-    pub fn new(client: Client, session_id: String) -> Self {
-        Self { client, session_id }
+    /// Create a client for the session with the given ID.
+    pub fn new(client: Client, session_id: impl Into<String>) -> Self {
+        Self {
+            resource: Resource::workspace(client, &[beta_headers::MANAGED_AGENTS]),
+            session_id: session_id.into(),
+        }
     }
 
-    /// List events for the session (cursor-style pagination).
+    /// List session events, one page at a time.
     pub async fn list(
         &self,
-        pagination: Option<Pagination>,
+        params: Option<SessionEventListParams>,
         options: Option<RequestOptions>,
-    ) -> Result<SessionEventListResponse> {
-        let base = format!("/sessions/{}/events", self.session_id);
-        let path = build_paginated_path(&base, pagination.as_ref());
-        self.client
-            .request(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await
+    ) -> Result<TokenPage<SessionEvent>> {
+        let path = route("/sessions/{}/events", &[&self.session_id])?;
+        self.resource.list(&path, params.as_ref(), options).await
     }
 
-    /// Send a client-originated event to the session.
-    ///
-    /// Known user-message blocks are validated against the Managed Agents
-    /// surface, which accepts text, images, documents, and redacted placeholders.
-    /// Explicit raw future types remain unchanged, with service support unknown.
+    /// Walk every page of session events, within the given limits.
+    pub fn pages(
+        &self,
+        params: SessionEventListParams,
+        limits: PaginationLimits,
+        options: Option<RequestOptions>,
+    ) -> Result<PageStream<SessionEvent>> {
+        let path = route("/sessions/{}/events", &[&self.session_id])?;
+        self.resource.pages(path, params, limits, options)
+    }
+
+    /// Send an event to the session.
     pub async fn send(
         &self,
         event: SendEvent,
         options: Option<RequestOptions>,
-    ) -> Result<SessionEvent> {
-        let path = format!("/sessions/{}/events", self.session_id);
-        validate_send_event(&event)?;
-        let body = serde_json::to_value(event)?;
-        self.client
-            .request(
-                HttpMethod::Post,
-                &path,
-                Some(body),
-                with_managed_agents_beta(options),
-            )
+    ) -> Result<SendSessionEvents> {
+        self.send_all(vec![event], options).await
+    }
+
+    /// Send several events in one request.
+    ///
+    /// User messages can hold text, images and documents. Other blocks that the
+    /// SDK knows are refused before the request is sent.
+    pub async fn send_all(
+        &self,
+        events: Vec<SendEvent>,
+        options: Option<RequestOptions>,
+    ) -> Result<SendSessionEvents> {
+        for event in &events {
+            validate_send_event(event)?;
+        }
+        let path = route("/sessions/{}/events", &[&self.session_id])?;
+        let request = SessionEventSendRequest::new(events);
+        self.resource
+            .send(HttpMethod::Post, &path, &request, options)
             .await
     }
 
-    /// Stream session events as Server-Sent Events.
+    /// Stream the session's events as they happen.
     ///
-    /// # Example
+    /// The stream starts with the next event. Open it before sending a message,
+    /// and list the events to catch up after a dropped connection.
+    ///
     /// ```rust,no_run
-    /// use threatflux_anthropic_sdk::Client;
     /// use futures::StreamExt;
+    /// use threatflux_anthropic_sdk::{
+    ///     models::managed_agents::{SendEvent, SessionEvent},
+    ///     Client,
+    /// };
     ///
-    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// # async fn example() -> threatflux_anthropic_sdk::Result<()> {
     /// let client = Client::from_env()?;
-    /// let mut stream = client.sessions().events("session_123").stream(None).await?;
+    /// let events = client.sessions().events("sesn_123");
+    /// let mut stream = events.stream(None).await?;
+    /// events.send(SendEvent::user_text("Hello"), None).await?;
     /// while let Some(event) = stream.next().await {
-    ///     let event = event?;
-    ///     println!("event: {:?}", event);
+    ///     match event? {
+    ///         SessionEvent::AgentMessage { content, .. } => println!("{content:?}"),
+    ///         SessionEvent::SessionStatusIdle { stop_reason, .. } => {
+    ///             println!("stopped: {stop_reason:?}");
+    ///             break;
+    ///         }
+    ///         _ => {}
+    ///     }
     /// }
     /// # Ok(())
     /// # }
@@ -86,131 +115,149 @@ impl SessionEventsApi {
         self.stream_with_event_deltas(&[], options).await
     }
 
-    /// Stream session events with optional incremental event-delta payloads.
+    /// Stream the session's events, with some of them also in pieces while the
+    /// agent is still writing them.
     pub async fn stream_with_event_deltas(
         &self,
-        event_deltas: &[String],
+        event_deltas: &[EventDeltaType],
         options: Option<RequestOptions>,
     ) -> Result<SessionEventStream> {
-        let query = event_deltas
-            .iter()
-            .map(|delta| ("event_deltas[]".to_string(), delta.clone()))
-            .collect();
-        let path = build_query_path(
-            &format!("/sessions/{}/events/stream", self.session_id),
-            query,
-        );
-        let response = self
-            .client
-            .request_stream(
-                HttpMethod::Get,
-                &path,
-                None,
-                with_managed_agents_beta(options),
-            )
-            .await?;
-        SessionEventStream::new(response).await
+        let path = route("/sessions/{}/events/stream", &[&self.session_id])?;
+        open_stream(&self.resource, &path, event_deltas, options).await
     }
 
-    /// Send a user text message.
+    /// Send a text message from the user.
     pub async fn send_user_message(
         &self,
         text: impl Into<String>,
         options: Option<RequestOptions>,
-    ) -> Result<SessionEvent> {
+    ) -> Result<SendSessionEvents> {
         self.send(SendEvent::user_text(text), options).await
     }
 
-    /// Interrupt the running agent.
-    pub async fn interrupt(&self, options: Option<RequestOptions>) -> Result<SessionEvent> {
+    /// Stop what the session is doing.
+    pub async fn interrupt(&self, options: Option<RequestOptions>) -> Result<SendSessionEvents> {
         self.send(SendEvent::interrupt(), options).await
     }
 
-    /// Confirm or reject a pending tool use.
+    /// Allow or deny a tool call that waits for confirmation.
     pub async fn confirm_tool(
         &self,
         tool_use_id: &str,
         approve: bool,
         options: Option<RequestOptions>,
-    ) -> Result<SessionEvent> {
+    ) -> Result<SendSessionEvents> {
         self.send(SendEvent::confirm_tool(tool_use_id, approve), options)
             .await
     }
 
-    /// Provide a custom tool result for a pending tool use.
+    /// Return the result of a custom tool.
     pub async fn custom_tool_result(
         &self,
-        tool_use_id: &str,
-        content: serde_json::Value,
+        custom_tool_use_id: &str,
+        content: Vec<ContentBlock>,
         options: Option<RequestOptions>,
-    ) -> Result<SessionEvent> {
-        let event = SendEvent::UserCustomToolResult {
-            tool_use_id: tool_use_id.to_string(),
-            content,
-        };
-        self.send(event, options).await
+    ) -> Result<SendSessionEvents> {
+        self.send(
+            SendEvent::custom_tool_result(custom_tool_use_id, content),
+            options,
+        )
+        .await
     }
 
-    /// Define a session outcome.
+    /// Give the session an outcome to work toward.
     pub async fn define_outcome(
         &self,
-        outcome: serde_json::Value,
+        description: impl Into<String>,
+        rubric: OutcomeRubric,
         options: Option<RequestOptions>,
-    ) -> Result<SessionEvent> {
-        let event = SendEvent::UserDefineOutcome { outcome };
-        self.send(event, options).await
+    ) -> Result<SendSessionEvents> {
+        self.send(SendEvent::define_outcome(description, rubric), options)
+            .await
     }
 
-    /// Inject a system message mid-session.
+    /// Add an instruction with system-prompt authority.
     pub async fn system_message(
         &self,
         text: impl Into<String>,
         options: Option<RequestOptions>,
-    ) -> Result<SessionEvent> {
+    ) -> Result<SendSessionEvents> {
         self.send(SendEvent::system(text), options).await
     }
 }
 
-/// Schema verified 2026-10-03 against Anthropic SDK revision
-/// 18f25547f20cf5f01da69ac611e700e3bc9ebf21, sessions/user-message params.
-fn validate_send_event(event: &SendEvent) -> Result<()> {
-    use crate::models::common::{ContentBlock, DocumentSource};
-    if let SendEvent::UserMessage { content } = event {
-        for block in content {
-            // Check typed field collisions and malformed known constructors
-            // without applying the broader Messages role union to sessions.
-            let wire = serde_json::to_value(block)?;
-            let checked = ContentBlock::raw(wire)?;
-            match checked {
-                ContentBlock::Text { .. }
-                | ContentBlock::Image { .. }
-                | ContentBlock::Unknown(_) => {}
-                ContentBlock::Document {
-                    source: DocumentSource::Content { .. },
-                    ..
-                } => {
-                    return Err(crate::AnthropicError::invalid_input("Managed Agents user messages do not accept inline document content sources"));
-                }
-                ContentBlock::Document { .. } => {}
-                _ => {
-                    return Err(crate::AnthropicError::invalid_input(
-                        "unsupported known block in Managed Agents user message",
-                    ))
-                }
-            }
-        }
-    }
-    Ok(())
+pub(super) async fn open_stream(
+    resource: &Resource,
+    path: &str,
+    event_deltas: &[EventDeltaType],
+    options: Option<RequestOptions>,
+) -> Result<SessionEventStream> {
+    let path = with_query(
+        path,
+        Some(&serde_json::json!({ "event_deltas": event_deltas })),
+    )?;
+    let response = resource
+        .client()
+        .request_stream(HttpMethod::Get, &path, None, resource.options(options))
+        .await?;
+    SessionEventStream::new(response).await
 }
 
-/// Validate a raw initial event without rewriting its optional/unknown fields.
-pub(super) fn validate_initial_event(event: &serde_json::Value) -> Result<()> {
-    crate::models::common::RawContentBlock::new(event.clone())?;
-    if event.get("type").and_then(serde_json::Value::as_str) == Some("user.message") {
-        let typed: SendEvent = serde_json::from_value(event.clone()).map_err(|_| {
-            crate::AnthropicError::invalid_input("malformed Managed Agents initial user message")
-        })?;
-        validate_send_event(&typed)?;
+/// Refuse events that the SDK knows and the API would not accept.
+///
+/// Raw events ([`SendEvent::Unknown`]) are checked too, but sent as they are.
+/// Serialize a request that can hold `initial_events`, and check those in the
+/// body, however they got there. A body without them passes.
+pub(super) fn body_with_initial_events(request: &impl Serialize) -> Result<Value> {
+    let body = serde_json::to_value(request)?;
+    if let Some(events) = body.get("initial_events") {
+        if !events.is_array() {
+            return Err(AnthropicError::invalid_input(
+                "initial_events must be an array",
+            ));
+        }
+        let events = Vec::<SendEvent>::deserialize(events)
+            .map_err(|error| AnthropicError::invalid_input(format!("initial_events: {error}")))?;
+        events.iter().try_for_each(validate_send_event)?;
+    }
+    Ok(body)
+}
+
+fn validate_send_event(event: &SendEvent) -> Result<()> {
+    match event {
+        SendEvent::UserMessage { content } => validate_user_content(content),
+        SendEvent::Unknown(raw) => {
+            let event = serde_json::from_value(raw.clone()).map_err(|error| {
+                AnthropicError::invalid_input(format!("malformed session event: {error}"))
+            })?;
+            match event {
+                SendEvent::Unknown(_) => Ok(()),
+                known => validate_send_event(&known),
+            }
+        }
+        _ => Ok(()),
+    }
+}
+
+fn validate_user_content(content: &[ContentBlock]) -> Result<()> {
+    for block in content {
+        // Reading the block back also finds known blocks that were built from
+        // malformed JSON.
+        match ContentBlock::raw(serde_json::to_value(block)?)? {
+            ContentBlock::Text { .. } | ContentBlock::Image { .. } | ContentBlock::Unknown(_) => {}
+            ContentBlock::Document { source, .. } => {
+                if matches!(source, DocumentSource::Content { .. }) {
+                    return Err(AnthropicError::invalid_input(
+                        "Managed Agents user messages do not accept inline document content sources",
+                    ));
+                }
+            }
+            _ => {
+                return Err(AnthropicError::invalid_input(
+                    "unsupported known block in Managed Agents user message",
+                ))
+            }
+        }
     }
     Ok(())
 }

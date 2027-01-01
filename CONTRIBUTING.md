@@ -27,14 +27,15 @@ issue, test, commit, or pull request.
    git remote add upstream https://github.com/ThreatFlux/anthropic_rust_sdk.git
    ```
 
-2. Install the declared MSRV and useful components:
+2. Install [rustup](https://rustup.rs). [rust-toolchain.toml](rust-toolchain.toml)
+   selects the development toolchain, with rustfmt and clippy, for Cargo commands
+   in the checkout. It is newer than the MSRV, which is `rust-version` in
+   `Cargo.toml`. To check a change against the MSRV as CI does:
 
    ```bash
-   rustup toolchain install 1.101.0 --profile minimal --component rustfmt,clippy
+   rustup toolchain install "$(python3 scripts/check_docs.py --print-msrv)" --profile minimal
+   make ci-msrv
    ```
-
-   [rust-toolchain.toml](rust-toolchain.toml) selects this exact toolchain for
-   local Cargo commands.
 
 3. Create a branch:
 
@@ -42,28 +43,34 @@ issue, test, commit, or pull request.
    git switch -c feature/short-description
    ```
 
-No API key is needed for the unit and mock-server test paths. Set live
-credentials only when deliberately running opt-in real API tests.
+No API key is needed for the unit and mock-server tests. Leave
+`ANTHROPIC_API_KEY` and `ANTHROPIC_ADMIN_KEY` unset for them: some tests in
+`integration_suite` and `e2e_test` call the live API whenever a key is set,
+without any Cargo feature.
 
 ## Validation
 
 Run the checks relevant to the change. The standard credential-free set is:
 
 ```bash
-cargo +1.101.0 fmt --all -- --check
-cargo +1.101.0 clippy --all-targets --all-features -- -D warnings
-cargo +1.101.0 test --test unit_suite
-cargo +1.101.0 test --test integration_suite
-cargo +1.101.0 test --doc --all-features
-RUSTDOCFLAGS="-D warnings" cargo +1.101.0 doc --no-deps --all-features
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test --test unit_suite
+cargo test --test integration_suite
+cargo test --doc --all-features
+RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features --document-private-items
 python3 scripts/check_docs.py
 ```
+
+`make ci` runs all of this, the audit, license and MSRV checks, and the example
+builds. It needs `cargo-audit` and `cargo-deny`, which `make install` installs,
+and the MSRV toolchain.
 
 When changing TLS features, validate both supported configurations:
 
 ```bash
-cargo +1.101.0 check --no-default-features --features native-tls
-cargo +1.101.0 check --no-default-features --features rustls-tls
+cargo check --no-default-features --features native-tls
+cargo check --no-default-features --features rustls-tls
 ```
 
 Run `cargo audit` and `cargo deny check` for dependency or release changes when
@@ -72,12 +79,13 @@ system and toolchain matrix.
 
 ## Live API tests
 
-Live tests are opt-in because they can consume account quota, create remote
-resources, and incur charges:
+Live tests can consume account quota, create remote resources, and incur
+charges. `real_api_suite` needs the Cargo feature, a key, and
+`RUN_REAL_API_TESTS=true`; without the last two its tests skip and still pass:
 
 ```bash
 export ANTHROPIC_API_KEY="dedicated-test-key"
-cargo +1.101.0 test --features real_api_tests --test real_api_suite
+RUN_REAL_API_TESTS=true cargo test --features real_api_tests --test real_api_suite
 ```
 
 Some end-to-end tests are also marked `#[ignore]`. Read the test before adding
@@ -168,7 +176,10 @@ Releases are managed by Release Please and the workflows under
 1. Conventional commits merged to `main` feed the release pull request.
    `feat` and `fix` commits are releasable; `ci`, `build`, `chore`, `docs` and
    `test` commits are not.
-2. The release pull request updates the crate version and changelog.
+2. The release pull request updates the crate version and changelog. Before 1.0
+   a breaking change bumps the minor version, and `feat` and `fix` bump the patch
+   version. To choose another version, put a `Release-As: X.Y.Z` footer in a
+   commit and keep it when squash merging.
    Release Please opens it with the organization's `threatflux-automation`
    GitHub App token, so the pull request runs CI like any other. If a run
    has no App token, Release Please falls back to `GITHUB_TOKEN` and the

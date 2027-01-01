@@ -177,3 +177,74 @@ async fn unknown_replay_and_compaction_need_explicit_policies() {
         }
     }
 }
+
+#[tokio::test]
+async fn a_call_that_never_started_is_answered_whatever_ends_the_run() {
+    let calls = |second: &str| {
+        vec![
+            tool_call("a", "calculate", json!({"value":1})),
+            tool_call("b", second, json!({"value":2})),
+        ]
+    };
+    for (case, second, reason) in [
+        ("max_tokens", "calculate", "max_tokens"),
+        ("refusal", "calculate", "refusal"),
+        ("call limit", "calculate", "tool_use"),
+        ("invalid call", "unknown", "tool_use"),
+        ("hook", "calculate", "tool_use"),
+        ("cancelled", "calculate", "tool_use"),
+    ] {
+        let server = MockServer::start().await;
+        sequence(&server, vec![response(calls(second), Some(reason))]).await;
+        let mut options = ToolRunnerOptions::default();
+        if case == "call limit" {
+            options.max_tool_calls = 1;
+        }
+        let cancellation = ToolRunnerCancellation::new();
+        let token = cancellation.clone();
+        let result = runner(&server, counting_registry(Arc::default()), options)
+            .with_cancellation(cancellation)
+            .with_execution_hook(move |_| {
+                if case == "cancelled" {
+                    token.cancel();
+                }
+                async move {
+                    match case {
+                        "hook" => Err(AnthropicError::invalid_input("denied")),
+                        _ => Ok(()),
+                    }
+                }
+            })
+            .run(request(), None)
+            .await;
+        assert!(result.started_calls.is_empty(), "{case}");
+        let answers = serde_json::to_value(&result.messages.last().unwrap().content).unwrap();
+        let expected = json!([unstarted("a", "calculate"), unstarted("b", second)]);
+        assert_eq!(answers, expected, "{case}");
+        assert_every_call_is_answered(&result, case);
+        // The snapshot keeps what the model sent.
+        assert_eq!(result.responses[0].content.len(), 2, "{case}");
+    }
+}
+
+/// A callback that started may have done its work, so the runner doesn't answer
+/// for it. The caller finds the ID in `started_calls`.
+#[tokio::test]
+async fn only_the_call_that_started_is_left_to_the_caller() {
+    let server = MockServer::start().await;
+    let calls = ["a", "b"].map(|id| tool_call(id, "calculate", json!({"value":1})));
+    sequence(&server, vec![response(calls.into(), Some("tool_use"))]).await;
+    let mut registry = ToolRegistry::new();
+    registry
+        .register_typed::<Input, _, _>(tool("calculate"), |_| async {
+            Err(AnthropicError::invalid_input("private callback detail"))
+        })
+        .unwrap();
+    let result = runner(&server, registry, ToolRunnerOptions::default())
+        .run(request(), None)
+        .await;
+    assert_eq!(result.termination, ToolRunnerTermination::CallbackFailed);
+    assert_eq!(result.started_calls, ["a"]);
+    let answers = serde_json::to_value(&result.messages.last().unwrap().content).unwrap();
+    assert_eq!(answers, json!([unstarted("b", "calculate")]));
+}

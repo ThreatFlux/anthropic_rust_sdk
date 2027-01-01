@@ -1,6 +1,8 @@
 //! Integration tests for the Threatflux SDK
 //!
 //! These tests use mocked HTTP responses and don't require real API credentials.
+//! The `legacy_*` modules below are the exception: they call the live API whenever
+//! `ANTHROPIC_API_KEY` or `ANTHROPIC_ADMIN_KEY` is set, and skip otherwise.
 //! For tests with real API credentials, see the real_api tests.
 
 // Import all integration test modules
@@ -8,10 +10,6 @@ mod admin_test;
 mod batches_test;
 mod e2e_test;
 mod files_test;
-mod managed_agents_more_test;
-mod managed_agents_sub2_test;
-mod managed_agents_sub_test;
-mod managed_agents_test;
 mod messages_test;
 mod models_test;
 
