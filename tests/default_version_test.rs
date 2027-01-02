@@ -3,7 +3,7 @@
 use serde_json::{json, Value};
 use threatflux_anthropic_sdk::{
     builders::{BatchBuilder, ParameterBuilder},
-    config::models::{HAIKU_4_5, SONNET_4_6},
+    config::models::{HAIKU_4_5, HAIKU_5_5, SONNET_4_6},
     types::HttpMethod,
     ApiVersion, Client, Config, MessageBuilder, MessageRequest, OAuthAdminClient, OAuthConfig,
     RequestOptions,
@@ -178,6 +178,42 @@ async fn your_value_goes_before_the_one_of_a_preset() {
     assert_eq!(body["top_p"].as_f64().unwrap() as f32, 0.95);
 }
 
+/// A preset for a model that takes its values, then sent to one that does not.
+fn retargeted() -> MessageRequest {
+    MessageBuilder::new()
+        .model(SONNET_4_6)
+        .creative()
+        .user("Hi")
+        .build()
+        .model(HAIKU_5_5)
+}
+
+#[tokio::test]
+async fn a_preset_follows_the_model_that_the_request_names_last() {
+    let server = message_server().await;
+    let client = Client::new(config(&server).with_api_version(ApiVersion::V2023_06_01));
+    let messages = client.messages();
+    messages.create(retargeted(), None).await.unwrap();
+    // Your own value still goes to the model you chose.
+    let explicit = retargeted().temperature(1.0);
+    messages.create(explicit, None).await.unwrap();
+    // The values are there again for a model that takes them.
+    let back = retargeted().model(SONNET_4_6);
+    messages.create(back, None).await.unwrap();
+
+    let requests = server.received_requests().await.unwrap();
+    let sent: Vec<_> = requests
+        .iter()
+        .map(|request| sampling(&request.body_json().unwrap()))
+        .collect();
+    let (neither, yours, both) = (
+        [false, false, false],
+        [true, false, false],
+        [true, true, false],
+    );
+    assert_eq!(sent, [neither, yours, both]);
+}
+
 #[tokio::test]
 async fn a_batch_of_presets_follows_the_version() {
     let server = server(json!({
@@ -190,6 +226,7 @@ async fn a_batch_of_presets_follows_the_version() {
     let batch = BatchBuilder::new()
         .add_creative("a", SONNET_4_6, "Hi", 100)
         .add_analytical("b", HAIKU_4_5, "Hi", 100)
+        .add_request("c", retargeted())
         .build_validated()
         .unwrap();
     let batches = Client::new(config(&server)).message_batches();
@@ -203,7 +240,8 @@ async fn a_batch_of_presets_follows_the_version() {
         let body: Value = request.body_json().unwrap();
         for item in body["requests"].as_array().unwrap() {
             let params = &item["params"];
-            assert_eq!(sampling(params), [expected.1, expected.1, false]);
+            let sends = expected.1 && params["model"] != HAIKU_5_5;
+            assert_eq!(sampling(params), [sends, sends, false]);
             assert!(params.get("preset_sampling").is_none());
         }
     }

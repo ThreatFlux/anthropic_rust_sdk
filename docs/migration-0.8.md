@@ -72,5 +72,10 @@ whichever API version you use: `preset_sampling: PresetSampling::default()`.
 `MessageRequest::new` and the builders set it for you.
 
 The client never sends the field, but a request that you serialize yourself has it when
-a preset set it, so that a saved request can be restored. If you send that JSON without
-this SDK's client, remove `preset_sampling` from it.
+a preset set it, so that a saved request can be restored. The API does not accept it.
+If you send that JSON without this SDK's client, take `preset_sampling` out first:
+
+- Under `2026-10-21`, discard it.
+- Under `2023-06-01`, move its `temperature` and `top_p` to the top level, each only
+  if the request does not have that value already. Discard them if the request now
+  names a model that rejects sampling values, such as Claude Haiku 5.5.

@@ -770,9 +770,10 @@ pub struct MessageRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_timeout_minutes: Option<u32>,
     /// Values of a builder preset for `temperature` and `top_p`. Under API version
-    /// `2023-06-01` the client sends them where the field of the same name is unset.
-    /// Other versions leave them out, while `2026-10-21` refuses a value in the field
-    /// itself. A saved request keeps them, and the API never gets this field.
+    /// `2023-06-01` the client sends them where the field of the same name is unset,
+    /// if the model is known to accept them. Other versions leave them out, while
+    /// `2026-10-21` refuses a value in the field itself. A saved request keeps them,
+    /// and the API never gets this field.
     #[serde(default, skip_serializing_if = "PresetSampling::is_empty")]
     pub preset_sampling: PresetSampling,
     /// Request parameters this SDK does not model, sent as they are
@@ -905,9 +906,13 @@ impl MessageRequest {
     }
 
     /// The temperature and top-p for API version `2023-06-01`: what you set, or else
-    /// what a preset chose.
+    /// what a preset chose, if the model the request names now takes sampling values.
     pub(crate) fn sampling_with_preset(&self) -> (Option<f32>, Option<f32>) {
-        let preset = self.preset_sampling;
+        let preset = if crate::config::models::is_known_to_accept_sampling(&self.model) {
+            self.preset_sampling
+        } else {
+            PresetSampling::default()
+        };
         (
             self.temperature.or(preset.temperature),
             self.top_p.or(preset.top_p),
