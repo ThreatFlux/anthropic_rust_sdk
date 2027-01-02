@@ -186,7 +186,7 @@ Releases are managed by Release Please and the workflows under
    workflow logs a warning. CI on a pull request opened that way waits for a
    maintainer to approve the runs; approve them before merging.
 3. Merging it creates the tag and GitHub release.
-4. The same `release.yml` run then builds the helper binaries for Linux
+4. The same `release.yml` run then builds the `test_api` helper for Linux
    (glibc and musl), macOS and Windows, generates a CycloneDX SBOM, publishes
    the crate to crates.io, pushes the GHCR image
    `ghcr.io/threatflux/anthropic-rust-sdk`, and attaches the archives,

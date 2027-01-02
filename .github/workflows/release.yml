@@ -2,7 +2,7 @@ name: Release
 
 # Release Please owns versions, the changelog, tags and GitHub Releases: every
 # push to main runs it, and merging its release pull request creates the tag
-# and the Release. This workflow then builds the helper binaries for every
+# and the Release. This workflow then builds the test_api helper for every
 # target, generates the SBOM, publishes the crate to crates.io through trusted
 # publishing (OIDC, no registry token), pushes a signed multi-arch GHCR image,
 # records build provenance attestations and attaches the assets to that
@@ -295,7 +295,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp "target/${TARGET}/release/check_my_usage" "target/${TARGET}/release/test_api" LICENSE dist/
+          cp "target/${TARGET}/release/test_api" LICENSE dist/
           tar -czf "${ARCHIVE}" -C dist .
           shasum -a 256 "${ARCHIVE}" > "${ARCHIVE}.sha256"
 
@@ -307,7 +307,7 @@ jobs:
           ARCHIVE: ${{ env.CRATE_NAME }}-${{ matrix.artifact }}.zip
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "target/$env:TARGET/release/check_my_usage.exe", "target/$env:TARGET/release/test_api.exe", LICENSE -Destination dist/
+          Copy-Item "target/$env:TARGET/release/test_api.exe", LICENSE -Destination dist/
           Compress-Archive -Path dist/* -DestinationPath $env:ARCHIVE
           $hash = (Get-FileHash $env:ARCHIVE -Algorithm SHA256).Hash.ToLowerInvariant()
           # The "<hash>  <file>" line shasum writes, with an LF ending, so
@@ -591,7 +591,7 @@ jobs:
             type=semver,pattern={{version}},value=${{ needs.prepare.outputs.tag }}
           labels: |
             org.opencontainers.image.title=ThreatFlux Anthropic Rust SDK
-            org.opencontainers.image.description=Rust SDK and helper binaries for the Anthropic API
+            org.opencontainers.image.description=Rust SDK and test_api helper for the Anthropic API
             org.opencontainers.image.vendor=ThreatFlux
 
       # Same context, lockfile and cache scope as the smoke-tested build.
@@ -715,7 +715,7 @@ jobs:
             type=raw,value=latest,enable=${{ steps.aliases.outputs.latest }}
           annotations: |
             org.opencontainers.image.title=ThreatFlux Anthropic Rust SDK
-            org.opencontainers.image.description=Rust SDK and helper binaries for the Anthropic API
+            org.opencontainers.image.description=Rust SDK and test_api helper for the Anthropic API
             org.opencontainers.image.vendor=ThreatFlux
 
       # The digest comes from this create's own result, never from a tag that
