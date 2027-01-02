@@ -117,15 +117,15 @@ mod legacy_message_builder_tests {
             .model("claude-sonnet-4-6")
             .code_generation()
             .build();
-        assert!(code.temperature.unwrap() < 0.2);
+        assert!(code.preset_sampling.temperature.unwrap() < 0.2);
         assert!(code.stop_sequences.is_some());
 
         // The default model (Claude Haiku 5.5) rejects sampling parameters, so
         // the preset keeps its stop sequences and max_tokens but omits them.
         let code = MessageBuilder::new().code_generation().build();
         assert_eq!(code.model, "claude-haiku-5-5");
+        assert!(code.preset_sampling.is_empty());
         assert_eq!(code.temperature, None);
-        assert_eq!(code.top_p, None);
         assert!(code.stop_sequences.is_some());
     }
 

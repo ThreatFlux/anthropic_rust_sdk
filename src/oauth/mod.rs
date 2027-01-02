@@ -296,9 +296,11 @@ impl OAuthAdminClient {
             .map_err(|_| AnthropicError::auth("Invalid bearer credential header"))?;
         auth.set_sensitive(true);
         headers.insert(reqwest::header::AUTHORIZATION, auth);
+        let configured = trim_header_value(self.inner.config.api_version.as_str());
+        let version = options.header("anthropic-version")?.unwrap_or(configured);
         headers.insert(
             "anthropic-version",
-            HeaderValue::from_str(trim_header_value(self.inner.config.api_version.as_str()))
+            HeaderValue::from_str(version)
                 .map_err(|_| AnthropicError::config("Invalid API version"))?,
         );
         headers.insert(

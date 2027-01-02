@@ -655,13 +655,22 @@ impl BillingPolicy {
     }
 }
 
-/// The sampling values of a [`MessageRequest`] that a builder preset chose.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+/// Sampling values that a builder preset chose for a [`MessageRequest`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct PresetSampling {
     /// The preset's temperature
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub temperature: Option<f32>,
     /// The preset's top-p
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub top_p: Option<f32>,
+}
+
+impl PresetSampling {
+    /// Whether no value is set.
+    pub fn is_empty(&self) -> bool {
+        self.temperature.is_none() && self.top_p.is_none()
+    }
 }
 
 /// Request to create a message
@@ -760,10 +769,11 @@ pub struct MessageRequest {
     /// How long the server works on the request: 15 to 60 minutes
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_timeout_minutes: Option<u32>,
-    /// Which of `temperature` and `top_p` a builder preset chose. It is not sent.
-    /// An API version without sampling parameters leaves those values out, where
-    /// it refuses a value that you set.
-    #[serde(skip)]
+    /// Values of a builder preset for `temperature` and `top_p`. Under API version
+    /// `2023-06-01` the client sends them where the field of the same name is unset.
+    /// Other versions leave them out, while `2026-10-21` refuses a value in the field
+    /// itself. A saved request keeps them, and the API never gets this field.
+    #[serde(default, skip_serializing_if = "PresetSampling::is_empty")]
     pub preset_sampling: PresetSampling,
     /// Request parameters this SDK does not model, sent as they are
     #[serde(flatten, default)]
@@ -885,26 +895,23 @@ impl MessageRequest {
     /// Set temperature. API version `2026-10-21`, the default, has no such parameter.
     pub fn temperature(mut self, temperature: f32) -> Self {
         self.temperature = Some(temperature.clamp(0.0, 1.0));
-        self.preset_sampling.temperature = None;
         self
     }
 
     /// Set top-p. API version `2026-10-21`, the default, has no such parameter.
     pub fn top_p(mut self, top_p: f32) -> Self {
         self.top_p = Some(top_p.clamp(0.0, 1.0));
-        self.preset_sampling.top_p = None;
         self
     }
 
-    /// Leave out the sampling values that a preset chose and nobody changed since.
-    pub(crate) fn drop_preset_sampling(&mut self) {
-        let preset = std::mem::take(&mut self.preset_sampling);
-        if preset.temperature.is_some() && self.temperature == preset.temperature {
-            self.temperature = None;
-        }
-        if preset.top_p.is_some() && self.top_p == preset.top_p {
-            self.top_p = None;
-        }
+    /// The temperature and top-p for API version `2023-06-01`: what you set, or else
+    /// what a preset chose.
+    pub(crate) fn sampling_with_preset(&self) -> (Option<f32>, Option<f32>) {
+        let preset = self.preset_sampling;
+        (
+            self.temperature.or(preset.temperature),
+            self.top_p.or(preset.top_p),
+        )
     }
 
     /// Set top-k. API version `2026-10-21`, the default, has no such parameter.

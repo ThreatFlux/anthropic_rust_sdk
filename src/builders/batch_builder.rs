@@ -288,7 +288,8 @@ impl BatchBuilder {
             )?;
 
             // Validate temperature and top_p if present
-            if let Some(temp) = request.params.temperature {
+            let (temperature, top_p) = request.params.sampling_with_preset();
+            if let Some(temp) = temperature {
                 ValidationUtils::validate_temperature(temp).map_err(|e| {
                     crate::error::AnthropicError::invalid_input(format!(
                         "Request {}: {}",
@@ -297,7 +298,7 @@ impl BatchBuilder {
                 })?;
             }
 
-            if let Some(top_p) = request.params.top_p {
+            if let Some(top_p) = top_p {
                 ValidationUtils::validate_top_p(top_p).map_err(|e| {
                     crate::error::AnthropicError::invalid_input(format!(
                         "Request {}: {}",
@@ -309,8 +310,8 @@ impl BatchBuilder {
             // Validate Claude 4 constraints
             ValidationUtils::validate_claude_4_constraints(
                 &request.params.model,
-                request.params.temperature,
-                request.params.top_p,
+                temperature,
+                top_p,
             )
             .map_err(|e| {
                 crate::error::AnthropicError::invalid_input(format!(

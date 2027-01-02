@@ -7,14 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## 0.8.0 in detail
 
-To stay on API version `2023-06-01`, set it on the configuration. Nothing else
-in this release needs a change then:
+To stay on API version `2023-06-01`, set it on the configuration:
 
 ```rust
 let config = Config::new(api_key)?.with_api_version(ApiVersion::V2023_06_01);
 ```
 
-For `OAuthAdminClient`, set `OAuthConfig::api_version` to the same value.
+For `OAuthAdminClient`, set `OAuthConfig::api_version` to the same value. Requests and
+responses are then those of 0.7. Code that writes a `MessageRequest` struct literal, or
+reads the sampling values of a built preset, still needs the change described below.
 
 The new default was tested against mock servers and the examples of the published
 API reference, not against the live service.
@@ -30,9 +31,10 @@ API reference, not against the live service.
 - **Breaking:** by default, `ApiKey::workspace_id` is `None` for every key. Use
   `ApiKey::workspace()`.
 - **Breaking:** `MessageRequest` has a new field, `preset_sampling`, which a struct literal
-  must set.
-- Builder presets such as `creative()` keep working on every model. Their sampling values
-  are left out under `2026-10-21`.
+  must set. It holds the temperature and top-p of a builder preset such as `creative()`.
+  `temperature` and `top_p` stay `None` after a preset.
+- The client sends the sampling values of a preset only under `2023-06-01`, so presets
+  that worked before keep working with the new default.
 
 ### Added
 

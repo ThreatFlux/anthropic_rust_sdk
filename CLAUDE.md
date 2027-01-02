@@ -155,8 +155,9 @@ Model identifiers are available in `src/config.rs` (`config::models`):
 - `models::retirement_date` holds the retirement dates.
 
 The API version is `2026-10-21` (`API_VERSION`, `ApiVersion::default()`) unless
-`Config::with_api_version` or `OAuthConfig::api_version` selects `ApiVersion::V2023_06_01`. Under
-`2026-10-21` no model takes sampling parameters: the client drops the ones of a preset and refuses
+`Config::with_api_version`, `OAuthConfig::api_version` or the `anthropic-version` header of a
+request's `RequestOptions` selects another. Under `2026-10-21` no model takes sampling parameters:
+the client leaves out the ones of a preset (`MessageRequest::preset_sampling`) and refuses
 explicit ones.
 
 Beta API modules are Managed Agents, Dreams, MCP Tunnels and several of the organization clients.

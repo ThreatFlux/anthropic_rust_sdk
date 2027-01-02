@@ -105,45 +105,81 @@ async fn oauth_administration_follows_its_own_configuration() {
     let sent: Vec<_> = requests.iter().map(version).collect();
     assert_eq!(sent, [LATEST, OLDER, OLDER]);
 
+    // A version that can't be sent matters only when nothing replaces it.
     config.api_version = "2026-10-21\n".into();
     let client = OAuthAdminClient::new("sk-ant-oat01-test", config).unwrap();
+    let path = "/organizations/users";
     let error = client
-        .request::<Value>(HttpMethod::Get, "/organizations/users", None, None)
+        .request::<Value>(HttpMethod::Get, path, None, None)
         .await
         .unwrap_err();
     assert!(error.to_string().contains("Invalid API version"), "{error}");
+    let older = RequestOptions::new().with_header("anthropic-version", OLDER);
+    let replaced = client.request::<Value>(HttpMethod::Get, path, None, Some(older));
+    replaced.await.unwrap();
 }
 
 #[tokio::test]
-async fn a_preset_works_under_both_versions() {
+async fn a_preset_works_under_both_versions_and_when_saved() {
     let server = message_server().await;
+    let versions = [
+        ApiVersion::V2026_10_21,
+        ApiVersion::V2023_06_01,
+        // Only the version known to take sampling values gets those of a preset.
+        "2099-01-01".into(),
+    ];
     for model in [SONNET_4_6, HAIKU_4_5] {
-        let preset = MessageBuilder::new()
+        let built = MessageBuilder::new()
             .model(model)
             .creative()
             .user("Hi")
             .build_validated()
             .unwrap();
-        for api_version in [ApiVersion::V2026_10_21, ApiVersion::V2023_06_01] {
-            let client = Client::new(config(&server).with_api_version(api_version));
-            client
-                .messages()
-                .create(preset.clone(), None)
-                .await
-                .unwrap();
+        let saved = serde_json::to_vec(&built).unwrap();
+        let restored: MessageRequest = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(restored, built);
+        for preset in [built, restored] {
+            for api_version in versions.clone() {
+                let client = Client::new(config(&server).with_api_version(api_version));
+                let sent = client.messages().create(preset.clone(), None).await;
+                sent.unwrap();
+            }
         }
     }
-    for pair in server.received_requests().await.unwrap().chunks(2) {
-        let bodies: Vec<Value> = pair.iter().map(|sent| sent.body_json().unwrap()).collect();
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 12);
+    for group in requests.chunks(3) {
+        let bodies: Vec<Value> = group.iter().map(|sent| sent.body_json().unwrap()).collect();
         assert_eq!(sampling(&bodies[0]), [false, false, false]);
-        assert_eq!(sampling(&bodies[1]), [true, true, false]);
-        assert_eq!(bodies[0]["max_tokens"], 2000);
-        assert!(bodies[1].get("preset_sampling").is_none());
+        assert_eq!(bodies[1]["temperature"].as_f64().unwrap() as f32, 0.9);
+        assert_eq!(bodies[1]["top_p"].as_f64().unwrap() as f32, 0.95);
+        assert_eq!(sampling(&bodies[2]), [false, false, false]);
+        for body in bodies {
+            assert_eq!(body["max_tokens"], 2000);
+            assert!(body.get("preset_sampling").is_none());
+        }
     }
 }
 
 #[tokio::test]
-async fn a_batch_of_presets_is_accepted_by_default() {
+async fn your_value_goes_before_the_one_of_a_preset() {
+    let server = message_server().await;
+    let client = Client::new(config(&server).with_api_version(ApiVersion::V2023_06_01));
+    let request = MessageBuilder::new()
+        .model(SONNET_4_6)
+        .creative()
+        .temperature(0.2)
+        .user("Hi")
+        .build();
+    client.messages().create(request, None).await.unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let body: Value = requests[0].body_json().unwrap();
+    assert_eq!(body["temperature"].as_f64().unwrap() as f32, 0.2);
+    assert_eq!(body["top_p"].as_f64().unwrap() as f32, 0.95);
+}
+
+#[tokio::test]
+async fn a_batch_of_presets_follows_the_version() {
     let server = server(json!({
         "id": "msgbatch_01", "type": "message_batch", "processing_status": "in_progress",
         "request_counts": {"processing": 1, "succeeded": 0, "errored": 0, "canceled": 0, "expired": 0},
@@ -156,13 +192,20 @@ async fn a_batch_of_presets_is_accepted_by_default() {
         .add_analytical("b", HAIKU_4_5, "Hi", 100)
         .build_validated()
         .unwrap();
-    let client = Client::new(config(&server));
-    client.message_batches().create(batch, None).await.unwrap();
+    let batches = Client::new(config(&server)).message_batches();
+    batches.create(batch.clone(), None).await.unwrap();
+    let older = RequestOptions::new().with_header("anthropic-version", OLDER);
+    batches.create(batch, Some(older)).await.unwrap();
+
     let requests = server.received_requests().await.unwrap();
-    assert_eq!(version(&requests[0]), LATEST);
-    let body: Value = requests[0].body_json().unwrap();
-    for item in body["requests"].as_array().unwrap() {
-        assert_eq!(sampling(&item["params"]), [false, false, false]);
+    for (request, expected) in requests.iter().zip([(LATEST, false), (OLDER, true)]) {
+        assert_eq!(version(request), expected.0);
+        let body: Value = request.body_json().unwrap();
+        for item in body["requests"].as_array().unwrap() {
+            let params = &item["params"];
+            assert_eq!(sampling(params), [expected.1, expected.1, false]);
+            assert!(params.get("preset_sampling").is_none());
+        }
     }
 }
 
@@ -176,15 +219,20 @@ async fn a_value_you_set_is_refused_and_never_dropped() {
             .creative()
             .user("Hi")
     };
-    // The preset's own numbers count as yours once you set them.
-    let mut changed = preset().build();
-    changed.temperature = Some(0.5);
+    // Setting a field counts as your choice, the numbers of the preset included.
+    let assigned = |temperature, top_p| {
+        let mut request = preset().build();
+        (request.temperature, request.top_p) = (temperature, top_p);
+        request
+    };
     for (request, name) in [
         (preset().temperature(0.9).build(), "temperature"),
         (preset().build().temperature(0.9), "temperature"),
-        (changed, "temperature"),
+        (assigned(Some(0.5), None), "temperature"),
+        (assigned(Some(0.9), None), "temperature"),
         (preset().top_p(0.95).build(), "top_p"),
         (preset().build().top_p(0.95), "top_p"),
+        (assigned(None, Some(0.95)), "top_p"),
         (preset().top_k(5).build(), "top_k"),
     ] {
         let error = messages.create(request, None).await.unwrap_err();

@@ -84,7 +84,7 @@ mod message_builder_tests {
             .creative()
             .build();
 
-        assert!(creative.temperature.unwrap() > 0.8);
+        assert!(creative.preset_sampling.temperature.unwrap() > 0.8);
 
         // Analytical preset
         let analytical = MessageBuilder::new()
@@ -94,7 +94,7 @@ mod message_builder_tests {
             .analytical()
             .build();
 
-        assert!(analytical.temperature.unwrap() < 0.4);
+        assert!(analytical.preset_sampling.temperature.unwrap() < 0.4);
 
         // Code generation preset
         let code = MessageBuilder::new()
@@ -104,7 +104,7 @@ mod message_builder_tests {
             .code_generation()
             .build();
 
-        assert!(code.temperature.unwrap() < 0.2);
+        assert!(code.preset_sampling.temperature.unwrap() < 0.2);
         assert!(code.stop_sequences.is_some());
         assert!(code
             .stop_sequences
@@ -546,13 +546,21 @@ mod batch_builder_tests {
         // Check all have expected parameters
         for request in &batch.requests {
             assert_eq!(request.params.model, "claude-3-5-haiku-20241022");
-            assert!(request.params.temperature.is_some());
-            assert!(request.params.top_p.is_some());
+            assert!(request.params.preset_sampling.temperature.is_some());
+            assert!(request.params.preset_sampling.top_p.is_some());
         }
 
         // Verify creative has higher temperature
-        let creative_temp = batch.requests[0].params.temperature.unwrap();
-        let analytical_temp = batch.requests[1].params.temperature.unwrap();
+        let creative_temp = batch.requests[0]
+            .params
+            .preset_sampling
+            .temperature
+            .unwrap();
+        let analytical_temp = batch.requests[1]
+            .params
+            .preset_sampling
+            .temperature
+            .unwrap();
         assert!(creative_temp > analytical_temp);
     }
 
@@ -623,8 +631,8 @@ mod common_traits_tests {
         let builder = builder.creative();
         let request = builder.build();
 
-        assert_eq!(request.temperature, Some(0.9));
-        assert_eq!(request.top_p, Some(0.95));
+        assert_eq!(request.preset_sampling.temperature, Some(0.9));
+        assert_eq!(request.preset_sampling.top_p, Some(0.95));
         assert_eq!(request.max_tokens, 2000);
     }
 
@@ -740,21 +748,21 @@ mod common_traits_tests {
 
         // Test each preset
         let creative_request = builder.clone().with_preset(PresetConfig::CREATIVE).build();
-        assert_eq!(creative_request.temperature, Some(0.9));
+        assert_eq!(creative_request.preset_sampling.temperature, Some(0.9));
         assert_eq!(creative_request.max_tokens, 2000);
 
         let analytical_request = builder
             .clone()
             .with_preset(PresetConfig::ANALYTICAL)
             .build();
-        assert_eq!(analytical_request.temperature, Some(0.3));
+        assert_eq!(analytical_request.preset_sampling.temperature, Some(0.3));
         assert_eq!(analytical_request.max_tokens, 1500);
 
         let code_request = builder
             .clone()
             .with_preset(PresetConfig::CODE_GENERATION)
             .build();
-        assert_eq!(code_request.temperature, Some(0.1));
+        assert_eq!(code_request.preset_sampling.temperature, Some(0.1));
         assert_eq!(code_request.max_tokens, 2000);
     }
 
@@ -775,8 +783,11 @@ mod common_traits_tests {
             .creative()
             .build();
 
-        assert_eq!(old_creative.temperature, new_creative.temperature);
-        assert_eq!(old_creative.top_p, new_creative.top_p);
+        assert_eq!(
+            old_creative.temperature,
+            new_creative.preset_sampling.temperature
+        );
+        assert_eq!(old_creative.top_p, new_creative.preset_sampling.top_p);
         assert_eq!(old_creative.max_tokens, new_creative.max_tokens);
     }
 

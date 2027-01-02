@@ -8,7 +8,8 @@ reference. It was not tried against the live service.
 
 ## Keep the older version
 
-One line on the configuration keeps the requests and responses of 0.7:
+One line on the configuration keeps the requests and responses of 0.7. Your code
+may still need the change under [What the compiler reports](#what-the-compiler-reports):
 
 ```rust
 use threatflux_anthropic_sdk::{ApiVersion, Client, Config, Result};
@@ -39,16 +40,19 @@ it only for Claude 4.7 and later models.
 
 ## What changes with the new default
 
-None of this is reported by the compiler:
+The compiler reports none of this:
 
 - **Sampling parameters.** `2026-10-21` has no `temperature`, `top_p` or `top_k`
   for any model. A request or batch item that sets one returns `InvalidInput` before
   anything is sent. Remove the value, or keep the older version: no other setting
   replaces it.
 - **Presets.** `creative()`, `analytical()`, `code_generation()` and
-  `conversational()` still work. Their `temperature` and `top_p`, which went only to
-  older models such as Claude Sonnet 4.6, are left out. To send them, keep the older
-  version.
+  `conversational()` work as before, without their `temperature` and `top_p`. Those went
+  only to older models such as Claude Sonnet 4.6. To send them, keep the older version.
+- **Built presets.** The values of a preset are in `MessageRequest::preset_sampling`, and
+  `temperature` and `top_p` are `None` unless you set them. This holds under both
+  versions. To remove the values of a preset from a built request, reset
+  `preset_sampling`.
 - **Documents and citations.** A document block directly in an assistant message, or
   citations on a text block in a user message, returns `InvalidInput`. Send documents
   in user messages.
@@ -63,6 +67,10 @@ None of this is reported by the compiler:
 
 ## What the compiler reports
 
-`MessageRequest` has a new field, `preset_sampling`. It records which sampling
-values came from a preset and is not sent. A struct literal must set it;
-`MessageRequest::new` and the builders are unchanged.
+`MessageRequest` has a new field, `preset_sampling`. A struct literal must set it,
+whichever API version you use: `preset_sampling: PresetSampling::default()`.
+`MessageRequest::new` and the builders set it for you.
+
+The client never sends the field, but a request that you serialize yourself has it when
+a preset set it, so that a saved request can be restored. If you send that JSON without
+this SDK's client, remove `preset_sampling` from it.
