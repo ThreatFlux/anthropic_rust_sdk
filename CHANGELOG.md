@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0](https://github.com/ThreatFlux/anthropic_rust_sdk/compare/v0.8.0...v0.9.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* the check_my_usage binary is removed from the crate, the release archives and the helper image. Its numbers were made up; AdminApi usage reports and the Anthropic Console have the real ones. The image now runs test_api by default: with ANTHROPIC_API_KEY set it sends one short message that the account is charged for, and it exits 1 without a key or when the request fails. The library API is unchanged.
+
+### Bug Fixes
+
+* remove check_my_usage, which printed made-up usage numbers ([#131](https://github.com/ThreatFlux/anthropic_rust_sdk/issues/131)) ([352169f](https://github.com/ThreatFlux/anthropic_rust_sdk/commit/352169fb38d20aef2d8702e1fa2574ec4013edff))
+
 ## [0.8.0](https://github.com/ThreatFlux/anthropic_rust_sdk/compare/v0.7.0...v0.8.0) (2027-01-02)
 
 
