@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0](https://github.com/ThreatFlux/anthropic_rust_sdk/compare/v0.7.0...v0.8.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* the default API version is 2026-10-21 instead of 2023-06-01. To stay on 2023-06-01, use Config::with_api_version(ApiVersion::V2023_06_01), or set OAuthConfig::api_version for OAuthAdminClient. The new version has no temperature, top_p or top_k: requests that set one return InvalidInput. MessageRequest has a new public field, preset_sampling. docs/migration-0.8.md lists every change.
+
+### Features
+
+* use API version 2026-10-21 by default ([#129](https://github.com/ThreatFlux/anthropic_rust_sdk/issues/129)) ([68e44e1](https://github.com/ThreatFlux/anthropic_rust_sdk/commit/68e44e188e24b85fdd7eb02bd53ef64fb402132d))
+
 ## 0.8.0 in detail
 
 To stay on API version `2023-06-01`, set it on the configuration:
