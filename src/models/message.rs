@@ -655,6 +655,15 @@ impl BillingPolicy {
     }
 }
 
+/// The sampling values of a [`MessageRequest`] that a builder preset chose.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct PresetSampling {
+    /// The preset's temperature
+    pub temperature: Option<f32>,
+    /// The preset's top-p
+    pub top_p: Option<f32>,
+}
+
 /// Request to create a message
 ///
 /// Set a parameter that has no field here with [`MessageRequest::with_extra`].
@@ -669,13 +678,13 @@ pub struct MessageRequest {
     /// System prompt (string or cacheable text blocks)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub system: Option<SystemPrompt>,
-    /// Sampling temperature (0.0 to 1.0)
+    /// Sampling temperature (0.0 to 1.0), only under API version `2023-06-01`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub temperature: Option<f32>,
-    /// Top-p sampling parameter
+    /// Top-p sampling parameter, only under API version `2023-06-01`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub top_p: Option<f32>,
-    /// Top-k sampling parameter
+    /// Top-k sampling parameter, only under API version `2023-06-01`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub top_k: Option<u32>,
     /// Custom stop sequences
@@ -751,6 +760,11 @@ pub struct MessageRequest {
     /// How long the server works on the request: 15 to 60 minutes
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_timeout_minutes: Option<u32>,
+    /// Which of `temperature` and `top_p` a builder preset chose. It is not sent.
+    /// An API version without sampling parameters leaves those values out, where
+    /// it refuses a value that you set.
+    #[serde(skip)]
+    pub preset_sampling: PresetSampling,
     /// Request parameters this SDK does not model, sent as they are
     #[serde(flatten, default)]
     pub extra: HashMap<String, serde_json::Value>,
@@ -791,6 +805,7 @@ impl MessageRequest {
             compaction: None,
             billing_policy: None,
             server_timeout_minutes: None,
+            preset_sampling: PresetSampling::default(),
             extra: HashMap::new(),
         }
     }
@@ -867,19 +882,32 @@ impl MessageRequest {
         self
     }
 
-    /// Set temperature
+    /// Set temperature. API version `2026-10-21`, the default, has no such parameter.
     pub fn temperature(mut self, temperature: f32) -> Self {
         self.temperature = Some(temperature.clamp(0.0, 1.0));
+        self.preset_sampling.temperature = None;
         self
     }
 
-    /// Set top-p
+    /// Set top-p. API version `2026-10-21`, the default, has no such parameter.
     pub fn top_p(mut self, top_p: f32) -> Self {
         self.top_p = Some(top_p.clamp(0.0, 1.0));
+        self.preset_sampling.top_p = None;
         self
     }
 
-    /// Set top-k
+    /// Leave out the sampling values that a preset chose and nobody changed since.
+    pub(crate) fn drop_preset_sampling(&mut self) {
+        let preset = std::mem::take(&mut self.preset_sampling);
+        if preset.temperature.is_some() && self.temperature == preset.temperature {
+            self.temperature = None;
+        }
+        if preset.top_p.is_some() && self.top_p == preset.top_p {
+            self.top_p = None;
+        }
+    }
+
+    /// Set top-k. API version `2026-10-21`, the default, has no such parameter.
     pub fn top_k(mut self, top_k: u32) -> Self {
         self.top_k = Some(top_k);
         self

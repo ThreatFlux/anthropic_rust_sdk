@@ -90,6 +90,7 @@ pub(crate) fn resolve_request(request: &mut MessageRequest, version: &ApiVersion
     if *version != ApiVersion::V2026_10_21 {
         return Ok(());
     }
+    request.drop_preset_sampling();
     let sampling = [
         ("temperature", request.temperature.is_some()),
         ("top_p", request.top_p.is_some()),

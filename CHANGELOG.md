@@ -5,6 +5,41 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.8.0 in detail
+
+To stay on API version `2023-06-01`, set it on the configuration. Nothing else
+in this release needs a change then:
+
+```rust
+let config = Config::new(api_key)?.with_api_version(ApiVersion::V2023_06_01);
+```
+
+For `OAuthAdminClient`, set `OAuthConfig::api_version` to the same value.
+
+The new default was tested against mock servers and the examples of the published
+API reference, not against the live service.
+
+### Changed
+
+- **Breaking:** the default API version is `2026-10-21`, the latest stable one, for
+  `Client` and `OAuthAdminClient`. It was `2023-06-01`. `ApiVersion::default()` and both
+  `API_VERSION` constants changed with it.
+- **Breaking:** by default, a request with an explicit `temperature`, `top_p` or `top_k`
+  returns `InvalidInput`, as does one with a document block directly in an assistant
+  message or with citations on user text. The API has none of these in the new version.
+- **Breaking:** by default, `ApiKey::workspace_id` is `None` for every key. Use
+  `ApiKey::workspace()`.
+- **Breaking:** `MessageRequest` has a new field, `preset_sampling`, which a struct literal
+  must set.
+- Builder presets such as `creative()` keep working on every model. Their sampling values
+  are left out under `2026-10-21`.
+
+### Added
+
+- `OAuthConfig::api_version`.
+
+The [migration guide](docs/migration-0.8.md) has the details.
+
 ## [0.7.0](https://github.com/ThreatFlux/anthropic_rust_sdk/compare/v0.6.3...v0.7.0) (2027-01-01)
 
 

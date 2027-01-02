@@ -93,9 +93,11 @@ pipelines that need more capability, for example `models::SONNET_5_6` or
 Claude Haiku 5.5, Sonnet 5 and later, Opus 4.7 and later, and every Fable and
 Mythos model reject non-default `temperature`, `top_p` and `top_k` values.
 `build_validated()` rejects explicit ones for those models; see
-`config::models::supports_sampling_parameters`. Builder presets send their
-sampling values only to models that are known to accept them, retired ones
-included, so a model ID that the SDK does not know gets none.
+`config::models::supports_sampling_parameters`. Builder presets keep their
+sampling values only for models that are known to accept them, retired ones
+included, so a model ID that the SDK does not know gets none. The default
+[API version](#api-version) has no sampling parameters for any model, so these
+values are sent only under `2023-06-01`.
 
 To make the environment-configured value effective, apply it explicitly:
 
@@ -121,19 +123,24 @@ be retired. The Models API reports the live state in `Model::lifecycle` and
 
 ## API version
 
-The SDK sends `anthropic-version: 2023-06-01` unless the configuration names
-another version. There is no environment variable for it:
+The SDK sends `anthropic-version: 2026-10-21`, the latest stable version, unless
+the configuration names another. There is no environment variable for it. To stay
+on the version before:
 
 ```rust
 use threatflux_anthropic_sdk::{ApiVersion, Client, Config, Result};
 
-fn client_for_new_version() -> Result<Client> {
-    Client::try_new(Config::from_env()?.with_api_version(ApiVersion::V2026_10_21))
+fn client_for_older_version() -> Result<Client> {
+    Client::try_new(Config::from_env()?.with_api_version(ApiVersion::V2023_06_01))
 }
 ```
 
-To try the version on one call, set the header in its options with
-`with_header("anthropic-version", "2026-10-21")`. The local checks follow it.
+To use another version for one call, set the header in its options with
+`with_header("anthropic-version", "2023-06-01")`. The local checks follow it.
+
+Use `2023-06-01` for requests that depend on `temperature`, `top_p` or `top_k`. A
+server behind a custom base URL has to know the version too: Amazon Bedrock has
+`2026-10-21` only for Claude 4.7 and later models.
 
 The local checks read the version as it is sent. Spaces and tabs around a
 configured version or a custom header value are left out of the request.
@@ -146,8 +153,12 @@ Version `2026-10-21` has no `temperature`, `top_p` or `top_k` for any model. It
 also refuses document blocks directly in assistant messages and citations on text
 blocks in user messages. The SDK returns `InvalidInput` for these, in Messages
 and in batches, before it sends anything. Token counting checks the content only.
-An API key has a `scope` in place of `workspace_id` in this version;
-`ApiKey::workspace()` reads either. `OAuthAdminClient` keeps `2023-06-01`.
+The sampling values of a builder preset are left out instead. An API key has a
+`scope` in place of `workspace_id` in this version; `ApiKey::workspace()` reads
+either.
+
+`OAuthAdminClient` has the same default. It does not use `Config`, so set
+`OAuthConfig::api_version` for another version.
 
 ## Per-request options
 

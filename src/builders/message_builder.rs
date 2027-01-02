@@ -5,29 +5,28 @@ use crate::builders::common::{
 };
 use crate::models::{
     common::{ContentBlock, DocumentSource, ImageSource, Metadata, Role, Tool, ToolChoice},
-    message::{Message, MessageRequest, OutputConfig, OutputEffort, Resumption, ThinkingConfig},
+    message::{
+        Message, MessageRequest, OutputConfig, OutputEffort, PresetSampling, Resumption,
+        ThinkingConfig,
+    },
 };
 use std::path::Path;
 
 /// Builder for constructing message requests with a fluent API
 ///
 /// Preset sampling values (from [`ParameterBuilder::creative`] and the other
-/// presets) are resolved when the request is built: they are sent only when
-/// the final model is known to accept sampling parameters. Values set
-/// explicitly with [`MessageBuilder::temperature`], [`MessageBuilder::top_p`]
-/// or [`MessageBuilder::top_k`] are sent for any model. A preset that comes
-/// after them replaces the temperature and top-p.
+/// presets) are resolved when the request is built: they are kept only when
+/// the final model is known to accept sampling parameters. They are sent only
+/// under API version `2023-06-01`, because `2026-10-21`, the default, has no
+/// sampling parameters. Values set explicitly with [`MessageBuilder::temperature`],
+/// [`MessageBuilder::top_p`] or [`MessageBuilder::top_k`] are kept for any model,
+/// and the client refuses them under `2026-10-21`. A preset that comes after them
+/// replaces the temperature and top-p.
 #[derive(Debug, Clone)]
 pub struct MessageBuilder {
     request: MessageRequest,
-    preset_sampling: Option<PresetSampling>,
-}
-
-/// Sampling values a preset asked for, pending the final model choice.
-#[derive(Debug, Clone, Copy)]
-struct PresetSampling {
-    temperature: Option<f32>,
-    top_p: Option<f32>,
+    /// What a preset asked for, pending the final model choice.
+    preset_sampling: PresetSampling,
 }
 
 impl MessageBuilder {
@@ -35,7 +34,7 @@ impl MessageBuilder {
     pub fn new() -> Self {
         Self {
             request: MessageRequest::new(),
-            preset_sampling: None,
+            preset_sampling: PresetSampling::default(),
         }
     }
 
@@ -88,29 +87,29 @@ impl MessageBuilder {
 
     /// Set temperature. A value outside 0.0 to 1.0 becomes the nearest limit.
     ///
-    /// An explicit value is sent for any model. Current models such as the default
+    /// An explicit value is kept for any model. Current models such as the default
     /// Claude Haiku 5.5 reject non-default values; see
-    /// [`crate::config::models::supports_sampling_parameters`].
+    /// [`crate::config::models::supports_sampling_parameters`]. API version
+    /// `2026-10-21`, the default, has no sampling parameters, and the client returns
+    /// `InvalidInput` for them. Use [`crate::ApiVersion::V2023_06_01`] to send one.
     pub fn temperature(mut self, temperature: f32) -> Self {
-        self.request.temperature = Some(temperature.clamp(0.0, 1.0));
-        if let Some(preset) = self.preset_sampling.as_mut() {
-            preset.temperature = None;
-        }
+        self.request = self.request.temperature(temperature);
+        self.preset_sampling.temperature = None;
         self
     }
 
     /// Set top-p. A value outside 0.0 to 1.0 becomes the nearest limit.
     ///
-    /// An explicit value is sent for any model; see [`MessageBuilder::temperature`].
+    /// The model and API version have to accept it; see [`MessageBuilder::temperature`].
     pub fn top_p(mut self, top_p: f32) -> Self {
-        self.request.top_p = Some(top_p.clamp(0.0, 1.0));
-        if let Some(preset) = self.preset_sampling.as_mut() {
-            preset.top_p = None;
-        }
+        self.request = self.request.top_p(top_p);
+        self.preset_sampling.top_p = None;
         self
     }
 
     /// Set top-k
+    ///
+    /// The model and API version have to accept it; see [`MessageBuilder::temperature`].
     pub fn top_k(mut self, top_k: u32) -> Self {
         self.request.top_k = Some(top_k);
         self
@@ -518,18 +517,15 @@ impl MessageBuilder {
     /// Build the message request
     ///
     /// Pending preset sampling values are applied only when the model is known to
-    /// accept sampling parameters.
+    /// accept sampling parameters. The client leaves them out again under an API
+    /// version that has none.
     pub fn build(self) -> MessageRequest {
         let mut request = self.request;
-        if let Some(preset) = self.preset_sampling {
-            if crate::config::models::is_known_to_accept_sampling(&request.model) {
-                if request.temperature.is_none() {
-                    request.temperature = preset.temperature;
-                }
-                if request.top_p.is_none() {
-                    request.top_p = preset.top_p;
-                }
-            }
+        if crate::config::models::is_known_to_accept_sampling(&request.model) {
+            let preset = self.preset_sampling;
+            request.temperature = request.temperature.or(preset.temperature);
+            request.top_p = request.top_p.or(preset.top_p);
+            request.preset_sampling = preset;
         }
         request
     }
@@ -725,10 +721,10 @@ impl ParameterBuilder for MessageBuilder {
         self.request.temperature = None;
         self.request.top_p = None;
         // Normalize like the explicit setters so deferred values match them.
-        self.preset_sampling = Some(PresetSampling {
+        self.preset_sampling = PresetSampling {
             temperature: Some(preset.temperature.clamp(0.0, 1.0)),
             top_p: Some(preset.top_p.clamp(0.0, 1.0)),
-        });
+        };
         self.max_tokens(preset.max_tokens)
     }
 

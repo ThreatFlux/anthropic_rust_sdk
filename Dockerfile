@@ -59,7 +59,7 @@ RUN rustc --version --verbose && cargo --version \
 # GNU ABI is retained; native TLS uses statically linked vendored OpenSSL.
 # It replaced Debian distroless, whose glibc aborted the process on a very long
 # DNS search domain.
-FROM cgr.dev/chainguard/glibc-dynamic:latest@sha256:0a108c741a47b38a7c4d5ba28b7cbed0784c003f806a046c2ddd5ca6fdc9bde6 AS runtime
+FROM cgr.dev/chainguard/glibc-dynamic:latest@sha256:3371bb1e032be3728ed6c2d511e1304224e1ab491698b9fb931300801fa84e72 AS runtime
 
 ARG VERSION=dev
 ARG VCS_REF=unknown

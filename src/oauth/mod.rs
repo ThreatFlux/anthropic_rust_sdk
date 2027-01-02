@@ -7,9 +7,9 @@ pub mod resources;
 pub mod wif;
 
 use crate::{
-    config::Config,
+    config::{ApiVersion, Config},
     error::{AnthropicError, Result},
-    types::{HttpMethod, RequestOptions},
+    types::{trim_header_value, HttpMethod, RequestOptions},
     utils::{http::HttpClient, retry::RetryClient},
 };
 use futures::future::BoxFuture;
@@ -128,6 +128,9 @@ pub struct OAuthConfig {
     /// How long before they expire provider credentials are replaced. The next
     /// request then gets new ones first.
     pub refresh_skew: Duration,
+    /// Version of the API to use, sent as `anthropic-version`. A header in the
+    /// options of a request wins.
+    pub api_version: ApiVersion,
 }
 
 impl Default for OAuthConfig {
@@ -138,6 +141,7 @@ impl Default for OAuthConfig {
             max_retries: 3,
             user_agent: format!("threatflux-anthropic-sdk/{}", env!("CARGO_PKG_VERSION")),
             refresh_skew: Duration::from_secs(30),
+            api_version: ApiVersion::default(),
         }
     }
 }
@@ -294,7 +298,8 @@ impl OAuthAdminClient {
         headers.insert(reqwest::header::AUTHORIZATION, auth);
         headers.insert(
             "anthropic-version",
-            HeaderValue::from_static(crate::API_VERSION),
+            HeaderValue::from_str(trim_header_value(self.inner.config.api_version.as_str()))
+                .map_err(|_| AnthropicError::config("Invalid API version"))?,
         );
         headers.insert(
             reqwest::header::USER_AGENT,
