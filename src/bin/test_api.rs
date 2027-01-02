@@ -43,6 +43,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Err(e) => {
             eprintln!("❌ Error: {}", e);
             eprintln!("Details: {:?}", e);
+            std::process::exit(1);
         }
     }
 

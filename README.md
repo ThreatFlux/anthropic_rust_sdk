@@ -79,12 +79,13 @@ Do not use the Git form when reproducible crates.io releases are required.
 ### Release artifacts
 
 Each [GitHub release](https://github.com/ThreatFlux/anthropic_rust_sdk/releases)
-attaches the `check_my_usage` and `test_api` helper binaries for Linux, macOS
-and Windows with SHA-256 checksums, the `.crate` file and a CycloneDX SBOM. The
-helper image `ghcr.io/threatflux/anthropic-rust-sdk` is published for
-`linux/amd64` and `linux/arm64`. `test_api` sends one short message with your
-`ANTHROPIC_API_KEY`. `check_my_usage`, the default command of the image, prints a
-fixed sample report and does not read your account. The release workflow signs the image with a
+attaches the `test_api` helper binary for Linux, macOS and Windows with SHA-256
+checksums, the `.crate` file and a CycloneDX SBOM. The helper image
+`ghcr.io/threatflux/anthropic-rust-sdk` is published for `linux/amd64` and
+`linux/arm64`. `test_api`, also the default command of the image, sends one short
+message with your `ANTHROPIC_API_KEY`, which your account is charged for. Without a
+key it sends nothing. It exits 1 when the key is missing or the request fails. The
+release workflow signs the image with a
 keyless cosign signature and records GitHub build provenance attestations for
 the image and the release files. Verify them with:
 

@@ -2,7 +2,7 @@
 #
 # Follows ThreatFlux/rust-cicd-template's canonical layout: a Debian 13
 # (trixie) Rust builder and a minimal Wolfi GNU runtime with no shell,
-# package manager or coreutils. The helper binaries link OpenSSL through the
+# package manager or coreutils. The `test_api` helper links OpenSSL through the
 # default `native-tls` feature; the helper image vendors OpenSSL while the
 # runtime supplies patched glibc, libgcc and CA certificates.
 #
@@ -53,7 +53,7 @@ RUN rustc --version --verbose && cargo --version \
     && if [ ! -f Cargo.lock ]; then cargo generate-lockfile; fi \
     && cargo build --release --locked --bins --features vendored-native-tls \
     && mkdir -p /home/builder/out/bin \
-    && cp target/release/check_my_usage target/release/test_api /home/builder/out/bin/
+    && cp target/release/test_api /home/builder/out/bin/
 
 # This multi-arch index provides the Wolfi GNU runtime with glibc 2.44-r43.
 # GNU ABI is retained; native TLS uses statically linked vendored OpenSSL.
@@ -65,7 +65,7 @@ ARG VERSION=dev
 ARG VCS_REF=unknown
 
 LABEL org.opencontainers.image.title="ThreatFlux Anthropic Rust SDK" \
-      org.opencontainers.image.description="Rust SDK and helper binaries for the Anthropic API" \
+      org.opencontainers.image.description="Rust SDK and test_api helper for the Anthropic API" \
       org.opencontainers.image.vendor="ThreatFlux" \
       org.opencontainers.image.source="https://github.com/ThreatFlux/anthropic_rust_sdk" \
       org.opencontainers.image.version="${VERSION}" \
@@ -74,12 +74,12 @@ LABEL org.opencontainers.image.title="ThreatFlux Anthropic Rust SDK" \
 
 COPY --from=builder /usr/bin/tini /usr/bin/tini
 
-# The binaries stay root-owned so the runtime user cannot modify them.
+# The binary stays root-owned so the runtime user cannot modify it.
 COPY --from=builder --chown=0:0 /home/builder/out/bin/ /usr/local/bin/
 
 USER 65532:65532
 
-# Exec form (there is no shell in distroless). The default command is kept from
-# the previous image; run the other helper with `docker run <image> test_api`.
+# Exec form (there is no shell in distroless). test_api sends one short message
+# with ANTHROPIC_API_KEY. It exits 1 when the key is unset or the request fails.
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["/usr/local/bin/check_my_usage"]
+CMD ["/usr/local/bin/test_api"]
