@@ -26,7 +26,7 @@ service authority.
 
 | Surface | Status | Implemented in this SDK | Important limits | Source |
 | --- | --- | --- | --- | --- |
-| Messages | **Supported** | Create messages, consume typed SSE streams, count tokens, and use typed content/tool models. Toolsets, message threads, resumption, compaction on request, billing policy, and API version `2026-10-21` | Strict terminal collection, lossless unknown payloads and presence-aware usage; streaming has no automatic reconnect or retry; the caller adds the beta header of a beta parameter | [client](../src/api/messages.rs) · [models](../src/models/message.rs) · [streaming](../src/streaming/message_stream.rs) |
+| Messages | **Supported** | Create messages, consume typed SSE streams, count tokens, and use typed content/tool models. Toolsets, message threads, resumption, compaction on request, billing policy, and API versions `2026-10-21` (the default) and `2023-06-01` | Strict terminal collection, lossless unknown payloads and presence-aware usage; streaming has no automatic reconnect or retry; the caller adds the beta header of a beta parameter | [client](../src/api/messages.rs) · [models](../src/models/message.rs) · [streaming](../src/streaming/message_stream.rs) |
 | Models | **Supported** | List/retrieve models, filter by lifecycle, bounded lazy pagination, full capability and lifecycle metadata, conservative capability queries, and existence checks | Local capability helpers and retirement dates are SDK metadata and can lag the service catalog | [client](../src/api/models.rs) · [models](../src/models/model.rs) |
 | Message batches | **Supported** | Create/retrieve/list/cancel/delete, bounded incremental JSONL results, buffered raw/text results, and completion polling | Polling is client-side and the caller chooses both interval and total timeout | [client](../src/api/message_batches.rs) · [models](../src/models/batch.rs) |
 | Files | **Supported** | Upload bytes/paths with expiration, token-paged lists and ID lookup, metadata with scope, content download, and deletion | Uploads and downloads are held in memory and sent once, with no automatic retry. Only a list with `scope_id`, for the files of a session, needs a beta header: `with_managed_agents()` | [client](../src/api/files.rs) · [models](../src/models/file.rs) |
@@ -151,7 +151,7 @@ the beta header that its endpoints need.
 - The Compliance API beyond compliance review.
 - Progress updates from background tools in the tool runner.
 
-See the [0.7](migration-0.7.md), [0.6](migration-0.6.md) and
+See the [0.8](migration-0.8.md), [0.7](migration-0.7.md), [0.6](migration-0.6.md) and
 [0.4](migration-0.4.md) migration guides for source compatibility.
 
 ## Reporting a mismatch

@@ -279,7 +279,7 @@ pub use models::{
 
 pub use api::message_batches::{BatchResultsStream, BatchResultsStreamOptions};
 pub use models::common::{RawContentBlock, ReplayUnknownPolicy};
-pub use models::message::{FieldUpdate, PromptOptions, UsageDelta};
+pub use models::message::{FieldUpdate, PresetSampling, PromptOptions, UsageDelta};
 pub use models::model::ModelCapabilities;
 pub use models::skill::{
     CurrentSkill, CurrentSkillCreateRequest, CurrentSkillListResponse, CurrentSkillVersion,
@@ -301,7 +301,7 @@ pub use streaming::{EventParser, MessageStream, SessionEventStream};
 pub use builders::{batch_builder::BatchBuilder, message_builder::MessageBuilder};
 
 // API version constant
-pub const API_VERSION: &str = "2023-06-01";
+pub use client::API_VERSION;
 
 /// Calendar date used by Claude Code usage reports.
 pub use jiff::civil::Date;

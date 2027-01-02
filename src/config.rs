@@ -10,12 +10,13 @@ open_string_enum! {
     /// A version of the API, sent as `anthropic-version`.
     #[derive(Default)]
     pub enum ApiVersion {
-        /// The first public version, and this SDK's default
-        #[default]
+        /// The version before `2026-10-21`. Sampling parameters need it
         V2023_06_01 = "2023-06-01",
-        /// Removes `temperature`, `top_p` and `top_k`, and renames some
-        /// administration fields. See the
+        /// The latest stable version, and this SDK's default. It removes
+        /// `temperature`, `top_p` and `top_k`, and renames some administration
+        /// fields. See the
         /// [migration guide](https://platform.claude.com/docs/en/api/migration-2026-10-21).
+        #[default]
         V2026_10_21 = "2026-10-21",
     }
 }
@@ -331,8 +332,8 @@ pub mod models {
     ///
     /// Builder presets are stricter: they send sampling values only to models that
     /// are known to accept them, retired ones included, because every model
-    /// released since Claude Opus 4.7 rejects them. API version `2026-10-21` rejects them
-    /// for all models.
+    /// released since Claude Opus 4.7 rejects them. API version `2026-10-21`, the
+    /// default, rejects them for all models.
     pub fn supports_sampling_parameters(model: &str) -> bool {
         !matches!(
             undated(model),
@@ -613,16 +614,18 @@ impl Config {
 
     /// Choose the version of the API to use.
     ///
-    /// The default stays on `2023-06-01`, whose responses this SDK's types are
-    /// written for first. `2026-10-21` removes sampling parameters and renames
-    /// some administration fields; the affected types read both names.
+    /// The default is the latest stable version, `2026-10-21`. It has no sampling
+    /// parameters, and some administration fields have other names than in
+    /// `2023-06-01`. Choose `2023-06-01` for requests that set `temperature`,
+    /// `top_p` or `top_k`, and for a platform or model without the newer version,
+    /// such as Claude 4.6 and earlier on Amazon Bedrock.
     ///
     /// ```
     /// use threatflux_anthropic_sdk::{ApiVersion, Config};
     ///
     /// # fn main() -> threatflux_anthropic_sdk::Result<()> {
-    /// let config = Config::new("sk-ant-example")?.with_api_version(ApiVersion::V2026_10_21);
-    /// assert_eq!(config.api_version.as_str(), "2026-10-21");
+    /// let config = Config::new("sk-ant-example")?.with_api_version(ApiVersion::V2023_06_01);
+    /// assert_eq!(config.api_version.as_str(), "2023-06-01");
     /// # Ok(())
     /// # }
     /// ```

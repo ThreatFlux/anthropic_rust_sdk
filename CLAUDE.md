@@ -149,12 +149,16 @@ Model identifiers are available in `src/config.rs` (`config::models`):
   explicitly). Use adaptive thinking (`adaptive_thinking()`) and the `effort` parameter on
   current models — `budget_tokens` 400s on Haiku 5.5, Opus 4.7+ and Fable 5+.
 - Haiku 5.5, Sonnet 5+, Opus 4.7+ and Fable/Mythos reject non-default `temperature`/`top_p`/
-  `top_k` (`models::supports_sampling_parameters`). Presets send them only to models that are
+  `top_k` (`models::supports_sampling_parameters`). Presets keep them only for models that are
   known to accept them, so unknown IDs get none.
 - Opus 5.5+, Sonnet 5.5+ and Fable/Mythos 5.1+ reject a forced tool choice and assistant prefill.
 - `models::retirement_date` holds the retirement dates.
 
-The API version is `2023-06-01` unless `Config::with_api_version` selects `ApiVersion::V2026_10_21`.
+The API version is `2026-10-21` (`API_VERSION`, `ApiVersion::default()`) unless
+`Config::with_api_version`, `OAuthConfig::api_version` or the `anthropic-version` header of a
+request's `RequestOptions` selects another. Under `2026-10-21` no model takes sampling parameters:
+the client leaves out the ones of a preset (`MessageRequest::preset_sampling`) and refuses
+explicit ones.
 
 Beta API modules are Managed Agents, Dreams, MCP Tunnels and several of the organization clients.
 They add their own beta header. User Profiles needs none, except for eligibility lists, policy

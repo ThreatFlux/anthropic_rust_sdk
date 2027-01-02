@@ -286,11 +286,11 @@ documented limits; the Models API reports live values and each model's
 `lifecycle`.
 
 These models reject non-default `temperature`, `top_p` and `top_k` values with
-a 400 error. The SDK never sends sampling parameters unless asked:
-`creative()`, `analytical()`, `code_generation()` and `conversational()` presets
-send their sampling values only to models known to accept them, and
-`build_validated()` rejects explicit sampling values for models that refuse them
-(`models::supports_sampling_parameters`). Haiku 5.5 runs adaptive thinking by
+a 400 error, and the default [API version](#api-version) has no such parameters
+for any model. The `creative()`, `analytical()`, `code_generation()` and
+`conversational()` presets send their sampling values only under `2023-06-01`, to
+models known to accept them. `build_validated()` rejects explicit sampling values
+for models that refuse them (`models::supports_sampling_parameters`). Haiku 5.5 runs adaptive thinking by
 default, rejects `budget_tokens` and assistant prefill, and defaults to
 `medium` effort. Opus 5.6 and Sonnet 5.6 always use adaptive thinking and reject
 a forced tool choice and assistant prefill.
@@ -321,21 +321,26 @@ that the SDK does not model with `MessageRequest::with_extra`.
 
 ### API version
 
-The SDK sends `anthropic-version: 2023-06-01` by default. Choose `2026-10-21`
-with `ApiVersion`:
+The SDK sends `anthropic-version: 2026-10-21` by default, the latest stable
+version of the API. Choose `2023-06-01` with `ApiVersion`:
 
 ```rust
 use threatflux_anthropic_sdk::{ApiVersion, Client, Config, Result};
 
-fn client_for_new_version(api_key: &str) -> Result<Client> {
-    Client::try_new(Config::new(api_key)?.with_api_version(ApiVersion::V2026_10_21))
+fn client_for_older_version(api_key: &str) -> Result<Client> {
+    Client::try_new(Config::new(api_key)?.with_api_version(ApiVersion::V2023_06_01))
 }
 ```
 
-That version has no `temperature`, `top_p` or `top_k`, and it refuses document
-blocks directly in assistant messages and citations on user text. The SDK
-returns `InvalidInput` for these before it sends the request. Some administration
-fields have other names; the types read both. `OAuthAdminClient` keeps
+You need the older version to set `temperature`, `top_p` or `top_k`, and for
+Claude 4.6 and earlier on Amazon Bedrock. `2026-10-21` has no sampling parameters,
+and it refuses document blocks directly in assistant messages and citations on
+user text. The SDK returns `InvalidInput` for these before it sends the request.
+An API key has `scope` in place of `workspace_id`; `ApiKey::workspace()` reads
+either.
+
+`OAuthAdminClient` has the same default. Set `OAuthConfig::api_version` to change
+it. The [0.8 migration guide](docs/migration-0.8.md) covers the move from
 `2023-06-01`.
 
 ### Toolsets
@@ -507,6 +512,7 @@ Until 1.0, a new minor version can break the public API:
 
 | To version | What changes | Guide |
 | --- | --- | --- |
+| 0.8 | The default API version is `2026-10-21`, which has no `temperature`, `top_p` or `top_k`. One line keeps `2023-06-01` | [Migrating to 0.8](docs/migration-0.8.md) |
 | 0.7 | Managed Agents, User Profiles, Dreams and Tunnels types are rebuilt; errors, timeouts and retries behave differently. A few changes still compile | [Migrating to 0.7](docs/migration-0.7.md) |
 | 0.6 | Timestamps and dates use Jiff in place of chrono | [Migrating to 0.6](docs/migration-0.6.md) |
 | 0.5 | `DEFAULT_MODEL` is Claude Haiku 5.5 instead of Claude Sonnet 4.6. Set the model where a pipeline needs a more capable one | [Models](#models-and-beta-features) |

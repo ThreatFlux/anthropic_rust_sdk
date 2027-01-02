@@ -1,9 +1,11 @@
 //! HTTP client for the Anthropic API
 
 /// The `anthropic-version` this SDK sends unless
-/// [`Config::api_version`](crate::Config::api_version) or a request's own
-/// `anthropic-version` header names another.
-pub const API_VERSION: &str = "2023-06-01";
+/// [`Config::api_version`](crate::Config::api_version),
+/// [`OAuthConfig::api_version`](crate::OAuthConfig::api_version) or a request's own
+/// `anthropic-version` header names another: the text of
+/// [`ApiVersion::default`](crate::ApiVersion).
+pub const API_VERSION: &str = "2026-10-21";
 
 /// Beta headers for various features.
 ///

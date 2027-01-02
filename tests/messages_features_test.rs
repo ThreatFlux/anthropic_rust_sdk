@@ -134,7 +134,7 @@ async fn new_parameters_reach_the_wire() {
         .await
         .unwrap();
     let (body, version) = sent(&server).await;
-    assert_eq!(version, "2023-06-01");
+    assert_eq!(version, "2026-10-21");
     assert_eq!(
         body,
         json!({

@@ -7,7 +7,8 @@ use crate::{
     models::{
         common::{ContentBlock, Role},
         message::{
-            Message, MessageRequest, MessageResponse, TokenCountRequest, TokenCountResponse,
+            Message, MessageRequest, MessageResponse, PresetSampling, TokenCountRequest,
+            TokenCountResponse,
         },
     },
     streaming::message_stream::MessageStream,
@@ -87,6 +88,11 @@ pub(crate) fn resolve_request(request: &mut MessageRequest, version: &ApiVersion
     reject_modeled_extras(&request.extra, |request: &MessageRequest| &request.extra)?;
     validate_content(&request.messages)?;
     request.resolve_output_format()?;
+    if *version == ApiVersion::V2023_06_01 {
+        (request.temperature, request.top_p) = request.sampling_with_preset();
+    }
+    // Only this SDK reads it.
+    request.preset_sampling = PresetSampling::default();
     if *version != ApiVersion::V2026_10_21 {
         return Ok(());
     }

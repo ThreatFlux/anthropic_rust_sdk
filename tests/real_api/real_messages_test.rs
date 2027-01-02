@@ -7,7 +7,7 @@
 mod real_api_tests {
     use dotenvy::dotenv;
     use std::env;
-    use threatflux_anthropic_sdk::{builders::MessageBuilder, Client};
+    use threatflux_anthropic_sdk::{builders::MessageBuilder, Client, RequestOptions};
 
     fn setup_client() -> Option<Client> {
         dotenv().ok(); // Load .env file if present
@@ -213,15 +213,21 @@ mod real_api_tests {
             return;
         };
 
+        // The default API version has no temperature.
+        let older = RequestOptions::new().with_header("anthropic-version", "2023-06-01");
+
         // Test with very low temperature (deterministic)
         let request_low = MessageBuilder::new()
-            .model("claude-3-5-haiku-20241022")
+            .model("claude-haiku-4-5")
             .max_tokens(20)
             .temperature(0.0)
             .user("Complete this: The sky is")
             .build();
 
-        let response_low = client.messages().create(request_low, None).await;
+        let response_low = client
+            .messages()
+            .create(request_low, Some(older.clone()))
+            .await;
         assert!(
             response_low.is_ok(),
             "Low temperature message should succeed"
@@ -229,13 +235,13 @@ mod real_api_tests {
 
         // Test with higher temperature (more creative)
         let request_high = MessageBuilder::new()
-            .model("claude-3-5-haiku-20241022")
+            .model("claude-haiku-4-5")
             .max_tokens(20)
             .temperature(0.9)
             .user("Complete this: The sky is")
             .build();
 
-        let response_high = client.messages().create(request_high, None).await;
+        let response_high = client.messages().create(request_high, Some(older)).await;
         assert!(
             response_high.is_ok(),
             "High temperature message should succeed"

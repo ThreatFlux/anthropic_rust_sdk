@@ -75,8 +75,8 @@ pub use managed_agents::{
 pub use message::{
     BillTo, BillingPolicy, ClearAt, CompactionConfig, ContentBlockDelta, Fallback,
     FallbackCreditToken, Fallbacks, FieldUpdate, Message, MessageDelta, MessageRequest,
-    MessageResponse, OutputConfig, OutputEffort, OutputFormat, PromptOptions, Resumption,
-    StreamEvent, SystemBlock, SystemPrompt, TaskBudget, ThinkingConfig, ThreadConfig,
+    MessageResponse, OutputConfig, OutputEffort, OutputFormat, PresetSampling, PromptOptions,
+    Resumption, StreamEvent, SystemBlock, SystemPrompt, TaskBudget, ThinkingConfig, ThreadConfig,
     TokenCountRequest, TokenCountResponse, UsageDelta,
 };
 pub use model::{

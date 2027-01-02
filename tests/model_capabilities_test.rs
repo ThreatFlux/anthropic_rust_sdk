@@ -286,11 +286,11 @@ fn presets_omit_sampling_for_models_that_reject_it() {
     ] {
         let request = builder.user("hello").build_validated().unwrap();
         assert_eq!(request.model, models::HAIKU_5_5);
-        assert_eq!(request.temperature, None);
-        assert_eq!(request.top_p, None);
+        assert!(request.preset_sampling.is_empty());
         let body = serde_json::to_value(&request).unwrap();
         assert!(body.get("temperature").is_none());
         assert!(body.get("top_p").is_none());
+        assert!(body.get("preset_sampling").is_none());
     }
     // A preset keeps its non-sampling settings.
     let creative = MessageBuilder::new().creative().build();
@@ -309,15 +309,16 @@ fn presets_resolve_against_the_final_model() {
         .creative()
         .build();
     for request in [before, after] {
-        assert_eq!(request.temperature, Some(0.9));
-        assert_eq!(request.top_p, Some(0.95));
+        assert_eq!(request.preset_sampling.temperature, Some(0.9));
+        assert_eq!(request.preset_sampling.top_p, Some(0.95));
+        assert_eq!((request.temperature, request.top_p), (None, None));
     }
     let raised = MessageBuilder::new()
         .model(models::SONNET_4_6)
         .creative()
         .model(models::OPUS_5_5)
         .build();
-    assert_eq!(raised.temperature, None);
+    assert!(raised.preset_sampling.is_empty());
 }
 
 #[test]
@@ -329,13 +330,14 @@ fn explicit_sampling_values_win_over_presets() {
         .temperature(0.2)
         .build();
     assert_eq!(explicit.temperature, Some(0.2));
-    assert_eq!(explicit.top_p, Some(0.95));
+    assert_eq!(explicit.preset_sampling.top_p, Some(0.95));
     let overridden = MessageBuilder::new()
         .model(models::SONNET_4_6)
         .temperature(0.2)
         .creative()
         .build();
-    assert_eq!(overridden.temperature, Some(0.9));
+    assert_eq!(overridden.temperature, None);
+    assert_eq!(overridden.preset_sampling.temperature, Some(0.9));
 }
 
 #[test]
@@ -345,12 +347,11 @@ fn every_preset_entry_point_is_model_aware() {
         .apply_to_builder(MessageBuilder::new().user("hi"))
         .build_validated()
         .unwrap();
-    assert_eq!(applied.temperature, None);
-    assert_eq!(applied.top_p, None);
+    assert!(applied.preset_sampling.is_empty());
     let applied = PresetConfig::CREATIVE
         .apply_to_builder(MessageBuilder::new().model(models::SONNET_4_6))
         .build();
-    assert_eq!(applied.temperature, Some(0.9));
+    assert_eq!(applied.preset_sampling.temperature, Some(0.9));
 
     // Deferred custom preset values are clamped like the explicit setters.
     let custom = MessageBuilder::new()
@@ -363,8 +364,8 @@ fn every_preset_entry_point_is_model_aware() {
         .user("hi")
         .build_validated()
         .unwrap();
-    assert_eq!(custom.temperature, Some(1.0));
-    assert_eq!(custom.top_p, Some(0.0));
+    assert_eq!(custom.preset_sampling.temperature, Some(1.0));
+    assert_eq!(custom.preset_sampling.top_p, Some(0.0));
     assert_eq!(custom.max_tokens, 10);
 }
 
@@ -375,8 +376,9 @@ fn batch_presets_are_model_aware() {
         .add_creative("haiku", models::HAIKU_5_5, "hi", 100)
         .add_creative("sonnet", models::SONNET_4_6, "hi", 100)
         .build();
-    assert_eq!(batch.requests[0].params.temperature, None);
-    assert_eq!(batch.requests[1].params.temperature, Some(0.9));
+    assert!(batch.requests[0].params.preset_sampling.is_empty());
+    let sonnet = &batch.requests[1].params;
+    assert_eq!(sonnet.preset_sampling.temperature, Some(0.9));
 }
 
 #[test]
@@ -407,7 +409,8 @@ fn presets_send_sampling_only_to_models_known_to_accept_it() {
             .model(model)
             .user("Hi")
             .build();
-        (request.temperature, request.top_p)
+        let preset = request.preset_sampling;
+        (preset.temperature, preset.top_p)
     };
     for id in [
         models::OPUS_5_6,

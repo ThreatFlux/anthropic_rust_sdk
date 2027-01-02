@@ -655,6 +655,24 @@ impl BillingPolicy {
     }
 }
 
+/// Sampling values that a builder preset chose for a [`MessageRequest`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct PresetSampling {
+    /// The preset's temperature
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temperature: Option<f32>,
+    /// The preset's top-p
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_p: Option<f32>,
+}
+
+impl PresetSampling {
+    /// Whether no value is set.
+    pub fn is_empty(&self) -> bool {
+        self.temperature.is_none() && self.top_p.is_none()
+    }
+}
+
 /// Request to create a message
 ///
 /// Set a parameter that has no field here with [`MessageRequest::with_extra`].
@@ -669,13 +687,13 @@ pub struct MessageRequest {
     /// System prompt (string or cacheable text blocks)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub system: Option<SystemPrompt>,
-    /// Sampling temperature (0.0 to 1.0)
+    /// Sampling temperature (0.0 to 1.0), only under API version `2023-06-01`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub temperature: Option<f32>,
-    /// Top-p sampling parameter
+    /// Top-p sampling parameter, only under API version `2023-06-01`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub top_p: Option<f32>,
-    /// Top-k sampling parameter
+    /// Top-k sampling parameter, only under API version `2023-06-01`
     #[serde(skip_serializing_if = "Option::is_none")]
     pub top_k: Option<u32>,
     /// Custom stop sequences
@@ -751,6 +769,13 @@ pub struct MessageRequest {
     /// How long the server works on the request: 15 to 60 minutes
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_timeout_minutes: Option<u32>,
+    /// Values of a builder preset for `temperature` and `top_p`. Under API version
+    /// `2023-06-01` the client sends them where the field of the same name is unset,
+    /// if the model is known to accept them. Other versions leave them out, while
+    /// `2026-10-21` refuses a value in the field itself. A saved request keeps them,
+    /// and the API never gets this field.
+    #[serde(default, skip_serializing_if = "PresetSampling::is_empty")]
+    pub preset_sampling: PresetSampling,
     /// Request parameters this SDK does not model, sent as they are
     #[serde(flatten, default)]
     pub extra: HashMap<String, serde_json::Value>,
@@ -791,6 +816,7 @@ impl MessageRequest {
             compaction: None,
             billing_policy: None,
             server_timeout_minutes: None,
+            preset_sampling: PresetSampling::default(),
             extra: HashMap::new(),
         }
     }
@@ -867,19 +893,33 @@ impl MessageRequest {
         self
     }
 
-    /// Set temperature
+    /// Set temperature. API version `2026-10-21`, the default, has no such parameter.
     pub fn temperature(mut self, temperature: f32) -> Self {
         self.temperature = Some(temperature.clamp(0.0, 1.0));
         self
     }
 
-    /// Set top-p
+    /// Set top-p. API version `2026-10-21`, the default, has no such parameter.
     pub fn top_p(mut self, top_p: f32) -> Self {
         self.top_p = Some(top_p.clamp(0.0, 1.0));
         self
     }
 
-    /// Set top-k
+    /// The temperature and top-p for API version `2023-06-01`: what you set, or else
+    /// what a preset chose, if the model the request names now takes sampling values.
+    pub(crate) fn sampling_with_preset(&self) -> (Option<f32>, Option<f32>) {
+        let preset = if crate::config::models::is_known_to_accept_sampling(&self.model) {
+            self.preset_sampling
+        } else {
+            PresetSampling::default()
+        };
+        (
+            self.temperature.or(preset.temperature),
+            self.top_p.or(preset.top_p),
+        )
+    }
+
+    /// Set top-k. API version `2026-10-21`, the default, has no such parameter.
     pub fn top_k(mut self, top_k: u32) -> Self {
         self.top_k = Some(top_k);
         self
