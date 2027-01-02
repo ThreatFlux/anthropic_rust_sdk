@@ -80,6 +80,6 @@ COPY --from=builder --chown=0:0 /home/builder/out/bin/ /usr/local/bin/
 USER 65532:65532
 
 # Exec form (there is no shell in distroless). test_api sends one short message
-# with ANTHROPIC_API_KEY, and exits 1 without sending anything when it is unset.
+# with ANTHROPIC_API_KEY. It exits 1 when the key is unset or the request fails.
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["/usr/local/bin/test_api"]

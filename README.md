@@ -84,7 +84,8 @@ checksums, the `.crate` file and a CycloneDX SBOM. The helper image
 `ghcr.io/threatflux/anthropic-rust-sdk` is published for `linux/amd64` and
 `linux/arm64`. `test_api`, also the default command of the image, sends one short
 message with your `ANTHROPIC_API_KEY`, which your account is charged for. Without a
-key it sends nothing and exits 1. The release workflow signs the image with a
+key it sends nothing. It exits 1 when the key is missing or the request fails. The
+release workflow signs the image with a
 keyless cosign signature and records GitHub build provenance attestations for
 the image and the release files. Verify them with:
 
