@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["add_betas","push_query","route","with_query"],"macro":[["page_params",1]],"struct":["Resource"],"trait":["PageParams"]};

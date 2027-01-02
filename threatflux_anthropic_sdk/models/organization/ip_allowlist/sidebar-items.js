@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["IpAllowlistAdminAccess","IpAllowlistEnforcement"],"struct":["IpAllowlist","IpAllowlistUpdateRequest"]};

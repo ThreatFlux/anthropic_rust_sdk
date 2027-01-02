@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["required"],"macro":[["open_string_enum",1],["open_tagged_enum",1],["request_struct",1],["response_struct",1]]};

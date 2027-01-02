@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["Capability","Role"],"fn":["serialize_custom"],"struct":["Metadata"],"trait":["VecPush"]};

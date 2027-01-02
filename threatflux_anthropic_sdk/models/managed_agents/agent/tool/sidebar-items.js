@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["AgentTool","AgentToolName","PermissionPolicy","WebFetchUrlSourceToolFilter","WebFetchUrlSourceUserInput"],"struct":["AgentToolConfig","AgentToolDefaults","CustomTool","CustomToolInputSchema","McpToolConfig","McpToolDefaults","UserLocation","WebFetchUrlSourceToolReference","WebFetchUrlSources"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["WebhookEndpointEvent","WebhookEndpointState"],"struct":["DeletedWebhookEndpoint","NewWebhookEndpoint","WebhookEndpoint","WebhookEndpointCreateRequest","WebhookEndpointListParams","WebhookEndpointUpdateRequest","WebhookSigningSecret"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["Cause"],"struct":["Gate","ShutOnDrop","Stop"]};

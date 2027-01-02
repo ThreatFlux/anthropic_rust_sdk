@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"struct":["ProjectTagKey","ProjectTagKeyListParams","ProjectTagValue","ProjectTagValueCreateRequest","ProjectTagValueListParams","ProjectTags","ProjectTagsUpdateRequest"]};

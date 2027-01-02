@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["AccessTransparencyState","ComplianceApiState"],"struct":["AccessTransparency","ComplianceSettings","ComplianceSettingsUpdateRequest"]};

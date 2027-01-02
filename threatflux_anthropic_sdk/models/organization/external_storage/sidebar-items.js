@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["ExternalStorageProviderConfig","ExternalStorageStatus"],"struct":["DeletedExternalStorage","ExternalStorage","ExternalStorageCreateRequest","ExternalStorageListParams","ExternalStorageUpdateRequest"]};

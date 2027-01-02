@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["plugin_form"],"struct":["PluginInstallationSettingsApi","PluginMarketplacesApi","PluginVersionsApi","PluginsApi"]};

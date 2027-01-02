@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["AcademyEnrollmentOrderBy","AcademyEnrollmentStatus"],"struct":["AcademyEnrollment","AcademyEnrollmentListParams","AcademyMember"]};

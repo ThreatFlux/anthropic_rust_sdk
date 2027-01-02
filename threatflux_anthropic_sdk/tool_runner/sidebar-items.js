@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"mod":["background","cancellation","execution","gate","options","registry","result","turns","user_code"],"struct":["ToolRunner"],"type":["ExecutionHook","PreparedCalls","RunFailure","RunResult"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["KindError"],"fn":["kind_only"]};

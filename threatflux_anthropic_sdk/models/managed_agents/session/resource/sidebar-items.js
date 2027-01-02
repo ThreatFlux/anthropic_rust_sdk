@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["MemoryStoreAccess","RepositoryCheckout","SessionResource","SessionResourceParams"],"struct":["DeletedSessionResource","FileResource","GithubRepositoryResource","GithubRepositoryResourceParams","MemoryStoreResource","SessionResourceListParams","SessionResourceUpdateRequest"],"type":["SessionResourceListResponse"]};

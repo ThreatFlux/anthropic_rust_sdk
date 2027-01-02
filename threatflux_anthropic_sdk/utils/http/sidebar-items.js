@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["MAX_CONNECT_TIMEOUT","MAX_ERROR_BODY","MAX_ERROR_BODY_WAIT","MAX_REDIRECTS"],"fn":["error_for_status","header_str","read_error_body","same_origin_redirects"],"struct":["HttpClient","RateLimitInfo","RateLimitWindow","RateLimits"]};

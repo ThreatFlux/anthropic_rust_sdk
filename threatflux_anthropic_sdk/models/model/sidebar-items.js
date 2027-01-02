@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["ModelFamily","ModelLifecycle","ModelSize"],"struct":["BenchmarkResult","Model","ModelCapabilities","ModelComparison"],"type":["ModelListResponse"]};

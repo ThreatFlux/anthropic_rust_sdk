@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["RateLimitGroup","RateLimitGroupKind","RateLimitKind","WorkspaceRateLimitValueSource"],"struct":["RateLimit","RateLimitListParams","RateLimitValue","WorkspaceRateLimit","WorkspaceRateLimitListParams","WorkspaceRateLimitUpdateRequest","WorkspaceRateLimitUpdateValue","WorkspaceRateLimitValue"]};

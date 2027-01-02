@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["MessageBatchResult","MessageBatchStatus"],"struct":["BatchError","BatchRequestItem","BatchResult","BatchResultError","BatchResultErrorWire","MessageBatch","MessageBatchCreateRequest","MessageBatchResultEntry","RequestCounts","RequestCountsWire"],"type":["MessageBatchListResponse","MessageBatchRequest"]};

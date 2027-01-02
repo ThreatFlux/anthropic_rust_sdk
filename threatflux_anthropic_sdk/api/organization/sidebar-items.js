@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"mod":["academy","analytics","claude_code","claude_tag","compliance_settings","connectors","external_keys","external_storage","google_data_controls","ip_allowlist","plugins","project_tags","rate_limits","rbac","spend_limits","telemetry_destinations","webhook_endpoints"]};

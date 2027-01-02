@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["attach_tool_id","check_result_size","in_background"],"struct":["CompletedTurn"],"type":["ExecutedCall"]};

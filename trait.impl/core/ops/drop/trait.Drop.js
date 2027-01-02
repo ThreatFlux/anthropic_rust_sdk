@@ -1,0 +1,9 @@
+(function() {
+    const implementors = Object.fromEntries([["threatflux_anthropic_sdk",[["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/nightly/core/ops/drop/trait.Drop.html\" title=\"trait core::ops::drop::Drop\">Drop</a> for <a class=\"struct\" href=\"threatflux_anthropic_sdk/tool_runner/background/struct.BackgroundCalls.html\" title=\"struct threatflux_anthropic_sdk::tool_runner::background::BackgroundCalls\">BackgroundCalls</a>",0],["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/nightly/core/ops/drop/trait.Drop.html\" title=\"trait core::ops::drop::Drop\">Drop</a> for <a class=\"struct\" href=\"threatflux_anthropic_sdk/streaming/message_stream/struct.MessageStream.html\" title=\"struct threatflux_anthropic_sdk::streaming::message_stream::MessageStream\">MessageStream</a>",0],["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/nightly/core/ops/drop/trait.Drop.html\" title=\"trait core::ops::drop::Drop\">Drop</a> for <a class=\"struct\" href=\"threatflux_anthropic_sdk/tool_runner/gate/struct.ShutOnDrop.html\" title=\"struct threatflux_anthropic_sdk::tool_runner::gate::ShutOnDrop\">ShutOnDrop</a>",0],["impl&lt;T&gt; <a class=\"trait\" href=\"https://doc.rust-lang.org/nightly/core/ops/drop/trait.Drop.html\" title=\"trait core::ops::drop::Drop\">Drop</a> for <a class=\"struct\" href=\"threatflux_anthropic_sdk/tool_runner/user_code/struct.UserCode.html\" title=\"struct threatflux_anthropic_sdk::tool_runner::user_code::UserCode\">UserCode</a>&lt;'_, T&gt;",0]]]]);
+    if (window.register_implementors) {
+        window.register_implementors(implementors);
+    } else {
+        window.pending_implementors = implementors;
+    }
+})()
+//{"start":59,"fragment_lengths":[1452]}

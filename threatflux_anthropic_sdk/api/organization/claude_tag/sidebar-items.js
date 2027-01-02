@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"mod":["bundle","slack"],"struct":["ClaudeTagBundleCredentialsApi","ClaudeTagBundleDomainsApi","ClaudeTagBundleTargetsApi","ClaudeTagBundlesApi","ClaudeTagSlackChannelsApi","ClaudeTagSlackWorkspacesApi"]};

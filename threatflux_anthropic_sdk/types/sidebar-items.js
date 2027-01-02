@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["HttpMethod","ModelCapability","RequestPriority","StreamEventType"],"fn":["trim_header_value"],"struct":["ApiErrorResponse","PageStream","PaginatedResponse","Pagination","PaginationLimits","RequestOptions","TokenPage"],"type":["ProgressCallback"]};

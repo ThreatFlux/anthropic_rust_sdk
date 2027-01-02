@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["MAX_TOTAL_RETRY_DELAY"],"fn":["with_jitter"],"struct":["ExponentialBackoff","RetryClient","RetryPolicy","RetryStats"]};

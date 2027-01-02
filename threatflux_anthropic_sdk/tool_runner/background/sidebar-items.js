@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["WAIT_TOOL"],"fn":["add_results","has_unfinished_server_call","is_wait_tool","result_id","running_note","seconds"],"struct":["BackgroundCalls"]};

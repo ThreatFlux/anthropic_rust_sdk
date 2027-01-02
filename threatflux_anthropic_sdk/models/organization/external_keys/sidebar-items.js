@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["ExternalKeyAttachment","ExternalKeyGeo","ExternalKeyProviderConfig","ExternalKeyValidationStatus"],"struct":["AzureExternalKeyConfig","DeletedExternalKey","ExternalKey","ExternalKeyCreateRequest","ExternalKeyListParams","ExternalKeyUpdateRequest","ExternalKeyValidation"]};
